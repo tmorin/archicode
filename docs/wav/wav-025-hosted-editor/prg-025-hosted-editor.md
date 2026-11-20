@@ -54,4 +54,28 @@ wave: 025
 - Not done: the look of the plateau tree at 360 px in a browser (W-1, task-005); the tag run, the native runner and the real Safari are not proved by the wave.
 - The wave's token figures went to the author of run-management (wave 025 session, `tally.py --by-label`), who shipped one `mark-lane` agent per lane (2.21.0); compare on the next wave.
 
+Transcripts of 7 launches (245 agents), tallied on 2026-11-20 before the harness deletes them:
+
+Metrics (tally.py --md; agent-seconds overlap, effort is not recorded, replayed agents are not this launch's cost):
+
+**Live agents by role**
+
+| role | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| task | claude-sonnet-5-5 | 45 | 10707 | 656 | 188849 | 1312 | 96877342 | 5721978 |
+| stage | claude-sonnet-5-5 | 34 | 6695 | 514 | 191367 | 1028 | 69708326 | 4676164 |
+| verify | claude-sonnet-5-5 | 60 | 5660 | 328 | 60108 | 656 | 30151719 | 6276251 |
+| bookkeeping | claude-haiku-5-5 | 99 | 1850 | 494 | 136963 | 988 | 42797482 | 8615848 |
+| task | claude-haiku-5-5 | 2 | 141 | 20 | 7622 | 40 | 2168685 | 264445 |
+| bookkeeping | claude-sonnet-5-5 | 5 | 65 | 16 | 887 | 32 | 1100722 | 509203 |
+
+**Live agents by run**
+
+| run | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| wave | claude-sonnet-5-5 | 144 | 23127 | 1514 | 441211 | 3028 | 197838109 | 17183596 |
+| wave | claude-haiku-5-5 | 101 | 1991 | 514 | 144585 | 1028 | 44966167 | 8880293 |
+
+Three longest live agents: gate (wave) 2052s; task (wave) 1511s; stage-11 (wave) 853s
+
 ## Lessons Learnt

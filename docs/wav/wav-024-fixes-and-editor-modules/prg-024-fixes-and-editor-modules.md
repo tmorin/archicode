@@ -63,4 +63,28 @@ wave: 024
 - The wave is closed on 2026-10-27 (author's go). W-1 to W-11 are done, gates P1 and P3 are met (evidence above). W-7 to W-9 and W-11 were finished by hand with sonnet sub-agents after the generated workflows stopped on tasks whose objective or check required a commit that the executors never made.
 - Left out, by decision: ES modules for the pure core (RFC-001), the 99 upward pairs that remain (`ratchet.max` 99), #155 L3 and L4.
 
+Transcripts of 9 launches (388 agents), tallied on 2026-11-20 before the harness deletes them:
+
+Metrics (tally.py --md; agent-seconds overlap, effort is not recorded, replayed agents are not this launch's cost):
+
+**Live agents by role**
+
+| role | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| task | claude-sonnet-5-5 | 75 | 17863 | 556 | 236807 | 1114 | 53337861 | 7834439 |
+| verify | claude-sonnet-5-5 | 110 | 15280 | 480 | 171288 | 960 | 38458802 | 10482973 |
+| stage | claude-sonnet-5-5 | 47 | 13269 | 720 | 692285 | 1440 | 102782999 | 6856668 |
+| bookkeeping | claude-haiku-5-5 | 149 | 2788 | 719 | 335164 | 1438 | 60433228 | 12398597 |
+| task | claude-haiku-5-5 | 1 | 115 | 11 | 9539 | 22 | 1217366 | 143190 |
+| bookkeeping | claude-sonnet-5-5 | 6 | 86 | 20 | 4935 | 40 | 1360794 | 592245 |
+
+**Live agents by run**
+
+| run | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| wave | claude-sonnet-5-5 | 238 | 46498 | 1776 | 1105315 | 3554 | 195940456 | 25766325 |
+| wave | claude-haiku-5-5 | 150 | 2903 | 730 | 344703 | 1460 | 61650594 | 12541787 |
+
+Three longest live agents: task (wave) 4882s; task (wave) 2535s; verify (wave) 2117s
+
 ## Lessons Learnt

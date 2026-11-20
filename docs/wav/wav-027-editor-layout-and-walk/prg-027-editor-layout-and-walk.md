@@ -64,6 +64,30 @@ wave: 027
 - The issue #155 still describes L2 as open; run 0162 fixed it.
 - Run 0204 finding, for the author: in a browser workspace (the sample) the top bar is 572 px wide in a window of 360, so *Workspace*, *?* and *Close workspace* go past it; `[[editor-small-screen]]` measured a served folder only. Not the toolbar's; an issue to open.
 
+Transcripts of 12 launches (189 agents), tallied on 2026-11-20 before the harness deletes them:
+
+Metrics (tally.py --md; agent-seconds overlap, effort is not recorded, replayed agents are not this launch's cost):
+
+**Live agents by role**
+
+| role | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| task | claude-sonnet-5-5 | 27 | 14602 | 464 | 53939 | 928 | 62355794 | 4526148 |
+| verify | claude-sonnet-5-5 | 48 | 10599 | 236 | 39644 | 472 | 20526476 | 6066704 |
+| stage | claude-sonnet-5-5 | 24 | 3875 | 389 | 104257 | 778 | 55920032 | 3149578 |
+| bookkeeping | claude-haiku-5-5 | 84 | 1544 | 341 | 95200 | 682 | 29506658 | 7676777 |
+| task | claude-haiku-5-5 | 2 | 335 | 73 | 12267 | 146 | 11274214 | 335014 |
+| bookkeeping | claude-sonnet-5-5 | 4 | 57 | 12 | 591 | 24 | 844853 | 428288 |
+
+**Live agents by run**
+
+| run | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| wave | claude-sonnet-5-5 | 103 | 29133 | 1101 | 198431 | 2202 | 139647155 | 14170718 |
+| wave | claude-haiku-5-5 | 86 | 1879 | 414 | 107467 | 828 | 40780872 | 8011791 |
+
+Three longest live agents: gate (wave) 3175s; task (wave) 2682s; task (wave) 2182s
+
 ## Lessons Learnt
 
 - A design gate that needs the author ("agreement before any code") cannot be inside an autonomous wave; make the document the run and the code the next wave.

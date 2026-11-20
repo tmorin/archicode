@@ -59,4 +59,28 @@ wave: 026
 - A plan whose verification of an early task asks for tests that need a later task makes the workflow block the task after two failures (W-6 task-003); write a verification a task can meet alone.
 - A workflow stopped on `awaiting-commit` for the page-vs-HEAD test (`check-editor-statements`) at every run that touches the editor sources or the kernel; the orchestrator commits by path, closes the task by hand and regenerates. Same as waves 024 and 025.
 
+Transcripts of 8 launches (314 agents), tallied on 2026-11-20 before the harness deletes them:
+
+Metrics (tally.py --md; agent-seconds overlap, effort is not recorded, replayed agents are not this launch's cost):
+
+**Live agents by role**
+
+| role | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| task | claude-sonnet-5-5 | 59 | 29417 | 1050 | 116594 | 2106 | 143965512 | 9734493 |
+| verify | claude-sonnet-5-5 | 89 | 24260 | 499 | 92446 | 998 | 43801593 | 12048941 |
+| stage | claude-sonnet-5-5 | 36 | 13929 | 520 | 98527 | 1040 | 63380868 | 6621437 |
+| bookkeeping | claude-haiku-5-5 | 118 | 2157 | 548 | 147952 | 1096 | 47829833 | 10621782 |
+| task | claude-haiku-5-5 | 7 | 1223 | 196 | 61364 | 396 | 28062221 | 1186511 |
+| bookkeeping | claude-sonnet-5-5 | 5 | 75 | 17 | 775 | 34 | 1237732 | 523665 |
+
+**Live agents by run**
+
+| run | model | agents | agent-s | calls | out | in | cache read | cache write |
+|---|---|---|---|---|---|---|---|---|
+| wave | claude-sonnet-5-5 | 189 | 67681 | 2086 | 308342 | 4178 | 252385705 | 28928536 |
+| wave | claude-haiku-5-5 | 125 | 3380 | 744 | 209316 | 1492 | 75892054 | 11808293 |
+
+Three longest live agents: task (wave) 3376s; gate (wave) 3242s; stage-11 (wave) 2903s
+
 ## Lessons Learnt
