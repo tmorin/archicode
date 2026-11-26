@@ -101,7 +101,7 @@ wave_manifest:
       slug: technology-typed-nodes
       phase: P1
       depends_on: [W-1]
-      run: null
+      run: 0235
       delegation: hard_judgment
       delegation_reason: 'reshapes the model of the technology layer, read by 105 shipped files that must stay valid, and the plateau fold and layered load, with the byte-identity of every output as the only proof'
       likely_paths:

@@ -1,0 +1,125 @@
+{
+  "comment": "The look of a type, in a workspace that declares types and in one that does not: the name (the stereotype), the label (titles), the bracket and the shape (null when none is declared, else lower-cased). `settings` is the YAML appended under `settings:` of the workspace file (two-space indent). `element` is the kind and the written type (null when none). Read by NodeTypeLookCasesTest and node-type-looks.test.js.",
+  "cases": [
+    {
+      "id": "L01",
+      "what": "a built-in kind that the workspace does not declare gives the strings of the kinds",
+      "settings": "",
+      "element": {
+        "kind": "node",
+        "type": null
+      },
+      "look": {
+        "name": "node",
+        "label": "Node",
+        "bracket": "node",
+        "shape": null
+      }
+    },
+    {
+      "id": "L02",
+      "what": "a built-in kind with no declaration in a workspace that declares other types",
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n",
+      "element": {
+        "kind": "environment",
+        "type": null
+      },
+      "look": {
+        "name": "environment",
+        "label": "Environment",
+        "bracket": "environment",
+        "shape": null
+      }
+    },
+    {
+      "id": "L03",
+      "what": "a built-in kind that the workspace declares draws with its label and shape",
+      "settings": "  node-types:\n    node:\n      label: Server\n      shape: Database\n",
+      "element": {
+        "kind": "node",
+        "type": null
+      },
+      "look": {
+        "name": "node",
+        "label": "Server",
+        "bracket": "Server",
+        "shape": "database"
+      }
+    },
+    {
+      "id": "L04",
+      "what": "a declared free type with a shape",
+      "settings": "  node-types:\n    cluster:\n      label: Kubernetes cluster\n      shape: node\n",
+      "element": {
+        "kind": "node",
+        "type": "cluster"
+      },
+      "look": {
+        "name": "cluster",
+        "label": "Kubernetes cluster",
+        "bracket": "Kubernetes cluster",
+        "shape": "node"
+      }
+    },
+    {
+      "id": "L05",
+      "what": "a declared free type with no shape",
+      "settings": "  node-types:\n    vm:\n      label: VM\n",
+      "element": {
+        "kind": "node",
+        "type": "vm"
+      },
+      "look": {
+        "name": "vm",
+        "label": "VM",
+        "bracket": "VM",
+        "shape": null
+      }
+    },
+    {
+      "id": "L06",
+      "what": "a free word that is not declared is its own label and bracket",
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n",
+      "element": {
+        "kind": "node",
+        "type": "rack"
+      },
+      "look": {
+        "name": "rack",
+        "label": "rack",
+        "bracket": "rack",
+        "shape": null
+      }
+    },
+    {
+      "id": "L07",
+      "what": "the type the element writes wins over the kind, the type of the kind that is declared is not read",
+      "settings": "  node-types:\n    node:\n      label: Server\n      shape: queue\n    vm:\n      label: VM\n",
+      "element": {
+        "kind": "node",
+        "type": "vm"
+      },
+      "look": {
+        "name": "vm",
+        "label": "VM",
+        "bracket": "VM",
+        "shape": null
+      }
+    },
+    {
+      "id": "L08",
+      "what": "an element that writes the name of a built-in kind as its type is that kind",
+      "settings": "",
+      "element": {
+        "kind": "node",
+        "type": "container"
+      },
+      "look": {
+        "name": "container",
+        "label": "Container",
+        "bracket": "container",
+        "shape": null
+      }
+    }
+  ]
+}

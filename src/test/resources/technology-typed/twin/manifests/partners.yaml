@@ -1,0 +1,16 @@
+header:
+  kind: "archicode.morin.io/environment"
+  version: "1"
+content:
+  id: "partners"
+  name: "Partners"
+  elements:
+    - kind: "node"
+      id: "region"
+      name: "Partner region"
+      elements:
+        - kind: "node"
+          id: "psp-vm"
+          name: "Payment VM"
+          applications:
+            - "psp"

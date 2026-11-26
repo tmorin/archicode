@@ -5,7 +5,6 @@ import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Link;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -196,10 +195,18 @@ class PlantumlUtilities {
             .collect(Collectors.joining(" "));
     }
 
+    /**
+     * A type as a stereotype word: each run of characters outside {@code [A-Za-z0-9_-]} becomes a dash, since a stereotype is
+     * PlantUML syntax and the spelling of a type is the author's.
+     */
+    String stereotypeWord(@NonNull String type) {
+        return type.replaceAll("[^A-Za-z0-9_-]+", "-");
+    }
+
     String generateQualifiers(@NonNull Item item) {
         val buf = new StringBuilder();
         buf.append("[");
-        buf.append(item.getKind().name().toLowerCase(Locale.ROOT));
+        buf.append(item.getLook().bracket());
 
         Optional.ofNullable(item.getElement().getQualifiers())
             .map(qualifiers -> String.join(", ", qualifiers))

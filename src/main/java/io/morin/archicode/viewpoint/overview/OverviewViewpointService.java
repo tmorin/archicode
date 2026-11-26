@@ -9,6 +9,7 @@ import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.viewpoint.*;
 import io.morin.archicode.viewpoint.kernel.Comparison;
 import io.morin.archicode.viewpoint.kernel.KernelViewpointFactory;
+import io.morin.archicode.workspace.NodeTypes;
 import java.util.Optional;
 import lombok.NonNull;
 import lombok.val;
@@ -34,7 +35,8 @@ public class OverviewViewpointService implements ViewpointService {
         @NonNull String reference,
         @NonNull Element element,
         @NonNull Settings.Views views,
-        ObjectNode properties
+        ObjectNode properties,
+        @NonNull NodeTypes.Look look
     ) {
         val om = mapperFactory.create(MapperFormat.JSON);
 
@@ -50,7 +52,7 @@ public class OverviewViewpointService implements ViewpointService {
                 .description(
                     String.format(
                         "%s - %s - %s",
-                        Item.Kind.from(element).getLabel(),
+                        look.label(),
                         Optional.ofNullable(element.getName()).orElse(element.getId()),
                         views.getLabels().getOrDefault(NAME, "Overview")
                     )

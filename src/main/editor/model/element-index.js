@@ -75,6 +75,7 @@ function indexElementRecursive(
     reference,
     layer: category, // 'application' | 'technology': a reference can exist in both, and then only the layer tells them apart
     kind,
+    type: typeof node.type === 'string' ? node.type : null, // the type the element writes (a free word of a node, or any kind), null when it writes none
     level,
     id: node.id,
     name: node.name !== undefined ? node.name : null,

@@ -1,0 +1,4 @@
+settings:
+  name: "Typed nodes"
+  manifests:
+    paths: ["manifests/**"]

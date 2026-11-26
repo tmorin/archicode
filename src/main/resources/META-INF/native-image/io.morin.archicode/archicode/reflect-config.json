@@ -1296,6 +1296,15 @@
     "allPublicFields": true
   },
   {
+    "name": "io.morin.archicode.resource.element.technology.Hosting",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true,
+    "allDeclaredFields": true,
+    "allPublicFields": true
+  },
+  {
     "name": "io.morin.archicode.resource.element.technology.Node",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
@@ -1351,6 +1360,15 @@
   },
   {
     "name": "io.morin.archicode.resource.element.technology.TechnologyElement",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true,
+    "allDeclaredFields": true,
+    "allPublicFields": true
+  },
+  {
+    "name": "io.morin.archicode.resource.element.technology.Using",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
     "allDeclaredMethods": true,
@@ -2098,6 +2116,15 @@
   },
   {
     "name": "io.morin.archicode.workspace.NodeTypes",
+    "allDeclaredConstructors": true,
+    "allPublicConstructors": true,
+    "allDeclaredMethods": true,
+    "allPublicMethods": true,
+    "allDeclaredFields": true,
+    "allPublicFields": true
+  },
+  {
+    "name": "io.morin.archicode.workspace.NodeTypes$Look",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
     "allDeclaredMethods": true,

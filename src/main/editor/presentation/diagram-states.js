@@ -232,6 +232,13 @@ function diagramItemText(item, show, layer, focalReference, source) {
   const state = context ? null : changeStateOfItem(item);
   const look = stereotypeLookOf(stereotypes, state);
   const name = record ? record.name || record.id : item.reference;
+  // the bracket of the box is the one of its type, the kind when it writes none and the workspace declares nothing; the marks only when a type is written or declared
+  const typeSettings = AppState.workspace ? AppState.workspace.settings : null;
+  const look3 = nodeTypeLookOf(typeSettings, record);
+  const marks =
+    record && (typeof record.type === 'string' || declaredNodeTypesOf(typeSettings).has(look3.name))
+      ? { type: look3.name, shape: NODE_TYPE_SHAPES.indexOf(look3.shape) === -1 ? null : look3.shape }
+      : null;
   // with the future the plateau drawn is the base: the plateau compared with is the next one, and what a moved, split or merged box replaces is in the plateau drawn
   const future = source ? !!(source.comparison && source.comparison.future) : layerCompareIsFuture();
   const withThat = future ? 'the plateau that overrides the one drawn' : 'the plateau it is compared with';
@@ -283,12 +290,13 @@ function diagramItemText(item, show, layer, focalReference, source) {
     badges: look.styled,
     look,
     state,
+    marks,
     name,
     title: state === null ? name : CHANGE_GLYPHS[state] + ' ' + name + identitySuffix(item, state),
     suffix: state === null ? '' : identitySuffix(item, state),
     sub:
       (record
-        ? '[' + record.kind + (show && show.qualifiers && qualifiers.length ? ': ' + qualifiers.join(', ') : '') + ']'
+        ? '[' + look3.bracket + (show && show.qualifiers && qualifiers.length ? ': ' + qualifiers.join(', ') : '') + ']'
         : '') + hidden,
     description,
     tooltip:

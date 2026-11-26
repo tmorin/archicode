@@ -19,9 +19,10 @@ const PLATEAUS_AFTER = {
   F21: ['p', 'r'],
   F22: ['b'],
   F23: ['b'],
-  F25: []
+  F25: [],
+  F28: ['b']
 };
-const FOLDED = { F20: 'a', F21: 'q', F22: 'a', F23: 'a', F25: 'a' };
+const FOLDED = { F20: 'a', F21: 'q', F22: 'a', F23: 'a', F25: 'a', F28: 'a' };
 
 /** The folder the writer leaves: the files of the case, then the new texts, a null deleting the file. */
 function folded(c) {
@@ -72,4 +73,28 @@ test('F21: the plateau above overrides the plateau the folded one overrode', asy
   const c = written.find((x) => x.id === 'F21');
   const state = await open(folded(c));
   assert.equal(state.plateauTree.nodes.get('r').parent, 'p');
+});
+
+test('F28: the type a patch SETs is the type of the node, before and after the fold', async () => {
+  const c = written.find((x) => x.id === 'F28');
+  const typeOf = (state, sandbox, plateau) =>
+    sandbox.layerModelOf(plateau, state.workspace.settings).index.technology.get('prod.vm').type;
+  const mem = memFolder(c.files);
+  const sandbox = createApp();
+  const before = sandbox.__state();
+  before.folder = { handle: mem.handle, name: 'before' };
+  before.permissionState = 'granted';
+  await sandbox.loadWorkspace(mem.handle);
+  await sandbox.loadViewpointKernel();
+  assert.equal(typeOf(before, sandbox, 'baseline'), 'vm');
+  assert.equal(typeOf(before, sandbox, 'b'), 'cluster');
+  const afterMem = memFolder(folded(c));
+  const after = createApp();
+  const state = after.__state();
+  state.folder = { handle: afterMem.handle, name: 'after' };
+  state.permissionState = 'granted';
+  await after.loadWorkspace(afterMem.handle);
+  await after.loadViewpointKernel();
+  assert.equal(typeOf(state, after, 'baseline'), 'vm');
+  assert.equal(typeOf(state, after, 'b'), 'cluster');
 });

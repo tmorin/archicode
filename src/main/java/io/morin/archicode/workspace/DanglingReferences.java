@@ -1,7 +1,7 @@
 package io.morin.archicode.workspace;
 
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.technology.Hosting;
+import io.morin.archicode.resource.element.technology.Using;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -58,7 +58,7 @@ public class DanglingReferences {
                     }
                 }
                 position = 0;
-                if (element instanceof Environment environment) {
+                if (element instanceof Using environment) {
                     for (val used : orEmpty(environment.getUses())) {
                         val at = "uses[" + position + "]";
                         position++;
@@ -68,7 +68,7 @@ public class DanglingReferences {
                     }
                 }
                 position = 0;
-                if (element instanceof Node node) {
+                if (element instanceof Hosting node) {
                     for (val hosted : orEmpty(node.getApplications())) {
                         val at = "applications[" + position + "]";
                         position++;

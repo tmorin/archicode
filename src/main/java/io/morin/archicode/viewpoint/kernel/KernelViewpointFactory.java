@@ -7,8 +7,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.technology.Hosting;
+import io.morin.archicode.resource.element.technology.Using;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.viewpoint.Change;
@@ -17,6 +17,7 @@ import io.morin.archicode.viewpoint.Link;
 import io.morin.archicode.viewpoint.Viewpoint;
 import io.morin.archicode.viewpoint.ViewpointFactory;
 import io.morin.archicode.workspace.ElementIndex;
+import io.morin.archicode.workspace.NodeTypes;
 import io.morin.archicode.workspace.Workspace;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -141,14 +142,14 @@ public class KernelViewpointFactory implements ViewpointFactory {
             // what the facet left of the deployment: the entries of the union (said as the target says them, also for a node that
             // only the baseline had) that the faceted workspace still has. The model is not the source: a node of the baseline
             // still names the application that was replaced, which the union does not hold
-            if (model.get() instanceof Node) {
+            if (model.get() instanceof Hosting) {
                 val applications = copy.putArray("applications");
                 new TreeSet<String>(strings(node.path("applications")))
                     .stream()
                     .filter(reference -> workspace.appIndex.searchElement(reference).isPresent())
                     .forEach(applications::add);
             }
-            if (model.get() instanceof Environment) {
+            if (model.get() instanceof Using) {
                 val uses = copy.putArray("uses");
                 new TreeSet<String>(strings(node.path("uses")))
                     .stream()
@@ -396,6 +397,7 @@ public class KernelViewpointFactory implements ViewpointFactory {
                 .reference(deployedApplication ? "app:" + reference.replace(".", "_") : reference)
                 .element(element)
                 .kind(Item.Kind.from(element))
+                .look(NodeTypes.lookOf(workspace.getSettings(), element))
                 .stereotypes(stereotypesOf(node))
                 .change(changeOf(node))
                 .containsChanges(node.path("contains_changes").asBoolean(false))

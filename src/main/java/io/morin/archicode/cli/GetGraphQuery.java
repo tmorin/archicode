@@ -5,7 +5,7 @@ import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.technology.Hosting;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.Workspace;
@@ -90,7 +90,7 @@ public class GetGraphQuery implements Runnable {
         // The hosted applications are copied as written, not resolved: the nodes come in the order of their references.
         val deployments = new ArrayList<DeploymentEntry>();
         for (val entry : elements) {
-            if (entry.getLayer() == View.Layer.TECHNOLOGY && entry.getElement() instanceof Node node) {
+            if (entry.getLayer() == View.Layer.TECHNOLOGY && entry.getElement() instanceof Hosting node) {
                 for (val application : node.getApplications()) {
                     deployments.add(
                         DeploymentEntry.builder().node(entry.getReference()).application(application).build()

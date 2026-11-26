@@ -95,7 +95,9 @@ public class LayerLoader {
         Indexes drawn = null;
         val files = new Files();
         // the types are the workspace's, never a plateau's: a declaration with no label is told before any element is looked at
-        tell(NodeTypes.labelProblems(start.getSettings()));
+        val declaredProblems = new ArrayList<>(NodeTypes.labelProblems(start.getSettings()));
+        declaredProblems.addAll(NodeTypes.shapeProblems(start.getSettings()));
+        tell(declaredProblems);
         for (val node : chain) {
             if (log.isInfoEnabled()) {
                 log.info("load the plateau {}", node.id());

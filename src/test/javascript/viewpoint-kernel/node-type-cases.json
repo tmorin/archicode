@@ -1,5 +1,5 @@
 {
-  "comment": "The three sentences about the types of nodes (settings.node-types), in a workspace with no plateau and in a layered one, and a workspace that declares no type, which says nothing. `settings` is the YAML appended under `settings:` of the workspace file (two-space indent). `cli` is, for each command, the `error:` lines it prints (exit 1) or null when it succeeds; the `warning:` lines it prints are `editor.warnings` for every command. `editor.problems` is what the page tells as errors of the layer, `editor.warnings` what it tells as warnings. A sentence names no plateau: a layered load says it once. Read by NodeTypeCasesTest and node-types.test.js.",
+  "comment": "The four sentences (the fourth is a declared shape that is not one of the five words) about the types of nodes (settings.node-types), in a workspace with no plateau and in a layered one, and a workspace that declares no type, which says nothing. `settings` is the YAML appended under `settings:` of the workspace file (two-space indent). `cli` is, for each command, the `error:` lines it prints (exit 1) or null when it succeeds; the `warning:` lines it prints are `editor.warnings` for every command. `editor.problems` is what the page tells as errors of the layer, `editor.warnings` what it tells as warnings. A sentence names no plateau: a layered load says it once. Read by NodeTypeCasesTest and node-types.test.js.",
   "cases": [
     {
       "id": "T01",
@@ -81,7 +81,7 @@
       "id": "T05",
       "what": "plain: a declared type with no label is an error, told before any element is looked at",
       "plateau": null,
-      "settings": "  node-types:\n    cluster:\n      shape: cloud\n    vm:\n      label: VM\n",
+      "settings": "  node-types:\n    cluster:\n      shape: database\n    vm:\n      label: VM\n",
       "files": {
         "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
       },
@@ -148,7 +148,7 @@
       "id": "T08",
       "what": "layered: a declared type with no label is an error",
       "plateau": "p1",
-      "settings": "  node-types:\n    cluster:\n      shape: cloud\n    vm:\n      label: VM\n",
+      "settings": "  node-types:\n    cluster:\n      shape: database\n    vm:\n      label: VM\n",
       "files": {
         "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n",
         "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
@@ -164,6 +164,53 @@
       "editor": {
         "problems": [
           "the type `cluster` of `settings.node-types` has no `label`"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T09",
+      "what": "plain: a declared shape that is not one of the five words is an error, told before any element is looked at",
+      "plateau": null,
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      shape: cloud\n",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n"
+      },
+      "cli": {
+        "query graph": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
+        ],
+        "views generate": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T10",
+      "what": "layered: a declared shape that is not one of the five words is an error",
+      "plateau": "p1",
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      shape: cloud\n",
+      "files": {
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n",
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n"
+      },
+      "cli": {
+        "query graph": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
+        ],
+        "views generate": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`"
         ],
         "warnings": []
       }

@@ -1,6 +1,7 @@
 // =====================================================================
 // The types of nodes (`settings.node-types`) and what is said about them: three sentences, the ones of `NodeTypes.java` word for word (the cases are in
-// `node-type-cases.json`, read by `NodeTypeCasesTest` and `node-types.test.js`). A type that is not declared is a warning, an element held by a type that does not
+// `node-type-cases.json`, read by `NodeTypeCasesTest` and `node-types.test.js`), and a fourth about a declared shape, with the look of a type (`nodeTypeLookOf`, the cases
+// are in `node-type-look-cases.json`, read by `NodeTypeLookCasesTest` and `node-type-looks.test.js`). A type that is not declared is a warning, an element held by a type that does not
 // hold it is an error, a declared type with no `label` is an error told before any element is looked at. A workspace that declares no type is checked for nothing.
 // =====================================================================
 
@@ -28,6 +29,56 @@ function nodeTypeLabelProblems(settings) {
     .map(([name]) => name)
     .sort(compareUnits)
     .map((name) => 'the type `' + name + '` of `settings.node-types` has no `label`');
+}
+
+/** The five words a declared shape may be, in any letter case (`NodeTypes.SHAPES`). */
+const NODE_TYPE_SHAPES = ['database', 'node', 'person', 'queue', 'rectangle'];
+
+/** The declared shapes that are not one of the five words, one sentence each, sorted by type (`NodeTypes.shapeProblems`). */
+function nodeTypeShapeProblems(settings) {
+  return Array.from(declaredNodeTypesOf(settings))
+    .filter(
+      ([, declaration]) =>
+        declaration &&
+        declaration.shape !== undefined &&
+        declaration.shape !== null &&
+        NODE_TYPE_SHAPES.indexOf(String(declaration.shape).toLowerCase()) === -1
+    )
+    .sort((a, b) => compareUnits(a[0], b[0]))
+    .map(
+      ([name, declaration]) =>
+        'the shape `' +
+        declaration.shape +
+        '` of the type `' +
+        name +
+        '` of `settings.node-types` is not one of ' +
+        quotedNames(NODE_TYPE_SHAPES)
+    );
+}
+
+/** What the page tells about the declared types before any element is looked at: the labels, then the shapes. */
+function nodeTypeDeclarationProblems(settings) {
+  return nodeTypeLabelProblems(settings).concat(nodeTypeShapeProblems(settings));
+}
+
+/**
+ * What an element draws with (`NodeTypes.lookOf`): `{ name, label, bracket, shape }` for the type it writes, else its kind. A built-in kind that the workspace does not
+ * declare gives the strings of the kinds; `shape` is the declared word in lower case, or null.
+ */
+function nodeTypeLookOf(settings, element) {
+  const name = effectiveNodeType(element || {});
+  const declared = declaredNodeTypesOf(settings).get(name) || null;
+  const labelled = declared !== null && declared.label !== undefined && declared.label !== null;
+  const built = BUILT_IN_NODE_TYPES.indexOf(name) !== -1;
+  return {
+    name,
+    label: labelled ? String(declared.label) : built ? name.charAt(0).toUpperCase() + name.slice(1) : name,
+    bracket: labelled ? String(declared.label) : name,
+    shape:
+      declared !== null && declared.shape !== undefined && declared.shape !== null
+        ? String(declared.shape).toLowerCase()
+        : null
+  };
 }
 
 function quotedNames(names) {

@@ -226,6 +226,25 @@ class PlateauFoldServiceTest {
 
     @Test
     @SneakyThrows
+    void shouldKeepTheTypeThatAPatchSetsOnANodeThroughTheFold() {
+        val c = caseOf("F28");
+        val folder = dir.resolve("typed-fold");
+        prepare(c, folder);
+        val workspace = folder.resolve(".archicode.yaml");
+        assertEquals("vm", typeOfProdVm(workspace, "baseline"));
+        assertEquals("cluster", typeOfProdVm(workspace, "b"));
+        service.fold(workspace, "a", true, FoldFiles.disk());
+        assertEquals("vm", typeOfProdVm(workspace, "baseline"));
+        assertEquals("cluster", typeOfProdVm(workspace, "b"));
+    }
+
+    private String typeOfProdVm(Path workspace, String plateau) {
+        val node = workspaceFactory.create(workspace, null, plateau).techIndex.getElementByReference("prod.vm");
+        return ((io.morin.archicode.resource.element.AbstractElement) node).getType();
+    }
+
+    @Test
+    @SneakyThrows
     void shouldLeaveTheBrightcartAsItWasWhenTheWriteFailsAtAnyOperation() {
         val c = caseOf("F07");
         // 13 files are rewritten, then the folded manifest is deleted

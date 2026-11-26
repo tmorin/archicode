@@ -1320,6 +1320,37 @@
           ]
         }
       }
+    },
+    {
+      "id": "K50",
+      "what": "a plateau that SETs the type of two nodes (one that has none, one that has another) loads in both tools: type is a field like any other, and the same references are drawn",
+      "plateau": "p1",
+      "files": {
+        "manifests/prod.yaml": "header:\n  kind: \"archicode.morin.io/environment\"\n  version: \"1\"\ncontent:\n  id: \"prod\"\n  elements:\n    - kind: \"node\"\n      id: \"vm\"\n      type: vm\n    - kind: \"node\"\n      id: \"bare\"\n",
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n  patches:\n    - operator: SET\n      target: \"prod.vm\"\n      layer: technology\n      field: type\n      value: \"cluster\"\n    - operator: SET\n      target: \"prod.bare\"\n      layer: technology\n      field: type\n      value: \"queue\"\n"
+      },
+      "cli": {
+        "loaded": {
+          "application": [],
+          "technology": [
+            "prod",
+            "prod.bare",
+            "prod.vm"
+          ]
+        }
+      },
+      "editor": {
+        "problems": null,
+        "failedAt": null,
+        "drawn": {
+          "application": [],
+          "technology": [
+            "prod",
+            "prod.bare",
+            "prod.vm"
+          ]
+        }
+      }
     }
   ]
 }

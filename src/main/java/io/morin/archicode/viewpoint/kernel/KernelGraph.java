@@ -7,8 +7,8 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.Replaces;
 import io.morin.archicode.resource.element.application.Parent;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.technology.Hosting;
+import io.morin.archicode.resource.element.technology.Using;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.workspace.ElementIndex;
 import java.util.Locale;
@@ -69,13 +69,13 @@ class KernelGraph {
                     node.set("replaces", written);
                 }
             }
-            if (element instanceof Node technologyNode) {
+            if (element instanceof Hosting technologyNode) {
                 val applications = node.putArray("applications");
                 new TreeSet<>(Optional.ofNullable(technologyNode.getApplications()).orElseGet(Set::of)).forEach(
                     applications::add
                 );
             }
-            if (element instanceof Environment environment) {
+            if (element instanceof Using environment) {
                 val uses = node.putArray("uses");
                 new TreeSet<>(Optional.ofNullable(environment.getUses()).orElseGet(Set::of)).forEach(uses::add);
             }

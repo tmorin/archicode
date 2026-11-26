@@ -3110,6 +3110,23 @@ body {
 .dg-stack {
   fill: var(--panel-bg);
 }
+/* the shape a type declares, on a leaf box: a mark of the outline in the theme's own tokens */
+.dg-shape-rectangle > .dg-box {
+  rx: 2px;
+}
+.dg-shape-node > .dg-box {
+  filter: drop-shadow(3px 3px 0 var(--border));
+}
+.dg-shape-database > .dg-box {
+  rx: 14px;
+  filter: drop-shadow(0 4px 0 var(--border));
+}
+.dg-shape-person > .dg-box {
+  rx: 24px;
+}
+.dg-shape-queue > .dg-box {
+  stroke-dasharray: 8 3;
+}
 .dg-group {
   fill: none;
   stroke: var(--muted);

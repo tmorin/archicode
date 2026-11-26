@@ -6,8 +6,11 @@ import io.morin.archicode.resource.element.application.*;
 import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.element.technology.Environment;
 import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.workspace.Settings;
+import io.morin.archicode.workspace.NodeTypes;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 import lombok.*;
@@ -30,6 +33,14 @@ public class Item implements Comparable<Item> {
 
     @NonNull
     Kind kind;
+
+    /**
+     * What the type of the element draws with (its stereotype word, the label of a generated view, the word of the bracket
+     * and the declared shape), or null for an item built without it: {@link #getLook()} then gives the look of its kind. It is
+     * not part of the identity of the item (the order of some outputs follows the hash).
+     */
+    @EqualsAndHashCode.Exclude
+    NodeTypes.Look look;
 
     @Builder.Default
     Set<Item> children = new HashSet<>();
@@ -83,6 +94,16 @@ public class Item implements Comparable<Item> {
      */
     @Builder.Default
     boolean context = false;
+
+    /**
+     * What the element is drawn with: the look it was given, else the look of its kind (the built-in type that no workspace
+     * declares).
+     *
+     * @return the look
+     */
+    public NodeTypes.Look getLook() {
+        return look != null ? look : NodeTypes.lookOf(Settings.builder().build(), kind.name().toLowerCase(Locale.ROOT));
+    }
 
     public Stream<Item> stream() {
         return Stream.concat(Stream.of(this), this.children.stream().flatMap(Item::stream));

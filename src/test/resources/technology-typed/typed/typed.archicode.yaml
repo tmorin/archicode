@@ -1,0 +1,16 @@
+settings:
+  name: "Typed nodes"
+  manifests:
+    paths: ["manifests/**"]
+  node-types:
+    datacentre:
+      label: "Data centre"
+      shape: node
+    cluster:
+      label: "Kubernetes cluster"
+      holds: [vm]
+    vm:
+      label: "Virtual machine"
+      shape: rectangle
+    service:
+      label: "Service"

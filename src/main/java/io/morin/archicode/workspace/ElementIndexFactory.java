@@ -5,11 +5,9 @@ import io.morin.archicode.manifest.ManifestKind;
 import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.ApplicationElement;
 import io.morin.archicode.resource.element.application.Nesting;
 import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.element.technology.Technology;
-import io.morin.archicode.resource.element.technology.TechnologyElement;
 import io.morin.archicode.resource.workspace.Workspace;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -168,16 +166,9 @@ public class ElementIndexFactory {
     public ElementIndex create() {
         log.debug("index the elements of the resources {}", root);
 
-        if (root instanceof Application application) {
-            Workspace.Utilities.walkDown(application, (parent, element) ->
-                ElementIndexUtilities.index(parent, element, index)
-            );
-        } else if (root instanceof Technology technology) {
-            Workspace.Utilities.walkDown(technology, (parent, element) ->
-                ElementIndexUtilities.index(parent, element, index)
-            );
-        } else {
-            throw new IllegalStateException("root must be Application or Technology");
+        for (val element : root.getElements()) {
+            ElementIndexUtilities.index(null, element, index);
+            Workspace.Utilities.walkDown(element, (parent, child) -> ElementIndexUtilities.index(parent, child, index));
         }
 
         log.debug("index the elements discovered in the manifests");
@@ -213,16 +204,8 @@ public class ElementIndexFactory {
             } else if (parentCandidate instanceof Parent parent) {
                 parent.getElements().add(appCandidate.getElement());
                 reindexAncestors(appCandidate.getReference());
-            } else if (
-                appCandidate.getElement() instanceof ApplicationElement applicationElement &&
-                root instanceof Application application
-            ) {
-                application.getElements().add(applicationElement);
-            } else if (
-                appCandidate.getElement() instanceof TechnologyElement technologyElement &&
-                root instanceof Technology technology
-            ) {
-                technology.getElements().add(technologyElement);
+            } else if (root.elementType().isInstance(appCandidate.getElement())) {
+                ((Parent) root).getElements().add(appCandidate.getElement());
             }
         });
 
