@@ -1,6 +1,6 @@
 ---
 title: Execution Plan — Declared node types in the workspace file
-status: blocked
+status: completed
 date: 2026-11-25
 related:
   - docs/wav/wav-036-free-node-types/run/run-0234-node-type-registry/tdd-0234-node-type-registry.md
@@ -25,7 +25,7 @@ The open question Q-1 of the TDD (the clause of gate criterion 1 of P1, "`query 
 
 ```yaml
 summary:
-  status: 'pending'
+  status: 'done'
   product_goal: 'an author declares settings.node-types in .archicode.yaml and writes type on an element; the command line and the editor read, keep and save them, and say the same three sentences about them; every shipped workspace is unchanged'
   technical_approach: 'Add the Jackson classes (NodeType in Settings, type on AbstractElement) and hide the block from the workspace schema, then one Java utility NodeTypes with its three checks wired in LayerLoader (layered) and in WorkspaceFactory.create (plain) and pinned by one JSON cases file, then the editor mirror (reader, saver, node-types.js, layerProblemsOf), then a fixture proved loadable by both tools, and the folder notes'
   total_tasks: 5
@@ -655,7 +655,7 @@ escalation_rules:
 
 ```yaml
 execution_manifest:
-  status: 'blocked'
+  status: 'done'
   recommendation: 'proceed_with_review'
   autonomy_level: 'medium'
   total_tasks: 5
