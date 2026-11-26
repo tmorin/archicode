@@ -1,0 +1,172 @@
+{
+  "comment": "The three sentences about the types of nodes (settings.node-types), in a workspace with no plateau and in a layered one, and a workspace that declares no type, which says nothing. `settings` is the YAML appended under `settings:` of the workspace file (two-space indent). `cli` is, for each command, the `error:` lines it prints (exit 1) or null when it succeeds; the `warning:` lines it prints are `editor.warnings` for every command. `editor.problems` is what the page tells as errors of the layer, `editor.warnings` what it tells as warnings. A sentence names no plateau: a layered load says it once. Read by NodeTypeCasesTest and node-types.test.js.",
+  "cases": [
+    {
+      "id": "T01",
+      "what": "plain: no type is declared, a type that is a free word says nothing",
+      "plateau": null,
+      "settings": "",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
+      },
+      "cli": {
+        "query graph": null,
+        "views generate": null
+      },
+      "editor": {
+        "problems": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T02",
+      "what": "plain: declared types, a built-in kind or a declared type held as it should be says nothing",
+      "plateau": null,
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n    datacentre:\n      label: Datacentre\n",
+      "files": {
+        "manifests/prod.yaml": "header:\n  kind: \"archicode.morin.io/environment\"\n  version: \"1\"\ncontent:\n  id: \"prod\"\n  elements:\n    - kind: node\n      id: c1\n      type: cluster\n      elements:\n        - kind: node\n          id: m1\n          type: vm\n"
+      },
+      "cli": {
+        "query graph": null,
+        "views generate": null
+      },
+      "editor": {
+        "problems": [],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T03",
+      "what": "plain: a type that is not declared is a warning, sorted list of the declared types, and the load goes on",
+      "plateau": null,
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n    datacentre:\n      label: Datacentre\n",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
+      },
+      "cli": {
+        "query graph": null,
+        "views generate": null
+      },
+      "editor": {
+        "problems": [],
+        "warnings": [
+          "the type `servce` of `shop` (in `manifests/shop.yaml`) is not declared in `settings.node-types` (declared: `cluster`, `datacentre`, `vm`)"
+        ]
+      }
+    },
+    {
+      "id": "T04",
+      "what": "plain: a node held by a type that does not hold it is an error with the element, the file, the holder and what it holds",
+      "plateau": null,
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n    datacentre:\n      label: Datacentre\n",
+      "files": {
+        "manifests/prod.yaml": "header:\n  kind: \"archicode.morin.io/environment\"\n  version: \"1\"\ncontent:\n  id: \"prod\"\n  elements:\n    - kind: node\n      id: c1\n      type: cluster\n      elements:\n        - kind: node\n          id: m1\n          type: vm\n        - kind: node\n          id: box\n"
+      },
+      "cli": {
+        "query graph": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ],
+        "views generate": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T05",
+      "what": "plain: a declared type with no label is an error, told before any element is looked at",
+      "plateau": null,
+      "settings": "  node-types:\n    cluster:\n      shape: cloud\n    vm:\n      label: VM\n",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
+      },
+      "cli": {
+        "query graph": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ],
+        "views generate": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T06",
+      "what": "layered: a type that is not declared is a warning, told once although two plateaus of the chain hold the element",
+      "plateau": "p1",
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n    datacentre:\n      label: Datacentre\n",
+      "files": {
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n",
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
+      },
+      "cli": {
+        "query graph": null,
+        "views generate": null
+      },
+      "editor": {
+        "problems": [],
+        "warnings": [
+          "the type `servce` of `shop` (in `manifests/shop.yaml`) is not declared in `settings.node-types` (declared: `cluster`, `datacentre`, `vm`)"
+        ]
+      }
+    },
+    {
+      "id": "T07",
+      "what": "layered: a node held by a type that does not hold it is an error, told once and without the plateau",
+      "plateau": "p1",
+      "settings": "  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n    datacentre:\n      label: Datacentre\n",
+      "files": {
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n",
+        "manifests/prod.yaml": "header:\n  kind: \"archicode.morin.io/environment\"\n  version: \"1\"\ncontent:\n  id: \"prod\"\n  elements:\n    - kind: node\n      id: c1\n      type: cluster\n      elements:\n        - kind: node\n          id: m1\n          type: vm\n        - kind: node\n          id: box\n"
+      },
+      "cli": {
+        "query graph": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ],
+        "views generate": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`"
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "id": "T08",
+      "what": "layered: a declared type with no label is an error",
+      "plateau": "p1",
+      "settings": "  node-types:\n    cluster:\n      shape: cloud\n    vm:\n      label: VM\n",
+      "files": {
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n",
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  type: \"servce\"\n"
+      },
+      "cli": {
+        "query graph": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ],
+        "views generate": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "the type `cluster` of `settings.node-types` has no `label`"
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

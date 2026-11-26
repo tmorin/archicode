@@ -84,7 +84,7 @@ test('the checks come in the order the command line meets them: the file from th
   // inside the content: the keys in the order of the file, then what an object lacks, an element finished before the next one starts
   assert.equal(
     errorOf(manifest('  foo: 1\n')),
-    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags) at `foo`',
+    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags, type) at `foo`',
     'an unknown key comes before the id that is missing'
   );
   assert.equal(
@@ -93,7 +93,7 @@ test('the checks come in the order the command line meets them: the file from th
   );
   assert.equal(
     errorOf(manifest('  id: s\n  elements:\n    - foo: 1\n      kind: container\n      id: a\n')),
-    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags) at `elements[0].foo`'
+    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags, type) at `elements[0].foo`'
   );
   assert.equal(
     errorOf(manifest('  id: s\n  elements:\n    - foo: 1\n      id: a\n')),
@@ -128,7 +128,7 @@ test('the keys each kind takes are the keys of its class: a person takes no elem
     manifest('  id: p\n' + extra, 'header:\n  kind: "archicode.morin.io/person"\n  version: "1"\n');
   assert.match(
     errorOf(person('  elements: []\n')),
-    /^unknown key `elements` \(known: description, id, name, qualifiers, relationships, replaces, tags\) at `elements`$/
+    /^unknown key `elements` \(known: description, id, name, qualifiers, relationships, replaces, tags, type\) at `elements`$/
   );
   const environment = (extra) =>
     manifest('  id: e\n' + extra, 'header:\n  kind: "archicode.morin.io/environment"\n  version: "1"\n');
@@ -194,7 +194,7 @@ test(".archicode.yaml: the keys and the shapes of the settings, the styles and t
   assert.equal(problem('settings:\n  name: Shop\n'), null);
   assert.equal(
     problem('settings:\n  foo: 1\n'),
-    'unknown key `foo` (known: current, facets, manifests, name, relationships, views) at `settings.foo`'
+    'unknown key `foo` (known: current, facets, manifests, name, node-types, relationships, views) at `settings.foo`'
   );
   assert.equal(
     problem('foo: 1\n'),
@@ -264,7 +264,7 @@ test('a .archicode.yaml the editor refuses is a fatal error that says the senten
   await sandbox.loadWorkspace(mem.handle);
   assert.equal(
     state.fatalError,
-    'Could not read/parse .archicode.yaml: unknown key `foo` (known: current, facets, manifests, name, relationships, views) at `settings.foo`'
+    'Could not read/parse .archicode.yaml: unknown key `foo` (known: current, facets, manifests, name, node-types, relationships, views) at `settings.foo`'
   );
   assert.equal(state.workspace, null);
 });
@@ -555,7 +555,7 @@ test('KNOWN DIFFERENCE (issue #136): the page does not tell the line and the col
   const sentence = errorOf(manifest('  id: s\n  foo: 1\n'));
   assert.equal(
     sentence,
-    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags) at `foo`'
+    'unknown key `foo` (known: description, elements, id, name, qualifiers, relationships, replaces, tags, type) at `foo`'
   );
   assert.doesNotMatch(sentence, /\(line \d+, column \d+\)/);
 });

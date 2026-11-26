@@ -19,7 +19,8 @@ const READ_SCHEMA = {
         qualifiers: 'texts',
         relationships: '[Relationship]',
         replaces: 'any',
-        tags: 'text-map'
+        tags: 'text-map',
+        type: 'text'
       },
       required: ['id']
     },
@@ -105,9 +106,13 @@ const READ_SCHEMA = {
         facets: 'Facets',
         manifests: 'Manifests',
         name: 'text',
+        'node-types': '{NodeType}',
         relationships: 'Relationships',
         views: 'Views'
       }
+    },
+    NodeType: {
+      fields: { holds: 'texts', label: 'text', layer: 'enum:APPLICATION,TECHNOLOGY', shape: 'text' }
     },
     Manifests: { fields: { paths: 'texts' } },
     Relationships: { fields: { 'default-synthetic-label': 'text' } },

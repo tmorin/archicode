@@ -69,6 +69,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
   - `tags`: map of string
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **container** `header.kind: archicode.morin.io/container`, application layer, never the top of the layer, holds component
 - `description`: string
@@ -79,6 +80,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **environment** `header.kind: archicode.morin.io/environment`, technology layer, may be the top of the layer, holds node
 - `description`: string
@@ -89,6 +91,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 - `uses`: array of reference
 
 **node** `header.kind: archicode.morin.io/node`, technology layer, never the top of the layer, holds node
@@ -101,6 +104,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **person** `header.kind: archicode.morin.io/person`, application layer, may be the top of the layer, holds nothing
 - `description`: string
@@ -110,6 +114,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **plateau** `header.kind: archicode.morin.io/plateau`
 - `horizon`: string
@@ -137,6 +142,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **story** `header.kind: archicode.morin.io/story`
 - `description`: string
@@ -162,6 +168,7 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `relationships`: array of objects (as above)
 - `replaces`: array of reference
 - `tags`: map of string
+- `type`: string
 
 **view** `header.kind: archicode.morin.io/view`
 - `description`: string

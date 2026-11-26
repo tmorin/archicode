@@ -1,0 +1,11 @@
+settings:
+  manifests:
+    paths: ["manifests/**"]
+  node-types:
+    cluster:
+      label: Cluster
+      holds: [vm]
+    vm:
+      label: VM
+    datacentre:
+      label: Datacentre

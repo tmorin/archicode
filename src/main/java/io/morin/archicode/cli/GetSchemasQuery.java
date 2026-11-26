@@ -1,6 +1,7 @@
 package io.morin.archicode.cli;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -11,6 +12,7 @@ import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
 import io.morin.archicode.manifest.ManifestSchema;
 import io.morin.archicode.resource.story.Story;
+import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.resource.workspace.Workspace;
 import jakarta.inject.Inject;
 import java.util.Locale;
@@ -107,7 +109,8 @@ public class GetSchemasQuery implements Runnable {
             .create(MapperFormat.JSON)
             .copy()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
-            .addMixIn(Story.Step.class, StepWithoutHighlight.class);
+            .addMixIn(Story.Step.class, StepWithoutHighlight.class)
+            .addMixIn(Settings.class, SettingsWithoutNodeTypes.class);
     }
 
     /** The mix-in that hides the {@code highlight} of a step from the schema of the workspace. */
@@ -115,4 +118,8 @@ public class GetSchemasQuery implements Runnable {
         @JsonIgnore
         JsonNode getHighlight();
     }
+
+    /** The mix-in that hides the {@code node-types} of the settings from the schema of the workspace. */
+    @JsonIgnoreProperties("node-types")
+    private interface SettingsWithoutNodeTypes {}
 }

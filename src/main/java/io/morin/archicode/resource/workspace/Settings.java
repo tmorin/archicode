@@ -39,6 +39,13 @@ public class Settings {
     Facets facets = Facets.builder().build();
 
     /**
+     * The types of nodes the workspace declares, by name. Optional and absent by default: a workspace that declares none
+     * keeps the built-in types. The block is hidden from the schema of the workspace.
+     */
+    @JsonProperty("node-types")
+    Map<String, NodeType> nodeTypes;
+
+    /**
      * A plateau as the commands and the comparison read it: the architecture at a point of its life. It is made from the
      * tree of the layers ({@code io.morin.archicode.resource.plateau.PlateauTree}), never read from a file.
      */
@@ -189,6 +196,42 @@ public class Settings {
                     REMOVE
                 }
             }
+        }
+    }
+
+    /**
+     * A type of node declared by the workspace. The {@code label} is required by the rule that reads the declaration
+     * (its absence is told in the author's sentence), never by Jackson.
+     */
+    @Value
+    @Jacksonized
+    @Builder(toBuilder = true)
+    public static class NodeType {
+
+        /**
+         * The name shown to people.
+         */
+        String label;
+
+        /**
+         * A free word that names the shape the node is drawn with.
+         */
+        String shape;
+
+        /**
+         * The names of the types the node may hold. Absent: any type.
+         */
+        @JsonDeserialize(as = LinkedHashSet.class)
+        Set<String> holds;
+
+        /**
+         * The layer the type belongs to.
+         */
+        Layer layer;
+
+        public enum Layer {
+            APPLICATION,
+            TECHNOLOGY
         }
     }
 }

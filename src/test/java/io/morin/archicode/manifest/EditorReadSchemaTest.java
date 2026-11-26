@@ -90,6 +90,7 @@ class EditorReadSchemaTest {
             Settings.Facets.class,
             Settings.Facets.Facet.class,
             Settings.Facets.Facet.Action.class,
+            Settings.NodeType.class,
             Styles.class,
             Styles.Style.class,
             Formatters.class,

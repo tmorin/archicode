@@ -141,7 +141,7 @@ class LayeredPlateauTest {
             runManifest(
                 "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  plateau: \"later\"\n"
             ),
-            "error: `manifests/shop.yaml` is not valid: unknown key `plateau` (known: description, elements, id, name, qualifiers, relationships, replaces, tags) at `plateau`"
+            "error: `manifests/shop.yaml` is not valid: unknown key `plateau` (known: description, elements, id, name, qualifiers, relationships, replaces, tags, type) at `plateau`"
         );
     }
 
