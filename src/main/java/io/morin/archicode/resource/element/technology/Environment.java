@@ -16,7 +16,7 @@ import lombok.extern.jackson.Jacksonized;
 @ToString(onlyExplicitlyIncluded = true)
 @SuperBuilder(toBuilder = true)
 @Jacksonized
-public class Environment extends AbstractElement implements Parent<EnvironmentElement>, TechnologyElement {
+public class Environment extends AbstractElement implements Parent<EnvironmentElement>, TechnologyElement, Using {
 
     @Builder.Default
     @JsonDeserialize(as = LinkedHashSet.class)

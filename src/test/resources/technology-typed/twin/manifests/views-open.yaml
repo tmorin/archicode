@@ -1,0 +1,10 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "tech-map-open"
+  name: "Technology, opened"
+  viewpoint: "map"
+  layer: "technology"
+  properties:
+    opened: ["prod", "prod.dc", "prod.dc.k8s", "partners", "partners.region"]

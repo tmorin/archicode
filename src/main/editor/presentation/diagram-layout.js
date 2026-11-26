@@ -134,6 +134,16 @@ function diagramBadgesSvg(row, x, y) {
 }
 
 /** The classes and the style attribute a styled box carries (nothing for a box whose stereotypes style nothing). */
+/** The marks of a type on a box: its name, and a declared shape of a leaf box (`dg-shape-NAME`); nothing for a box that writes no type and whose kind is not declared. */
+function diagramTypeMarks(marks, leaf) {
+  if (!marks) return { classes: '', attributes: '' };
+  const shape = leaf && marks.shape ? marks.shape : null;
+  return {
+    classes: shape ? ' dg-shape-' + shape : '',
+    attributes: ' data-type="' + escapeHtml(marks.type) + '"' + (shape ? ' data-shape="' + shape + '"' : '')
+  };
+}
+
 function diagramLookAttributes(look) {
   const vars = styleVarsText(look.vars);
   return {
@@ -594,6 +604,7 @@ function renderDiagramSvg(layout, result, focalReference, options) {
         (text.state ? ' dg-chg-' + text.state : '') +
         (overFill ? ' dg-over-fill' : '') +
         '"' +
+        diagramTypeMarks(text.marks, false).attributes +
         lookStyle +
         common +
         '><title>' +
@@ -674,8 +685,10 @@ function renderDiagramSvg(layout, result, focalReference, options) {
         (item.ghost ? ' dg-ghost' : '') +
         (folded ? ' dg-folded' : '') +
         look.classes +
+        diagramTypeMarks(text.marks, true).classes +
         (text.state ? ' dg-chg-' + text.state : '') +
         '"' +
+        diagramTypeMarks(text.marks, true).attributes +
         look.style +
         common +
         '><title>' +

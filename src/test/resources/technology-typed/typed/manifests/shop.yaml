@@ -1,0 +1,25 @@
+header:
+  kind: "archicode.morin.io/system"
+  version: "1"
+content:
+  id: "shop"
+  name: "Shop"
+  elements:
+    - kind: "container"
+      id: "web"
+      name: "Web site"
+      relationships:
+        - destination: "shop.api"
+          label: "calls"
+    - kind: "container"
+      id: "api"
+      name: "Api"
+      type: service
+      relationships:
+        - destination: "shop.db"
+          label: "reads and writes"
+        - destination: "psp"
+          label: "charges through"
+    - kind: "container"
+      id: "db"
+      name: "Database"

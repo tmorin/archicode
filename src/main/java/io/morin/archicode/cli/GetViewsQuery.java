@@ -10,6 +10,7 @@ import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.viewpoint.ViewpointServiceRepository;
 import io.morin.archicode.workspace.ElementIndex;
+import io.morin.archicode.workspace.NodeTypes;
 import io.morin.archicode.workspace.Workspace;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import jakarta.inject.Inject;
@@ -218,7 +219,8 @@ public class GetViewsQuery implements Runnable {
                                 reference,
                                 index.getElementByReference(reference),
                                 workspace.getSettings().getViews(),
-                                null
+                                null,
+                                NodeTypes.lookOf(workspace.getSettings(), index.getElementByReference(reference))
                             )
                             .map(viewBuilder -> viewBuilder.layer(layer).build())
                     )

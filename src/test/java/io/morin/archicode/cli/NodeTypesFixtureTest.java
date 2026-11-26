@@ -90,4 +90,27 @@ class NodeTypesFixtureTest {
         );
         assertFalse(result.err().contains("\tat "), result.err());
     }
+
+    @Test
+    @SneakyThrows
+    void shouldRefuseADeclaredShapeThatIsNotOneOfTheFive() {
+        val folder = copy("shape");
+        val file = folder.resolve(".archicode.yaml");
+        Files.writeString(
+            file,
+            Files.readString(file).replaceFirst("label: Cluster", "label: Cluster\n      shape: cloud")
+        );
+        for (val command : List.of(List.of("views", "generate"), List.of("query", "graph"))) {
+            val args = new java.util.ArrayList<String>(List.of("-w", file.toString()));
+            args.addAll(command);
+            val result = CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
+            assertEquals(1, result.exit(), command + ": " + result.err());
+            assertEquals(
+                "error: the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`",
+                result.err().strip(),
+                command.toString()
+            );
+            assertFalse(result.err().contains("\tat "), result.err());
+        }
+    }
 }

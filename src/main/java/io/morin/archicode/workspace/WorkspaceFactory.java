@@ -107,6 +107,7 @@ public class WorkspaceFactory {
     private void tellTypes(Workspace resources, ElementIndex application, ElementIndex technology) {
         val settings = resources.getSettings();
         val errors = new ArrayList<>(NodeTypes.labelProblems(settings));
+        errors.addAll(NodeTypes.shapeProblems(settings));
         if (errors.isEmpty()) {
             val found = NodeTypes.problems(
                 settings,

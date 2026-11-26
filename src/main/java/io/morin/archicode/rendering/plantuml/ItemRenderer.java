@@ -1,7 +1,6 @@
 package io.morin.archicode.rendering.plantuml;
 
 import io.morin.archicode.rendering.RenderingShape;
-import io.morin.archicode.rendering.ViewRenderer;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Viewpoint;
 import java.util.Locale;
@@ -49,15 +48,7 @@ class ItemRenderer {
 
             val atomicFormatter = viewpoint.getWorkspace().getFormatters().getAtomic();
 
-            val shape = RenderingShape.valueOf(
-                item
-                    .getElement()
-                    .getTags()
-                    .getOrDefault(ViewRenderer.TAG_RENDERING_SHAPE, RenderingShape.getDefault(item).name())
-                    .toUpperCase(Locale.ROOT)
-            )
-                .name()
-                .toLowerCase(Locale.ROOT);
+            val shape = RenderingShape.of(item).name().toLowerCase(Locale.ROOT);
 
             // <shape> <id> <stereotypes> <<atomic>> [
             buf.append(shape);
@@ -67,7 +58,7 @@ class ItemRenderer {
             buf.append(
                 PlantumlUtilities.generateStereotypes(
                     ChangeMarks.stereotypes(viewpoint, item),
-                    item.getKind().name().toLowerCase(Locale.ROOT),
+                    PlantumlUtilities.stereotypeWord(item.getLook().name()),
                     "atomic"
                 )
             );

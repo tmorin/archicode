@@ -1,0 +1,9 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "shop-deep"
+  name: "Shop, deep"
+  viewpoint: "deep"
+  properties:
+    element: "shop"

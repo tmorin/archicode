@@ -15,6 +15,7 @@ import io.morin.archicode.viewpoint.kernel.Comparison;
 import io.morin.archicode.viewpoint.kernel.KernelViewpointFactory;
 import io.morin.archicode.viewpoint.kernel.PlateauComparer;
 import io.morin.archicode.workspace.ElementIndex;
+import io.morin.archicode.workspace.NodeTypes;
 import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.StateTags;
 import io.morin.archicode.workspace.Workspace;
@@ -397,7 +398,8 @@ public class GenerateViewsCommand implements Runnable {
                                 reference,
                                 index.getElementByReference(reference),
                                 workspace.getSettings().getViews(),
-                                viewProperties
+                                viewProperties,
+                                NodeTypes.lookOf(workspace.getSettings(), index.getElementByReference(reference))
                             )
                             .map(viewBuilder -> viewBuilder.layer(layer).build())
                     )

@@ -368,6 +368,49 @@
           "checked on a temporary copy before writing: the models of the 2 plateaus that remain and the 2 comparisons between them are the same before and after, but for the PLATEAU and PATCH columns of the cascade"
         ]
       }
+    },
+    {
+      "id": "F28",
+      "what": "a patch that SETs the type of a node is kept by the fold as it is written, in front of the patches of the plateau above, and both tools read the type after it (the same case as F20 on a node of the technology layer)",
+      "base": null,
+      "files": {
+        ".archicode.yaml": "settings:\n  manifests:\n    paths: [\"./**\"]\n",
+        "a/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"a\"\n  name: \"Build\"\n  horizon: \"2026-Q4\"\n  patches:\n    - operator: SET\n      target: \"prod.vm\"\n      layer: technology\n      field: type\n      value: \"cluster\"\n",
+        "a/cart.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"a\"\ncontent:\n  id: \"cart\"\n  name: \"Cart\"\n",
+        "b/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"b\"\n  override: \"a\"\n  patches:\n    - operator: SET\n      target: \"prod.vm\"\n      layer: technology\n      field: name\n      value: \"Worker\"\n",
+        "b/search.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"b\"\ncontent:\n  id: \"search\"\n  name: \"Search\"\n",
+        "base/prod.yaml": "header:\n  kind: \"archicode.morin.io/environment\"\n  version: \"1\"\ncontent:\n  id: \"prod\"\n  name: \"Production\"\n  elements:\n    - kind: \"node\"\n      id: \"vm\"\n      name: \"VM\"\n      type: vm\n"
+      },
+      "args": ["a"],
+      "expect": {
+        "output": [
+          "plateau fold a into b (written)",
+          "",
+          "after: `b` overrides `baseline`; the plateau that stays is `baseline`",
+          "",
+          "files rewritten (they lost their comments, quotes and layout):",
+          "  a/cart.yaml",
+          "  b/plateau.yaml",
+          "",
+          "files deleted:",
+          "  a/plateau.yaml (its name \"Build\" and its horizon \"2026-Q4\" are not kept)",
+          "",
+          "patches:",
+          "  the 1 patches of `a` go in front of the 1 of `b`: 2",
+          "",
+          "plateaus removed:",
+          "  a: a command line or a CI file that names it will fail",
+          "  the default --against of `b` changes from `a` to `baseline`",
+          "",
+          "checked on a temporary copy before writing: the models of the 2 plateaus that remain and the 2 comparisons between them are the same before and after, but for the PLATEAU and PATCH columns of the cascade",
+          "Read what changed with `git diff`, and run `archicode plateau list` and `archicode diff`"
+        ],
+        "files": {
+          "a/cart.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"b\"\ncontent:\n  id: \"cart\"\n  name: \"Cart\"\n",
+          "b/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"b\"\n  patches:\n    - operator: \"SET\"\n      target: \"prod.vm\"\n      layer: \"technology\"\n      field: \"type\"\n      value: \"cluster\"\n    - operator: \"SET\"\n      target: \"prod.vm\"\n      layer: \"technology\"\n      field: \"name\"\n      value: \"Worker\"\n",
+          "a/plateau.yaml": null
+        }
+      }
     }
   ]
 }

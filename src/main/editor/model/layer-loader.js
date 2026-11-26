@@ -568,7 +568,7 @@ function resolveLayerStep(parent, node, context) {
   }
 
   // a declared type with no label is told before any element is looked at
-  const labels = context.nodeTypes ? nodeTypeLabelProblems(context.nodeTypes) : [];
+  const labels = context.nodeTypes ? nodeTypeDeclarationProblems(context.nodeTypes) : [];
   if (labels.length) mine = labels;
 
   if (node.patches.length) {

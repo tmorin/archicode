@@ -1,7 +1,7 @@
 package io.morin.archicode.workspace;
 
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.technology.Hosting;
+import io.morin.archicode.resource.element.technology.Using;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -132,10 +132,8 @@ public record Removal(
                                 dropped.label() == null ? "" : dropped.label()
                             )
                     );
-            case "uses" -> element instanceof Environment e &&
-                e.getUses() != null &&
-                e.getUses().contains(dropped.entry());
-            case "applications" -> element instanceof Node n &&
+            case "uses" -> element instanceof Using e && e.getUses() != null && e.getUses().contains(dropped.entry());
+            case "applications" -> element instanceof Hosting n &&
                 n.getApplications() != null &&
                 n.getApplications().contains(dropped.entry());
             default -> false;

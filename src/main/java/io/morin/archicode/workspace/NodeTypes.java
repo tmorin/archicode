@@ -19,7 +19,8 @@ import lombok.val;
  * The types of nodes of a workspace and what is said about them, in three sentences the editor says word for word
  * ({@code node-types.js}; the cases, which both read, are in {@code node-type-cases.json}): a warning for a
  * type that is not declared, an error for an element held by a type that does not hold it, an error for a declared type with no
- * label.
+ * label. A fourth sentence, an error, says a declared shape that is not one of {@link #SHAPES}; {@link #lookOf} gives the
+ * label, the bracket and the shape a type draws with (the cases are in {@code node-type-look-cases.json}).
  *
  * <p>The table holds the seven built-in types (the kinds) and the types of {@code settings.node-types}. The type of an
  * element is its {@code type} when it writes one, else the name of its kind. A workspace that declares no type is checked for
@@ -38,6 +39,19 @@ public class NodeTypes {
         "environment",
         "node"
     );
+
+    /** The words a declared shape may be, in any letter case (the words of {@code RenderingShape}, which a test compares). */
+    public static final List<String> SHAPES = List.of("database", "node", "person", "queue", "rectangle");
+
+    /**
+     * What a type draws with.
+     *
+     * @param name    the effective type, the word of the stereotype
+     * @param label   the name shown to people (titles of generated views)
+     * @param bracket the word of the bracket of a box
+     * @param shape   the declared shape, lower-cased, or null when the type declares none
+     */
+    public record Look(String name, String label, String bracket, String shape) {}
 
     /** What a check finds: the sentences of the errors and of the warnings, each sorted by element and then by sentence. */
     public record Problems(List<String> errors, List<String> warnings) {
@@ -80,6 +94,62 @@ public class NodeTypes {
     public static String effectiveType(Element element) {
         val written = element instanceof AbstractElement abstractElement ? abstractElement.getType() : null;
         return written == null ? element.getClass().getSimpleName().toLowerCase(Locale.ROOT) : written;
+    }
+
+    /**
+     * What an element draws with: the label, the bracket and the shape of its type. A built-in kind that the workspace does
+     * not declare gives the strings of the kinds (name, capitalised name, name, no shape).
+     *
+     * @param settings the settings of the workspace
+     * @param element  the element
+     * @return the look
+     */
+    public static Look lookOf(Settings settings, Element element) {
+        return lookOf(settings, effectiveType(element));
+    }
+
+    /**
+     * The look of a type.
+     *
+     * @param settings the settings of the workspace
+     * @param type     the effective type
+     * @return the look
+     */
+    public static Look lookOf(Settings settings, String type) {
+        val declared = declared(settings).get(type);
+        val labelled = declared != null && declared.getLabel() != null;
+        val label = labelled ? declared.getLabel() : BUILT_IN.contains(type) ? capitalised(type) : type;
+        val shape =
+            declared == null || declared.getShape() == null ? null : declared.getShape().toLowerCase(Locale.ROOT);
+        return new Look(type, label, labelled ? declared.getLabel() : type, shape);
+    }
+
+    private static String capitalised(String name) {
+        return name.substring(0, 1).toUpperCase(Locale.ROOT) + name.substring(1);
+    }
+
+    /**
+     * The declared shapes that are not one of {@link #SHAPES} (the error is told with the label ones, before any element).
+     *
+     * @param settings the settings of the workspace
+     * @return the sentences, sorted by type
+     */
+    public static List<String> shapeProblems(Settings settings) {
+        return new TreeMap<>(declared(settings))
+            .entrySet()
+            .stream()
+            .filter(entry -> entry.getValue() != null && entry.getValue().getShape() != null)
+            .filter(entry -> !SHAPES.contains(entry.getValue().getShape().toLowerCase(Locale.ROOT)))
+            .map(
+                entry ->
+                    "the shape `" +
+                    entry.getValue().getShape() +
+                    "` of the type `" +
+                    entry.getKey() +
+                    "` of `settings.node-types` is not one of " +
+                    quoted(SHAPES)
+            )
+            .toList();
     }
 
     /**
