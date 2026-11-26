@@ -333,6 +333,8 @@ function parseSettings(rawSettings) {
       globalEnabled: readKey(facetsRaw, 'global-enabled', true),
       directoryNameTemplate: readKey(facetsRaw, 'directory-name-template', '%s-%s'),
       customs
-    }
+    },
+    // the types of nodes the workspace declares, as the file wrote them (`node-types.js` reads them; a save keeps the block as it is)
+    nodeTypes: readKey(raw, 'node-types', {}) || {}
   };
 }

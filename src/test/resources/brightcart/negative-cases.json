@@ -570,7 +570,7 @@
           ],
           "exit": 1,
           "stderr": [
-            "error: `baseline/application/agent.yaml` is not valid: unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`"
+            "error: `baseline/application/agent.yaml` is not valid: unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`"
           ]
         }
       ],
@@ -580,7 +580,7 @@
           "compareTo": null,
           "expect": {
             "manifestErrors": {
-              "baseline/application/agent.yaml": "unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`"
+              "baseline/application/agent.yaml": "unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`"
             }
           }
         }
@@ -607,7 +607,7 @@
           ],
           "exit": 1,
           "stderr": [
-            "error: `.archicode.yaml` is not valid: unknown key `foo` (known: current, facets, manifests, name, relationships, views) at `settings.foo` (line 3, column 9)"
+            "error: `.archicode.yaml` is not valid: unknown key `foo` (known: current, facets, manifests, name, node-types, relationships, views) at `settings.foo` (line 3, column 9)"
           ]
         }
       ],
@@ -616,7 +616,7 @@
           "plateau": null,
           "compareTo": null,
           "expect": {
-            "fatalError": "Could not read/parse .archicode.yaml: unknown key `foo` (known: current, facets, manifests, name, relationships, views) at `settings.foo`"
+            "fatalError": "Could not read/parse .archicode.yaml: unknown key `foo` (known: current, facets, manifests, name, node-types, relationships, views) at `settings.foo`"
           }
         }
       ]
@@ -1120,7 +1120,7 @@
           ],
           "exit": 1,
           "stderr": [
-            "error: `baseline/application/agent.yaml` is not valid: unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`"
+            "error: `baseline/application/agent.yaml` is not valid: unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`"
           ]
         }
       ],
@@ -1130,7 +1130,7 @@
           "compareTo": null,
           "expect": {
             "manifestErrors": {
-              "baseline/application/agent.yaml": "unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`"
+              "baseline/application/agent.yaml": "unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`"
             }
           }
         }

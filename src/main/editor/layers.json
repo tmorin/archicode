@@ -57,6 +57,10 @@
       "layer": "model"
     },
     {
+      "file": "model/node-types.js",
+      "layer": "model"
+    },
+    {
       "file": "model/layer-loader.js",
       "layer": "model"
     },

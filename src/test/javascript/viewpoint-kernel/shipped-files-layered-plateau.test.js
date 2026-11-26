@@ -76,7 +76,7 @@ test('another unknown kind gets the one sentence of both tools (#76), and a plat
   // the command line says the same of a key of the content that the element does not have
   assert.equal(
     byFile['manifests/b.yaml'],
-    'unknown key `plateau` (known: description, elements, id, name, qualifiers, relationships, replaces, tags) at `plateau`'
+    'unknown key `plateau` (known: description, elements, id, name, qualifiers, relationships, replaces, tags, type) at `plateau`'
   );
 });
 

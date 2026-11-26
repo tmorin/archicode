@@ -30,6 +30,15 @@ public abstract class AbstractElement implements Element {
     String id;
 
     /**
+     * The type of the element when it is not the kind: a built-in type or one declared in {@code settings.node-types}.
+     * Optional; it never changes the kind, the class or the discriminant. It is left out of {@code equals} and
+     * {@code hashCode} on purpose: the order in which the graph and the views list some elements follows the hash of the
+     * elements, so a field in the hash would reorder the output of every workspace that does not use the type.
+     */
+    @EqualsAndHashCode.Exclude
+    String type;
+
+    /**
      * The human name of the element.
      */
     String name;

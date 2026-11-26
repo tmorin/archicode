@@ -57,10 +57,26 @@ public class WorkspaceFactory {
         Workspace resources,
         Map<Class<?>, Set<ManifestParser.Candidate>> manifests
     ) {
+        return create(resources, manifests, true);
+    }
+
+    /**
+     * @param checkTypes whether the types of the elements are checked here: a layered plateau was checked layer by layer as it
+     *                   was loaded, and a workspace derived from a checked one (a union, a facet) has nothing new to say
+     */
+    @SneakyThrows
+    private io.morin.archicode.workspace.Workspace create(
+        Workspace resources,
+        Map<Class<?>, Set<ManifestParser.Candidate>> manifests,
+        boolean checkTypes
+    ) {
         log.debug("index the elements of the application layer and of the technology layer");
         val indexes = ElementIndexFactory.indexLayers(resources, manifests, false);
         val appIndex = indexes.application();
         val depIndex = indexes.technology();
+        if (checkTypes) {
+            tellTypes(resources, appIndex, depIndex);
+        }
 
         log.debug("index the views");
         val viewIndex = ViewIndexFactory.builder().views(resources.getViews()).build().create();
@@ -87,6 +103,26 @@ public class WorkspaceFactory {
             .build();
     }
 
+    /** The types of a workspace without plateaus: the labels first, then the elements; the warnings go on, the errors end the load. */
+    private void tellTypes(Workspace resources, ElementIndex application, ElementIndex technology) {
+        val settings = resources.getSettings();
+        val errors = new ArrayList<>(NodeTypes.labelProblems(settings));
+        if (errors.isEmpty()) {
+            val found = NodeTypes.problems(
+                settings,
+                application,
+                technology,
+                application.sourceByReference,
+                technology.sourceByReference
+            );
+            errors.addAll(found.errors());
+            warnings.warnAll(found.warnings());
+        }
+        if (!errors.isEmpty()) {
+            throw new ArchiCodeException("%s", String.join("\n", errors));
+        }
+    }
+
     @SneakyThrows
     public io.morin.archicode.workspace.Workspace create(Path path) {
         return create(path, null);
@@ -109,7 +145,7 @@ public class WorkspaceFactory {
     @SneakyThrows
     public io.morin.archicode.workspace.Workspace create(Path path, Path viewsDirPath, String plateauId) {
         val loaded = load(path, viewsDirPath, plateauId);
-        return create(loaded.resources(), loaded.elements())
+        return create(loaded.resources(), loaded.elements(), loaded.plateau() == null)
             .toBuilder()
             .plateau(loaded.plateau())
             .plateauTree(loaded.tree())
@@ -227,7 +263,7 @@ public class WorkspaceFactory {
         val manifests = new HashMap<Class<?>, Set<ManifestParser.Candidate>>();
         addRemoved(manifests, Application.class, "application", base.appIndex, comparison);
         addRemoved(manifests, Technology.class, "technology", base.techIndex, comparison);
-        return create(resources, manifests)
+        return create(resources, manifests, false)
             .toBuilder()
             .plateau(target.getPlateau())
             .plateauTree(target.getPlateauTree())
@@ -750,7 +786,7 @@ public class WorkspaceFactory {
         }
         val facetWorkspace = jsonMapper.treeToValue(answer.get("workspace"), Workspace.class);
 
-        return create(facetWorkspace, Map.of())
+        return create(facetWorkspace, Map.of(), false)
             .toBuilder()
             .faceted(true)
             .hideUnlinked(facet.isHideUnlinked())

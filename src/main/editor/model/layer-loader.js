@@ -139,7 +139,8 @@ function emptyLayerState() {
     touched: new Map(), // layer|reference -> [{ plateau, rank, operator, selector, field }]: every patch that selected the element
     removals: [], // [{ plateau, rank, operator, selector, touched, removed, dropped }]: the REMOVE patches of the chain, in the order they were applied
     unplaced: new Map(), // layer|id -> reference: a root that says `header.parent` of an element the graph does not have stays at the top, under the reference its manifest gives it
-    problems: null // { plateau, sentences }: the mistakes of the first layer of the chain that has some (the command line stops there); the plateau is drawn all the same, so that it can be repaired
+    problems: null, // { plateau, sentences }: the mistakes of the first layer of the chain that has some (the command line stops there); the plateau is drawn all the same, so that it can be repaired
+    warnings: [] // the warnings of the layers of the chain so far (the types that are not declared), each sentence once
   };
 }
 
@@ -151,7 +152,8 @@ function cloneLayerState(state) {
     touched: new Map(Array.from(state.touched, ([key, list]) => [key, list.slice()])),
     removals: state.removals.slice(),
     unplaced: new Map(state.unplaced),
-    problems: state.problems
+    problems: state.problems,
+    warnings: state.warnings.slice()
   };
 }
 
@@ -274,6 +276,9 @@ function layerProblemsOf(plateau, graph, options) {
             (others === 1 ? ' more element' + scope + ' points at it)' : ' more elements' + scope + ' point at it)'))
     );
   }
+  // the types are told after the references, as the command line does (it stops at the first that is told)
+  if (out.size === 0 && options && options.nodeTypes)
+    return nodeTypeProblemsOf(options.nodeTypes, graph, options.roots).errors;
   return Array.from(out);
 }
 
@@ -562,6 +567,10 @@ function resolveLayerStep(parent, node, context) {
     if (!mine.length) mine = folded;
   }
 
+  // a declared type with no label is told before any element is looked at
+  const labels = context.nodeTypes ? nodeTypeLabelProblems(context.nodeTypes) : [];
+  if (labels.length) mine = labels;
+
   if (node.patches.length) {
     // the command line stops at the first layer that is wrong and tells it: a layer before this one (or this one's own parents) that is wrong is what is told, though nothing is drawn
     const earlier = state.problems || (mine.length ? { plateau: node.id, sentences: mine } : null);
@@ -621,8 +630,17 @@ function resolveLayerStep(parent, node, context) {
   }
 
   // the checks of the layer; told alone when a parent is missing, as the command line tells that first (and stops)
-  if (!mine.length) mine = layerProblemsOf(node.id, state.graph, { layered: !!context.layered, roots: state.roots });
+  if (!mine.length)
+    mine = layerProblemsOf(node.id, state.graph, {
+      layered: !!context.layered,
+      roots: state.roots,
+      nodeTypes: context.nodeTypes
+    });
   if (!state.problems && mine.length) state.problems = { plateau: node.id, sentences: mine };
+  // the warnings of a layer that is told (the command line stops at a layer that is wrong, and tells no warning of the elements it did not get to)
+  if (!state.problems && context.nodeTypes && !labels.length)
+    for (const sentence of nodeTypeProblemsOf(context.nodeTypes, state.graph, state.roots).warnings)
+      if (state.warnings.indexOf(sentence) === -1) state.warnings.push(sentence);
   return { state };
 }
 
@@ -701,7 +719,8 @@ function layerStateOf(id, settings) {
     result = resolveLayerStep(above ? above.state : null, node, {
       byPlateau: cache.byPlateau,
       kernel: loadedKernel,
-      layered: !!cache.tree.layered
+      layered: !!cache.tree.layered,
+      nodeTypes: settings
     });
   }
   cache.states.set(id, result);
@@ -709,7 +728,7 @@ function layerStateOf(id, settings) {
 }
 
 /**
- * The model of a plateau, as the page draws it: `{ id, plateau, index, roots, stats, removals, problems, failedAt, undrawable }`. `index` holds the records of every
+ * The model of a plateau, as the page draws it: `{ id, plateau, index, roots, stats, removals, problems, warnings, failedAt, undrawable }`. `index` holds the records of every
  * element of the chain, each with where it was declared (`declaredIn`, `sourceFile`) and the fields a patch set (`patched`), `roots` the records with no parent per layer;
  * `problems` is null, or the sentences of the first layer of the chain that is wrong (`failedAt`), which the command line refuses the plateau for. The plateau is drawn
  * all the same (a link to nothing, a parent that is not there), so that it can be repaired, unless `undrawable`: the kernel refused the patches of a layer, there is no
@@ -775,6 +794,7 @@ function layerModelOf(id, settings) {
     stats,
     removals,
     problems,
+    warnings: result.fatal ? [] : result.state.warnings,
     failedAt,
     undrawable: !!result.fatal
   };

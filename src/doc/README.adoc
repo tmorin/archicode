@@ -2568,7 +2568,7 @@ The last two lines are the two ways the command can fail to have the workspace f
 *The same sentence in the editor.* A manifest or a `.archicode.yaml` that the command line refuses, the editor refuses with the same sentence, without the file and the line (the editor shows it beside the file): a key that the element, the setting or the header does not have, a nested element whose `kind` is missing or none of those its parent takes, a value of the wrong shape, a `header.kind` that is none of the kinds, a key that is required and absent. The place is told by its path in the file, as the command line does:
 
 ----
-unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`
+unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`
 unknown kind `containr` (known: container) at `elements[0]`
 missing `kind` (known: container) at `elements[0]`
 unrecognized `header.kind` "archicode.morin.io/persn" (known: archicode.morin.io/component, ...)

@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ser.std.StdSerializer;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Warnings;
 import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Replaces;
 import io.morin.archicode.resource.element.application.Application;
@@ -63,6 +64,7 @@ import lombok.val;
 public class LayerLoader {
 
     MapperFactory mapperFactory;
+    Warnings warnings;
 
     /**
      * What the chain gives.
@@ -92,6 +94,8 @@ public class LayerLoader {
         ObjectMapper json = null;
         Indexes drawn = null;
         val files = new Files();
+        // the types are the workspace's, never a plateau's: a declaration with no label is told before any element is looked at
+        tell(NodeTypes.labelProblems(start.getSettings()));
         for (val node : chain) {
             if (log.isInfoEnabled()) {
                 log.info("load the plateau {}", node.id());
@@ -106,6 +110,7 @@ public class LayerLoader {
                 indexes = index(resources, Map.of(), files);
             }
             tell(problems(node.id(), indexes, files));
+            tellTypes(start, indexes, files);
             drawn = indexes;
             steps.add(new PlateauStep(node.id(), indexes.application(), indexes.technology()));
         }
@@ -114,6 +119,19 @@ public class LayerLoader {
         tell(entryProblems(parsed, drawn, start));
         resources = resources.toBuilder().views(parsed.views()).stories(parsed.stories()).build();
         return new Loaded(resources, removals, steps);
+    }
+
+    /** The types of the graph so far: the warnings are kept, the errors end the load. */
+    private void tellTypes(Workspace start, Indexes indexes, Files files) {
+        val found = NodeTypes.problems(
+            start.getSettings(),
+            indexes.application(),
+            indexes.technology(),
+            files.application,
+            files.technology
+        );
+        warnings.warnAll(found.warnings());
+        tell(found.errors());
     }
 
     /** The mistakes of a layer, one sentence per line; nothing when there is none. */
