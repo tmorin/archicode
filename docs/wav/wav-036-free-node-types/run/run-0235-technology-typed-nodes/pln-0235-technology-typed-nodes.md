@@ -1,6 +1,6 @@
 ---
 title: Execution Plan — Typed nodes in the technology layer
-status: blocked
+status: completed
 date: 2026-11-26
 related:
   - docs/wav/wav-036-free-node-types/run/run-0235-technology-typed-nodes/tdd-0235-technology-typed-nodes.md
@@ -25,7 +25,7 @@ Two readings of the wave that this plan does not take, stated so the reviewer se
 
 ```yaml
 summary:
-  status: 'pending'
+  status: 'done'
   product_goal: 'a technology node written kind: node with a type (declared in settings.node-types or a free word) is listed by query graph with its type, drawn by the label and the shape of its type in the four viewpoints of the command line and in the editor, and gives the same links, boxes and derived dependencies as the same tree written with the built-in kind; the technology layer reads applications and uses through capabilities, not classes'
   technical_approach: 'Pin the baseline first (a typed fixture, its twin, a test that compares them as the code is today), then replace the eleven class tests of the technology layer by two capability interfaces, then add one rule lookOf with its shape sentence and two cases files read by Java and by node, then carry the look on Item through the renderers and the titles, then mirror the rule in the page with the marks of a shape, then pin the layered and fold behaviour of type, and write the folder notes'
   total_tasks: 7
@@ -879,7 +879,7 @@ escalation_rules:
 
 ```yaml
 execution_manifest:
-  status: 'blocked'
+  status: 'done'
   recommendation: 'proceed_with_review'
   autonomy_level: 'medium'
   total_tasks: 7
