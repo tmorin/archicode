@@ -28,6 +28,7 @@ wave: 036
 - W-1 changes on purpose the sentences that list the known keys: `type` joins the element keys and `node-types` the settings keys (negative cases, `LayeredPlateauTest`, the editor tests, the manual and the guide golden file follow).
 - The order in which `query graph` lists some elements follows the Lombok hash of `AbstractElement`; the new `type` field changed it in 15 cases of `byte-identity.sh`. The field is excluded from `equals` and `hashCode` (`@EqualsAndHashCode.Exclude`), which restores the base order (22 workspaces, 356 commands, 0 unexpected). The order stays accidental; a deterministic order would differ from the base and needs declared exceptions.
 - The plan of W-1 lacked `reflect-config.json`, the guide golden file and the editor paths in `likely_paths`; the plans of W-2 and W-4 lack the editor paths too.
+- The final check of a run cannot pass while its editor changes are uncommitted (`--statements HEAD` compares the page with `HEAD`), so with `commit: when-needed` each run stops at its last step; the repos map now says `per-run`. The timing test `#81` of `quiet-references.test.js` fails under the load of the full suite and passes alone.
 
 ## Lessons Learnt
 
