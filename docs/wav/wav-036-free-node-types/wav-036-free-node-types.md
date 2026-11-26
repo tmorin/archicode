@@ -16,7 +16,7 @@ An author declares the types of their architecture in `.archicode.yaml` (a label
 
 ## Non-Goals
 
-- No change of a command's output on a shipped workspace: `scripts/byte-identity.sh` stays green with `scripts/byte-identity-exceptions.txt`, `-new-files.txt` and `-stdout-changes.txt` unchanged by the wave (a file written by a new command or a new field is the only thing it may add to `-new-files.txt`, and each run names it).
+- No change of a command's output on a shipped workspace: `scripts/byte-identity.sh` stays green with `scripts/byte-identity-exceptions.txt` and `-stdout-changes.txt` unchanged by the wave (`-new-files.txt` may only gain the file of a new command or a new field, and each run names it).
 - No required declaration, and no migration of the shipped manifests to the new words: the built-in kinds stay valid for good.
 - No change of the Rust kernel beyond what a run proves it needs (the studies found it reads references, `layer`, `applications` and `uses`, not the value of the kind). A change of its ABI is additive and goes through `CONTRACT_VERSION`.
 - No new viewpoint, no change of what `detailed`, `deep` or `map` select: only the label and the shape come from the type; the structure comes from the tree, as today.
@@ -56,7 +56,7 @@ wave_manifest:
           - 'the sentences about types are the same in the two tools: one JSON cases file under `src/test/javascript/viewpoint-kernel/` (the file W-1 names) is read by a Java test and by a node test, and holds a case for each of: a type not declared (a `warning:` line, only when the workspace declares at least one type), a node held by a type that does not hold it (one `error:` line naming the type and the holder), and a declared type with no label'
           - 'a technology node of a free type (`cluster` or `vm`, declared in the fixture) nested in a node of another free type, in an environment, loads, appears in `query graph` with its type, is drawn by the Map of the technology layer with the label and the shape of its type, and the applications it hosts and the `uses` scope of its environment give the same derived dependencies as the same tree written with `kind: node` (a test compares the two outputs)'
           - 'a `detailed` and a `deep` view on a tree of free types name each node by the label of its type and select the same elements as the same tree with the built-in kinds; the depth is the number of ids of the path (a test on the fixture)'
-          - '`grep -rnE "instanceof (Node|Environment|Technology)\b" src/main/java | wc -l` prints at most 3 (13 on the starting repository, commit d1894e9), and each remaining line is named in the document of the run that removed the others'
+          - '`grep -rnE "instanceof (Node|Environment|Technology)\b" src/main/java | wc -l` prints at most 3 (13 on the starting repository, commit d1894e9)'
           - '`scripts/byte-identity.sh` exits 0 with `git diff d1894e9 HEAD --stat -- scripts/byte-identity-exceptions.txt scripts/byte-identity-stdout-changes.txt` printing nothing, and `./mvnw test-compile pmd:check`, `./mvnw verify -DskipITs=false`, `npm run test:unit`, `npm run test:coverage`, `npm run format:check` and `npm run lint` exit 0'
           - 'the editor opens the technology fixture of the wave, shows its environments, nodes and their free types on the page Environments, and creates, renames, moves and deletes a node of a free type, each in a node test (`npm run test:unit`); `EditorReadSchemaTest` passes'
     - id: P2
@@ -65,15 +65,15 @@ wave_manifest:
         criteria:
           - 'an application fixture that declares `domain`, `service` and `module` (with `holds` on `domain` and `service`) and nests them three deep loads with `views generate`, `query graph` and `query views` exiting 0, and the four viewpoints draw it with the labels and the shapes of the types; a node of `person`-shaped type is drawn as a person'
           - '`grep -rnE "instanceof (Solution|Container|Component|Person|System)\b" src/main/java | wc -l` prints 0 (5 on the starting repository, commit d1894e9)'
-          - 'a manifest of the built-in kinds (`kind: archicode.morin.io/solution`, `system`, `container`, `component`, `person`) loads and saves with the same bytes as before: `scripts/byte-identity.sh` exits 0 with `git diff d1894e9 HEAD --stat -- scripts/byte-identity-exceptions.txt scripts/byte-identity-stdout-changes.txt` printing nothing, and `docs/architecture` loads with `ArchitectureDriftTest` and `ArchitectureImpactTest` passing with `impact-questions.json` unchanged except for a class the run names'
+          - 'a manifest of the built-in kinds (`kind: archicode.morin.io/solution`, `system`, `container`, `component`, `person`) loads and saves with the same bytes as before: `scripts/byte-identity.sh` exits 0 with `git diff d1894e9 HEAD --stat -- scripts/byte-identity-exceptions.txt scripts/byte-identity-stdout-changes.txt` printing nothing, and `docs/architecture` loads with `ArchitectureDriftTest` and `ArchitectureImpactTest` passing with `impact-questions.json` changed only where a removed class is named'
           - 'the editor creates, renames, moves and deletes a node of a free type in the application layer and keeps the order of the navigation of the declared types: node tests, `npm run test:unit` and `npm run test:coverage` exit 0, `git diff d1894e9 HEAD -- scripts/editor-coverage-floor.json` shows no number lower than before, and `EditorReadSchemaTest` passes'
           - '`./mvnw test-compile pmd:check`, `./mvnw verify -DskipITs=false`, `npm run format:check` and `npm run lint` exit 0'
     - id: P3
       name: One model of node
       gate:
         criteria:
-          - 'one class of node carries the two layers: the files `Solution.java`, `SystemElement.java`, `ContainerElement.java`, `SolutionElement.java`, `EnvironmentElement.java`, `NodeElement.java` and `TechnologyElement.java` of `src/main/java/io/morin/archicode/resource/element/` no longer exist (`git ls-files | grep -cE` of those names prints 0; 7 on the starting repository, commit d1894e9) or the document of the run names each one kept and why'
-          - 'the nesting rules are read from the table of types, once: `Nesting.java` has no `@JsonSubTypes` lookup (`grep -c JsonSubTypes src/main/java/io/morin/archicode/resource/element/application/Nesting.java` prints 0), and the editor reads the rules from the declared types: `grep -c "READ_SCHEMA" src/main/editor/core/read-schema.js` is 0 or the file is gone'
+          - 'one class of node carries the two layers: the files `Solution.java`, `SystemElement.java`, `ContainerElement.java`, `SolutionElement.java`, `EnvironmentElement.java`, `NodeElement.java` and `TechnologyElement.java` of `src/main/java/io/morin/archicode/resource/element/` no longer exist (`git ls-files | grep -cE` of those names prints 0; 7 on the starting repository, commit d1894e9)'
+          - 'the nesting rules are read from the table of types, once: `Nesting.java` has no `@JsonSubTypes` lookup (`grep -c JsonSubTypes src/main/java/io/morin/archicode/resource/element/application/Nesting.java` prints 0), and the editor reads the rules from the declared types: `grep -c "READ_SCHEMA" src/main/editor/core/read-schema.js` prints 0 or the file is gone'
           - 'every shipped workspace and sample (`scripts/byte-identity.sh` list, `src/doc/examples/*`, `docs/architecture`, Brightcart) loads in the command line and in the editor in a test, and the new forms (`settings.node-types`, `type`, `holds`, `shape`) each have an example that does: a test loads it in the command line and in the editor, and a test pins the `error:` line of a refused form (one line, no stack trace)'
           - 'the manual (`src/doc/README.adoc`) says how to declare a type, what is built in, and what the warning means; `archicode guide` lists the same; `manual-anchors.json` and the manual tests pass; the model of ArchiCode under `docs/architecture` names the classes the wave added and removed, and the page `Open the ArchiCode model` still builds from it'
           - '`scripts/byte-identity.sh` exits 0 with `git diff d1894e9 HEAD --stat -- scripts/byte-identity-exceptions.txt scripts/byte-identity-stdout-changes.txt` printing nothing, `CommandReferenceTest` passes, and `./mvnw test-compile pmd:check`, `./mvnw verify -DskipITs=false`, `npm run test:unit`, `npm run test:coverage`, `npm run editor:check`, `npm run format:check` and `npm run lint` exit 0'
@@ -91,6 +91,9 @@ wave_manifest:
         - 'src/main/java/io/morin/archicode/cli/**'
         - 'src/main/java/io/morin/archicode/CLAUDE.md'
         - 'src/main/java/io/morin/archicode/workspace/CLAUDE.md'
+        - 'src/main/resources/META-INF/native-image/**'
+        - 'src/main/editor/**'
+        - 'src/doc/README.adoc'
         - 'src/test/javascript/viewpoint-kernel/**'
         - 'src/test/**'
       focus: 'declare node types in .archicode.yaml, with today''s kinds as the built-in ones, and get the same sentences about them from the command line and the editor'
@@ -100,7 +103,7 @@ wave_manifest:
       depends_on: [W-1]
       run: null
       delegation: hard_judgment
-      delegation_reason: 'migrates the model of the technology layer under 105 shipped files and the plateau fold and layered load, with the byte-identity of every output as the only proof'
+      delegation_reason: 'reshapes the model of the technology layer, read by 105 shipped files that must stay valid, and the plateau fold and layered load, with the byte-identity of every output as the only proof'
       likely_paths:
         - 'src/main/java/io/morin/archicode/resource/element/technology/**'
         - 'src/main/java/io/morin/archicode/workspace/**'
@@ -111,6 +114,7 @@ wave_manifest:
         - 'src/main/java/io/morin/archicode/viewpoint/CLAUDE.md'
         - 'src/main/rust/viewpoint-kernel/**'
         - 'src/main/resources/META-INF/native-image/**'
+        - 'src/main/editor/**'
         - 'src/test/resources/technology-map/**'
         - 'src/test/**'
       focus: 'nest technology nodes of free types as deep as the author likes, with uses and applications carried by the layer and the views drawn from the declared type'
@@ -132,7 +136,7 @@ wave_manifest:
       depends_on: [W-2]
       run: null
       delegation: hard_judgment
-      delegation_reason: 'migrates the application model under about 270 shipped files, the importers and the model of ArchiCode itself, with byte-identity as the only proof'
+      delegation_reason: 'reshapes the application model, read by about 270 shipped files that must stay valid, the importers and the model of ArchiCode itself, with byte-identity as the only proof'
       likely_paths:
         - 'src/main/java/io/morin/archicode/resource/element/application/**'
         - 'src/main/java/io/morin/archicode/importer/**'
@@ -141,6 +145,8 @@ wave_manifest:
         - 'src/main/java/io/morin/archicode/rendering/**'
         - 'src/main/java/io/morin/archicode/cli/**'
         - 'docs/architecture/**'
+        - 'src/main/resources/META-INF/native-image/**'
+        - 'src/main/editor/**'
         - 'src/test/**'
       focus: 'nest application nodes of free types as deep as the author likes, drawn with the label and the shape of their type, the built-in kinds unchanged'
     - id: W-5
