@@ -127,16 +127,11 @@ function indexElementRecursive(
 }
 
 /**
- * The kinds a parent of a type holds: the kinds of the interface its `elements` takes, from `READ_SCHEMA`, which `EditorReadSchemaTest` compares with the classes (the
- * `Parent<...>` each class implements and the `@JsonSubTypes` of that interface). This is the one rule of the page for "which kind a parent holds" (issue #87); the command
- * line reads it from the same classes (`Nesting.java`). A type that holds nothing (a person, a component) gives [].
+ * The kinds a parent of a kind holds: the `holds` of its row in `NODE_KINDS`, the table the command line reads too (`Nesting.java`). This is the one rule of the page
+ * for "which kind a parent holds". A kind that holds nothing (a person, a component) or that is no kind gives [].
  */
-function nestingKindsOfType(typeName) {
-  const type = READ_SCHEMA.types[typeName];
-  const spec = type && type.extends === 'Element' && type.fields ? type.fields.elements : undefined; // an element: the workspace and its two layers hold elements, and are no level
-  const iface = typeof spec === 'string' && spec.indexOf('[*') === 0 ? spec.slice(2, -1) : null;
-  const kinds = iface ? Object.keys(READ_SCHEMA.kinds[iface] || {}) : [];
-  return kinds.sort();
+function nestingKindsOfType(kind) {
+  return Object.prototype.hasOwnProperty.call(NODE_KINDS, kind) ? NODE_KINDS[kind].holds.slice().sort() : [];
 }
 
 /**
@@ -145,7 +140,7 @@ function nestingKindsOfType(typeName) {
  */
 function childKindOptionsForLevel(level) {
   if (typeof level !== 'string' || level === '') return [];
-  return nestingKindsOfType(level.charAt(0).toUpperCase() + level.slice(1));
+  return nestingKindsOfType(level);
 }
 
 /** `childKindOptionsForLevel`, keyed off an `ElementRecord`'s own `level` (DEC-3). */

@@ -1,7 +1,8 @@
 package io.morin.archicode.rendering.plantuml;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
-import io.morin.archicode.resource.element.application.Solution;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.workspace.Formatters;
 import io.morin.archicode.viewpoint.Viewpoint;
 import io.morin.archicode.workspace.Workspace;
@@ -16,7 +17,7 @@ import org.mockito.Mockito;
 @Slf4j
 class ItemRendererForAtomicTest {
 
-    Solution.SolutionBuilder elementBuilder;
+    Node.NodeBuilder<?, ?> elementBuilder;
 
     Workspace workspace;
     Viewpoint viewpoint;
@@ -28,7 +29,7 @@ class ItemRendererForAtomicTest {
         Mockito.when(viewpoint.getWorkspace()).thenReturn(workspace);
         Mockito.when(workspace.getFormatters()).thenReturn(Formatters.builder().build());
 
-        elementBuilder = Solution.builder().id("item_id");
+        elementBuilder = Nodes.solution().id("item_id");
     }
 
     @Test
@@ -130,7 +131,7 @@ class ItemRendererForAtomicTest {
 
     @Test
     void shouldNameABoxWithAHyphenInItsIdWithANameThatPlantumlReadsAndKeepTheIdInItsLabel() {
-        val element = Solution.builder().id("shop.report-a").build();
+        val element = Nodes.solution().id("shop.report-a").build();
         val item = ViewpointFixtures.createItemBuilder(element).build();
         val puml = ItemRenderer.AtomicItemRenderer.builder()
             .build()

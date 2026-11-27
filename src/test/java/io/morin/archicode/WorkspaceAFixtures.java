@@ -5,10 +5,9 @@ import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.EnumFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.Solution;
-import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Workspace;
 import java.util.Set;
@@ -22,7 +21,7 @@ public class WorkspaceAFixtures {
         .enable(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS)
         .serializationInclusion(JsonInclude.Include.NON_EMPTY)
         .build();
-    public static final System system_a_a = System.builder()
+    public static final Node system_a_a = Nodes.system()
         .id("system_a_a")
         .name("System#A_A")
         .relationships(
@@ -32,23 +31,23 @@ public class WorkspaceAFixtures {
             )
         )
         .build();
-    public static final System system_a_b = System.builder()
+    public static final Node system_a_b = Nodes.system()
         .id("system_a_b")
         .name("System#A_B")
         .relationships(Set.of(Relationship.builder().destination("solution_b").label("uses").build()))
         .build();
-    public static final Solution solution_a = Solution.builder()
+    public static final Node solution_a = Nodes.solution()
         .id("solution_a")
         .name("Solution#A")
         .elements(Set.of(system_a_a, system_a_b))
         .relationships(Set.of(Relationship.builder().destination("solution_b").label("uses").build()))
         .build();
-    public static final Solution solution_b = Solution.builder()
+    public static final Node solution_b = Nodes.solution()
         .id("solution_b")
         .name("Solution#B")
         .description("label of Solution#B")
         .build();
-    public static final Solution solution_c = Solution.builder()
+    public static final Node solution_c = Nodes.solution()
         .id("solution_c")
         .name("Solution#C")
         .description("label of Solution#C")

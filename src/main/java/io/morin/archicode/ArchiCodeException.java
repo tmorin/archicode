@@ -1,6 +1,5 @@
 package io.morin.archicode;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonValue;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonMappingException;
@@ -107,7 +106,7 @@ public class ArchiCodeException extends RuntimeException {
         if (e instanceof InvalidTypeIdException unknownKind) {
             // not the class the reader failed to build: the kind written (or its absence), and the kinds that are there
             val known = KNOWN_KINDS.matcher(original);
-            val kinds = known.find() ? known.group(1) : subTypeNames(unknownKind);
+            val kinds = known.find() ? known.group(1) : "";
             return (
                 (unknownKind.getTypeId() == null
                     ? "missing `kind`"
@@ -204,16 +203,6 @@ public class ArchiCodeException extends RuntimeException {
             case "integer", "floating-point", "float", "double", "long", "biginteger", "bigdecimal" -> "number";
             default -> kind;
         };
-    }
-
-    /** The names of the kinds a polymorphic type takes, sorted and comma separated, or empty. */
-    private static String subTypeNames(InvalidTypeIdException e) {
-        val base = e.getBaseType() == null ? null : e.getBaseType().getRawClass();
-        val subTypes = base == null ? null : base.getAnnotation(JsonSubTypes.class);
-        if (subTypes == null) {
-            return "";
-        }
-        return Arrays.stream(subTypes.value()).map(JsonSubTypes.Type::name).sorted().collect(Collectors.joining(", "));
     }
 
     private static String path(JsonMappingException e) {

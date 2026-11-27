@@ -42,6 +42,7 @@ Output and exit codes:
 - `settings.current`: the plateau drawn when `--plateau` is not given (default: the last plateau when they form one line).
 - `settings.relationships.default-synthetic-label`: the label of a link that has none.
 - `settings.facets`: `customs` is a list of `name` (one folder name), `hide-unlinked` and `actions` (`operator: REMOVE`, `json-path` an RFC 9535 JSONPath over the workspace such as `$.application..elements[?(@.id == 'admin')]`); each facet draws its own folders of views; `global-enabled: false` draws only the facets.
+- `settings.node-types`: types of nodes by name, each with `label` (required), `shape` (`database`, `node`, `person`, `queue`, `rectangle`) and `holds` (held types; absent: any). A `type` goes beside the `kind`; with none, the type is the kind (the kinds are built in). An undeclared type is a `warning:` (``the type `servce` of `shop` (in `manifests/shop.yaml`) is not declared in `settings.node-types` (declared: `cluster`, `datacentre`, `vm`)``); a node held by a type that does not hold it, no `label` and an unknown `shape` are `error:`.
 - `styles` (`atomic`, `composite`, `by-tags`, `by-qualifiers`) and `formatters` only change how PlantUML is written.
 - The workspace file may also hold `application`, `technology`, `views` and `stories` inline; prefer manifests.
 

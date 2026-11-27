@@ -7,11 +7,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.rendering.RenderingShape;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Container;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.workspace.NodeTypes;
 import io.quarkus.test.junit.QuarkusTest;
@@ -59,9 +57,9 @@ class NodeTypeLookCasesTest {
 
     private static Element element(String kind, String type) {
         return switch (kind) {
-            case "node" -> Node.builder().id("x").type(type).build();
-            case "environment" -> Environment.builder().id("x").type(type).build();
-            case "container" -> Container.builder().id("x").type(type).build();
+            case "node" -> Nodes.node().id("x").type(type).build();
+            case "environment" -> Nodes.environment().id("x").type(type).build();
+            case "container" -> Nodes.container().id("x").type(type).build();
             default -> throw new IllegalArgumentException(kind);
         };
     }

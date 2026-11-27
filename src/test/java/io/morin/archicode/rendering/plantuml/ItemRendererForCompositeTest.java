@@ -1,8 +1,8 @@
 package io.morin.archicode.rendering.plantuml;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
-import io.morin.archicode.resource.element.application.Solution;
-import io.morin.archicode.resource.element.application.System;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.workspace.Formatters;
 import io.morin.archicode.viewpoint.Viewpoint;
 import io.morin.archicode.workspace.Workspace;
@@ -18,7 +18,7 @@ import org.mockito.Mockito;
 @Slf4j
 class ItemRendererForCompositeTest {
 
-    Solution.SolutionBuilder<?, ?> solutionBuilder;
+    Node.NodeBuilder<?, ?> solutionBuilder;
     Workspace workspace;
     Viewpoint viewpoint;
 
@@ -29,7 +29,7 @@ class ItemRendererForCompositeTest {
         Mockito.when(viewpoint.getWorkspace()).thenReturn(workspace);
         Mockito.when(workspace.getFormatters()).thenReturn(Formatters.builder().build());
 
-        solutionBuilder = Solution.builder().id("sol_id");
+        solutionBuilder = Nodes.solution().id("sol_id");
     }
 
     @Test
@@ -87,7 +87,7 @@ class ItemRendererForCompositeTest {
 
     @Test
     void shouldRenderWithElements() {
-        val system = System.builder().id("sys_id").build();
+        val system = Nodes.system().id("sys_id").build();
         val element = solutionBuilder.elements(Set.of(system)).build();
         val item = ViewpointFixtures.createItemBuilder(element).build();
         val puml = ItemRenderer.CompositeItemRenderer.builder()
@@ -109,8 +109,8 @@ class ItemRendererForCompositeTest {
 
     @Test
     void shouldNameACompositeAndItsChildrenWithNamesThatPlantumlReads() {
-        val child = ViewpointFixtures.createItem(Solution.builder().id("shop.web-front").build());
-        val item = ViewpointFixtures.createItem(Solution.builder().id("shop.back-office").build());
+        val child = ViewpointFixtures.createItem(Nodes.solution().id("shop.web-front").build());
+        val item = ViewpointFixtures.createItem(Nodes.solution().id("shop.back-office").build());
         item.getChildren().add(child);
         val puml = ItemRenderer.builder().build().render(viewpoint, PlantumlNames.of(viewpoint), item);
         Assertions.assertEquals(

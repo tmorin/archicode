@@ -4,8 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.morin.archicode.MapperFactory;
-import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.doc.GuideBlocks;
 import io.morin.archicode.manifest.ManifestKind;
 import io.morin.archicode.resource.element.Element;
@@ -19,7 +18,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import lombok.SneakyThrows;
 import lombok.val;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -53,9 +51,6 @@ class GuideTest {
 
     @Inject
     ErrorOutput errorOutput;
-
-    @Inject
-    MapperFactory mapperFactory;
 
     @ConfigProperty(name = "quarkus.application.version")
     String version;
@@ -148,7 +143,6 @@ class GuideTest {
     @Test
     void everyKindAndWhatItHoldsIsInTheGuide() {
         val text = text();
-        val mapper = mapperFactory.create(MapperFormat.JSON);
         val application = Application.builder().build();
         val technology = Technology.builder().build();
         val missing = new ArrayList<String>();
@@ -161,10 +155,7 @@ class GuideTest {
             }
             val line = text.substring(start, text.indexOf('\n', start));
             if (Element.class.isAssignableFrom(kind.getType())) {
-                val instance = (Element) mapper.convertValue(
-                    Map.of("id", "x", "kind", kind.getSubTypeName()),
-                    kind.getType()
-                );
+                val instance = (Element) Nodes.builder(kind.getSubTypeName()).id("x").build();
                 val holds = Nesting.kindsHeldBy(instance);
                 val layer = kind.getCategory() == Application.class ? application : technology;
                 val expected =

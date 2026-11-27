@@ -1,18 +1,18 @@
 package io.morin.archicode.resource.element.application;
 
-import com.fasterxml.jackson.annotation.JsonSubTypes;
 import io.morin.archicode.resource.element.Element;
-import java.util.Arrays;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.resource.element.Parent;
+import io.morin.archicode.resource.element.technology.Technology;
 import java.util.List;
+import java.util.Optional;
 import lombok.experimental.UtilityClass;
-import lombok.val;
 
 /**
- * Which kind of element a parent holds. The model says it once: a parent is a {@link Parent} of an interface
- * ({@link Parent#elementType()}), and the kinds that implement the interface are the kinds that can be declared under it. The
- * reader of the files (Jackson) and the check made when an element is declared under a parent with {@code header.parent} both
- * read it here. The editor keeps a table of the same rule ({@code READ_SCHEMA} in {@code standalone.html}), which
- * {@code EditorReadSchemaTest} compares with these classes.
+ * Which kind of element a parent holds. The table of the kinds ({@link NodeKinds}) says it once; the reader of the
+ * files and the check made when an element is declared under a parent with {@code header.parent} both read it here. The editor reads the same table ({@code NODE_KINDS} in {@code standalone.html}); {@code EditorFileKeysTest}
+ * compares the keys of the other types of the page ({@code FILE_KEYS}) with the classes.
  */
 @UtilityClass
 public class Nesting {
@@ -22,10 +22,10 @@ public class Nesting {
      *
      * @param parent the element that would hold it
      * @param child  the element
-     * @return true when {@code parent} is a {@link Parent} whose children can be a {@code child}
+     * @return true when {@code parent} is a node whose kind holds the kind of {@code child}
      */
     public boolean holds(Element parent, Element child) {
-        return parent instanceof Parent<?> holder && holder.elementType().isInstance(child);
+        return NodeKinds.holds(kindOf(parent)).contains(kindOf(child));
     }
 
     /**
@@ -35,13 +35,7 @@ public class Nesting {
      * @return the names of the kinds, as a manifest or a nested element writes them
      */
     public List<String> kindsHeldBy(Element parent) {
-        if (!(parent instanceof Parent<?> holder)) {
-            return List.of();
-        }
-        val annotation = holder.elementType().getAnnotation(JsonSubTypes.class);
-        return annotation == null
-            ? List.of()
-            : Arrays.stream(annotation.value()).map(JsonSubTypes.Type::name).sorted().toList();
+        return NodeKinds.holds(kindOf(parent)).stream().sorted().toList();
     }
 
     /**
@@ -53,8 +47,8 @@ public class Nesting {
      * @param child the element
      * @return true when {@code child} can be declared with no {@code header.parent}
      */
-    public boolean holdsAtTheTop(Parent<?> layer, Element child) {
-        return layer.elementType().isInstance(child);
+    public boolean holdsAtTheTop(Parent layer, Element child) {
+        return NodeKinds.heldAtTheTop(layerOf(layer)).contains(kindOf(child));
     }
 
     /**
@@ -63,10 +57,29 @@ public class Nesting {
      * @param layer the application layer or the technology layer
      * @return the names of the kinds, as a manifest writes them
      */
-    public List<String> kindsHeldAtTheTop(Parent<?> layer) {
-        val annotation = layer.elementType().getAnnotation(JsonSubTypes.class);
-        return annotation == null
-            ? List.of()
-            : Arrays.stream(annotation.value()).map(JsonSubTypes.Type::name).sorted().toList();
+    public List<String> kindsHeldAtTheTop(Parent layer) {
+        return NodeKinds.heldAtTheTop(layerOf(layer)).stream().sorted().toList();
+    }
+
+    /**
+     * The element as a parent.
+     *
+     * @param element the element
+     * @return the element when its kind holds any kind, empty for a person, a component or what is no node
+     */
+    public Optional<Parent> parentOf(Element element) {
+        return NodeKinds.holdsAnything(element.getKind()) ? Optional.of(Node.class.cast(element)) : Optional.empty();
+    }
+
+    private static String kindOf(Element element) {
+        return element.getKind();
+    }
+
+    private static String layerOf(Parent layer) {
+        return layer.getClass() == Application.class
+            ? "application"
+            : layer.getClass() == Technology.class
+              ? "technology"
+              : "";
     }
 }

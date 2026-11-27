@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.viewpoint.kernel.PlateauComparer;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -42,7 +42,7 @@ class UnionWorkspaceTest {
             union.appIndex.listAllElementReferences(e -> true).size()
         );
         // under its parent, which was reindexed
-        val shop = (Parent<?>) union.appIndex.getElementByReference("shop");
+        val shop = (Parent) union.appIndex.getElementByReference("shop");
         assertTrue(
             shop
                 .getElements()
@@ -57,7 +57,7 @@ class UnionWorkspaceTest {
         // the workspaces it was made from are as they were
         assertFalse(target.appIndex.searchElement("shop.legacy").isPresent());
         assertFalse(
-            ((Parent<?>) target.appIndex.getElementByReference("shop"))
+            ((Parent) target.appIndex.getElementByReference("shop"))
                 .getElements()
                 .stream()
                 .anyMatch(e -> "legacy".equals(e.getId()))
@@ -76,7 +76,7 @@ class UnionWorkspaceTest {
         assertFalse(target.appIndex.searchElement("shop.legacy").isPresent());
         assertEquals(
             1,
-            ((Parent<?>) again.appIndex.getElementByReference("shop"))
+            ((Parent) again.appIndex.getElementByReference("shop"))
                 .getElements()
                 .stream()
                 .filter(e -> "legacy".equals(e.getId()))

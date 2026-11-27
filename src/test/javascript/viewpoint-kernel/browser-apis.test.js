@@ -105,12 +105,12 @@ test('no stylesheet names a feature first released after the floor or only in Ch
   assert.deepEqual(found, []);
 });
 
-test('the markup holds no script or style that is not an include or the parts line', () => {
+test('the markup holds no script or style that is not an include, a json line or the parts line', () => {
   const html = read(path.join(SRC, 'page.html'));
   for (const block of html.matchAll(/<(script|style)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     const lines = block[2].split('\n').filter((line) => line.trim() !== '');
     assert.ok(
-      lines.every((line) => /^<!--@(include \S+|parts|wasm \S+)-->$/.test(line.trim())),
+      lines.every((line) => /^<!--@(include \S+|json \S+ \S+|parts|wasm \S+)-->$/.test(line.trim())),
       `a <${block[1]}> of page.html holds text outside the scan`
     );
   }

@@ -164,7 +164,7 @@ wave_manifest:
       slug: one-node-model-and-docs
       phase: P3
       depends_on: [W-5]
-      run: null
+      run: 0239
       delegation: standard
       likely_paths:
         - 'src/main/java/io/morin/archicode/resource/element/**'

@@ -7,10 +7,10 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Workspace;
 import io.morin.archicode.viewpoint.ViewpointServiceRepository;
@@ -41,8 +41,8 @@ class KernelContractViolationsTest {
         val app = Application.builder()
             .elements(
                 Set.of(
-                    System.builder().id("sys_a").relationships(Set.of(calls)).build(),
-                    System.builder().id("sys_b").build()
+                    Nodes.system().id("sys_a").relationships(Set.of(calls)).build(),
+                    Nodes.system().id("sys_b").build()
                 )
             )
             .build();

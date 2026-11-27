@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.morin.archicode.ArchiCodeException;
-import io.morin.archicode.resource.element.application.Container;
-import io.morin.archicode.resource.element.application.Person;
+import io.morin.archicode.Nodes;
+import io.morin.archicode.resource.element.Node;
 import java.util.Set;
 import lombok.val;
 import org.junit.jupiter.api.Test;
@@ -15,8 +15,8 @@ import org.junit.jupiter.api.Test;
 /** The index of a layer: the element of a reference, the reference of an element, and what is asked of a reference that is none. */
 class ElementIndexTest {
 
-    private final Person customer = Person.builder().id("customer").build();
-    private final Container web = Container.builder().id("web").build();
+    private final Node customer = Nodes.person().id("customer").build();
+    private final Node web = Nodes.container().id("web").build();
 
     private ElementIndex index() {
         val index = ElementIndex.builder().build();
@@ -45,7 +45,10 @@ class ElementIndexTest {
 
     @Test
     void shouldListTheReferencesOfTheElementsThatMatch() {
-        assertEquals(Set.of("shop.web"), index().listAllElementReferences(element -> element instanceof Container));
+        assertEquals(
+            Set.of("shop.web"),
+            index().listAllElementReferences(element -> "container".equals(element.getKind()))
+        );
         assertEquals(Set.of("customer", "shop.web"), index().listAllElementReferences(element -> true));
         assertEquals(Set.of(), index().listAllElementReferences(element -> false));
     }

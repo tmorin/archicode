@@ -2,9 +2,9 @@ package io.morin.archicode.rendering.plantuml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Solution;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Link;
 import io.morin.archicode.viewpoint.Viewpoint;
@@ -19,7 +19,7 @@ import org.mockito.Mockito;
 class PlantumlNamesTest {
 
     private static Item item(String id) {
-        Element element = Solution.builder().id(id).build();
+        Element element = Nodes.solution().id(id).build();
         return ViewpointFixtures.createItem(element);
     }
 

@@ -22,4 +22,40 @@ public interface Element {
      * or merged). Empty for most elements.
      */
     Set<String> getReplaces();
+
+    /**
+     * The kind of the element, a key of {@link NodeKinds}. An element that is no node (a test double) has none.
+     *
+     * @return the kind, empty for what is no node
+     */
+    default String getKind() {
+        return "";
+    }
+
+    /**
+     * The nodes the element holds; none for an element whose kind holds nothing.
+     *
+     * @return the children
+     */
+    default Set<Node> getElements() {
+        return Set.of();
+    }
+
+    /**
+     * The references of the applications deployed on the element; none for an element whose kind hosts none.
+     *
+     * @return the references
+     */
+    default Set<String> getApplications() {
+        return Set.of();
+    }
+
+    /**
+     * The references of the elements the element uses; none for an element whose kind uses none.
+     *
+     * @return the references
+     */
+    default Set<String> getUses() {
+        return Set.of();
+    }
 }

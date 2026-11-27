@@ -8,11 +8,7 @@ import io.morin.archicode.importer.LikeC4Model.Link;
 import io.morin.archicode.manifest.Manifest;
 import io.morin.archicode.manifest.ManifestKind;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Component;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.element.application.Nesting;
-import io.morin.archicode.resource.element.application.Person;
-import io.morin.archicode.resource.element.application.System;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -337,12 +333,11 @@ public final class LikeC4Mapper {
 
     /** An instance of the class of the kind, to ask the nesting what it holds. */
     private static io.morin.archicode.resource.element.Element bare(ManifestKind kind) {
-        return switch (kind) {
-            case PERSON -> Person.builder().id("p").build();
-            case SYSTEM -> System.builder().id("s").build();
-            case CONTAINER -> Container.builder().id("c").build();
-            default -> Component.builder().id("k").build();
+        val name = switch (kind) {
+            case PERSON, SYSTEM, CONTAINER -> kind.getSubTypeName();
+            default -> "component";
         };
+        return io.morin.archicode.resource.element.Node.builder().id("x").kind(name).build();
     }
 
     private static Manifest manifest(Placed placed, List<ObjectNode> relationships) {

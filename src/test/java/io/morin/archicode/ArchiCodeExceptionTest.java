@@ -161,9 +161,9 @@ class ArchiCodeExceptionTest {
         val listed = InvalidTypeIdException.from(null, "Could not resolve type id; known type ids = [b, a]", type, "z");
         assertEquals("`f` is not valid: unknown kind `z` (known: b, a)", sentence("f", listed, false));
 
-        // the reader lists none: the kinds are those of the type, sorted
+        // the reader lists none: the sentence lists none either, the reader of the nodes always lists the kinds it holds
         val annotated = InvalidTypeIdException.from(null, "Could not resolve type id", type, "z");
-        assertEquals("`f` is not valid: unknown kind `z` (known: number, text)", sentence("f", annotated, false));
+        assertEquals("`f` is not valid: unknown kind `z`", sentence("f", annotated, false));
 
         // a type that takes no kinds lists none
         val bare = TypeFactory.defaultInstance().constructType(WithoutKinds.class);
@@ -175,7 +175,7 @@ class ArchiCodeExceptionTest {
         assertEquals("`f` is not valid: unknown kind `z`", sentence("f", noBase, false));
 
         val missing = InvalidTypeIdException.from(null, "Missing type id", type, null);
-        assertEquals("`f` is not valid: missing `kind` (known: number, text)", sentence("f", missing, false));
+        assertEquals("`f` is not valid: missing `kind`", sentence("f", missing, false));
     }
 
     @Test

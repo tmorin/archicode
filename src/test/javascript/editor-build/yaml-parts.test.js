@@ -81,6 +81,10 @@ test('the check fails on a copy where a YAML part names a function of a part tha
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yaml-parts-'));
   try {
     fs.cpSync(path.join(REPO, 'src/main/editor'), path.join(root, 'src/main/editor'), { recursive: true });
+    // the page includes the table of node kinds of the command line, a file of the resources
+    const kinds = 'src/main/resources/io/morin/archicode/resource/element/node-kinds.json';
+    fs.mkdirSync(path.dirname(path.join(root, kinds)), { recursive: true });
+    fs.copyFileSync(path.join(REPO, kinds), path.join(root, kinds));
     const { mapOf, assemble } = await import(BUILD);
     const { analyse } = await import(CHECK);
     const layers = JSON.parse(fs.readFileSync(path.join(root, 'src/main/editor/layers.json'), 'utf8'));

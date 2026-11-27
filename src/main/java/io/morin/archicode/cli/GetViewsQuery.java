@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jayway.jsonpath.JsonPath;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.viewpoint.ViewpointServiceRepository;
 import io.morin.archicode.workspace.ElementIndex;
@@ -207,7 +207,7 @@ public class GetViewsQuery implements Runnable {
         @NonNull View.Layer layer
     ) {
         return index
-            .listAllElementReferences(element -> element instanceof Parent<?>)
+            .listAllElementReferences(element -> NodeKinds.holdsAnything(element.getKind()))
             .stream()
             .flatMap(reference ->
                 viewpointServiceRepository

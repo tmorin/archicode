@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import io.morin.archicode.resource.element.application.Container;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.resource.element.application.Relationship;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -21,7 +21,7 @@ class OrderTest {
         return Item.builder()
             .itemId(id)
             .reference(reference)
-            .element(Container.builder().id("c").build())
+            .element(Nodes.container().id("c").build())
             .kind(Item.Kind.CONTAINER)
             .build();
     }

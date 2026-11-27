@@ -13,8 +13,8 @@ import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.System;
 import java.nio.file.Path;
 import lombok.val;
 import org.junit.jupiter.api.Test;
@@ -81,8 +81,8 @@ class MapperFactoryTest {
             .create(MapperFormat.JSON)
             .readValue("{\"elements\": [{\"kind\": \"system\", \"id\": \"shop\"}]}", Application.class);
         val element = app.getElements().iterator().next();
-        assertInstanceOf(System.class, element);
-        assertEquals("shop", ((System) element).getId());
+        assertInstanceOf(Node.class, element);
+        assertEquals("shop", element.getId());
     }
 
     @Test
@@ -97,7 +97,7 @@ class MapperFactoryTest {
             e
                 .getOriginalMessage()
                 .contains(
-                    "Cannot deserialize value of type `io.morin.archicode.resource.element.application.ApplicationElement` from Array value"
+                    "Cannot deserialize value of type `io.morin.archicode.resource.element.Node` from Array value"
                 ),
             e.getOriginalMessage()
         );
@@ -112,7 +112,7 @@ class MapperFactoryTest {
             e
                 .getOriginalMessage()
                 .startsWith(
-                    "Could not resolve subtype of [simple type, class io.morin.archicode.resource.element.application.ApplicationElement]: missing type id property 'kind'"
+                    "Could not resolve subtype of [simple type, class io.morin.archicode.resource.element.Node]: missing type id property 'kind'"
                 ),
             e.getOriginalMessage()
         );

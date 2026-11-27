@@ -1,10 +1,9 @@
 package io.morin.archicode.manifest;
 
 import com.fasterxml.jackson.annotation.JsonValue;
-import io.morin.archicode.resource.element.application.*;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.plateau.Plateau;
 import io.morin.archicode.resource.story.Story;
@@ -15,30 +14,40 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import lombok.val;
 
 @Getter
-@RequiredArgsConstructor
 public enum ManifestKind {
     // APPLICATION
-    COMPONENT(Component.class, Application.class),
-    CONTAINER(Container.class, Application.class),
-    PERSON(Person.class, Application.class),
-    SOLUTION(Solution.class, Application.class),
-    SYSTEM(System.class, Application.class),
+    COMPONENT(Node.class),
+    CONTAINER(Node.class),
+    PERSON(Node.class),
+    SOLUTION(Node.class),
+    SYSTEM(Node.class),
     // TECHNOLOGY
-    ENVIRONMENT(Environment.class, Technology.class),
-    NODE(Node.class, Technology.class),
+    ENVIRONMENT(Node.class),
+    NODE(Node.class),
     // NOT ELEMENTS: a view to put in stories, a story, and a plateau (a layer of the architecture)
-    VIEW(View.class, View.class),
-    STORY(Story.class, Story.class),
-    PLATEAU(Plateau.class, Plateau.class);
+    VIEW(View.class),
+    STORY(Story.class),
+    PLATEAU(Plateau.class);
 
     private static final Map<String, List<ManifestKind>> INDEX = Arrays.stream(values()).collect(
         Collectors.groupingBy(ManifestKind::getId)
     );
     private final Class<?> type;
     private final Class<?> category;
+
+    ManifestKind(Class<?> type) {
+        this.type = type;
+        // an element is of the layer its kind has in the table; a view, a story and a plateau are their own category
+        val layer = NodeKinds.layerOf(name().toLowerCase(Locale.ROOT));
+        this.category = "application".equals(layer)
+            ? Application.class
+            : "technology".equals(layer)
+              ? Technology.class
+              : type;
+    }
 
     @JsonValue
     public String getId() {

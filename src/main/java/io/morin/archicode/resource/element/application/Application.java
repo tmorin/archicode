@@ -1,6 +1,8 @@
 package io.morin.archicode.resource.element.application;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.Parent;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import lombok.Builder;
@@ -12,19 +14,14 @@ import lombok.extern.jackson.Jacksonized;
 @ToString(onlyExplicitlyIncluded = true)
 @Builder(toBuilder = true)
 @Jacksonized
-public class Application implements Parent<ApplicationElement> {
+public class Application implements Parent {
 
     @Builder.Default
     @JsonDeserialize(as = LinkedHashSet.class)
-    Set<ApplicationElement> elements = new LinkedHashSet<>();
+    Set<Node> elements = new LinkedHashSet<>();
 
     @Override
-    public Application withElements(Set<ApplicationElement> elements) {
+    public Application withElements(Set<Node> elements) {
         return toBuilder().elements(elements).build();
-    }
-
-    @Override
-    public Class<ApplicationElement> elementType() {
-        return ApplicationElement.class;
     }
 }

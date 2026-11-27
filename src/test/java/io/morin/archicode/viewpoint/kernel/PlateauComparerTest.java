@@ -2,13 +2,11 @@ package io.morin.archicode.viewpoint.kernel;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Workspace;
@@ -50,18 +48,18 @@ class PlateauComparerTest {
         return Relationship.builder().destination(destination).label(label).build();
     }
 
-    private static Container con(String id, Relationship... relationships) {
-        return Container.builder().id(id).relationships(Set.of(relationships)).build();
+    private static Node con(String id, Relationship... relationships) {
+        return Nodes.container().id(id).relationships(Set.of(relationships)).build();
     }
 
-    private static Workspace raw(System... systems) {
+    private static Workspace raw(Node... systems) {
         return Workspace.builder()
             .application(Application.builder().elements(Set.of(systems)).build())
             .build();
     }
 
-    private static System sys(String id, Container... containers) {
-        return System.builder().id(id).elements(Set.of(containers)).build();
+    private static Node sys(String id, Node... containers) {
+        return Nodes.system().id(id).elements(Set.of(containers)).build();
     }
 
     private Workspace base() {
@@ -247,9 +245,9 @@ class PlateauComparerTest {
                     Technology.builder()
                         .elements(
                             Set.of(
-                                Environment.builder()
+                                Nodes.environment()
                                     .id("dev")
-                                    .elements(Set.of(Node.builder().id("host").applications(applications).build()))
+                                    .elements(Set.of(Nodes.node().id("host").applications(applications).build()))
                                     .build()
                             )
                         )
@@ -527,9 +525,9 @@ class PlateauComparerTest {
         val before = raw(sys("shop", con("till")), sys("stock"));
         val after = raw(
             sys("shop"),
-            System.builder()
+            Nodes.system()
                 .id("stock")
-                .elements(Set.of(Container.builder().id("till").replaces(Set.of("shop.till")).build()))
+                .elements(Set.of(Nodes.container().id("till").replaces(Set.of("shop.till")).build()))
                 .build()
         );
         val comparison = new PlateauComparer(objectMapper).compare(
@@ -562,21 +560,12 @@ class PlateauComparerTest {
 
     // ---- the state of a container is said by the kernel, on the union and on the view (issue #96) ----
 
-    private static io.morin.archicode.resource.element.application.Component cmp(
-        String id,
-        Relationship... relationships
-    ) {
-        return io.morin.archicode.resource.element.application.Component.builder()
-            .id(id)
-            .relationships(Set.of(relationships))
-            .build();
+    private static Node cmp(String id, Relationship... relationships) {
+        return Nodes.component().id(id).relationships(Set.of(relationships)).build();
     }
 
-    private static Container box(String id, io.morin.archicode.resource.element.application.Component... components) {
-        return Container.builder()
-            .id(id)
-            .elements(Set.<io.morin.archicode.resource.element.application.ContainerElement>of(components))
-            .build();
+    private static Node box(String id, Node... components) {
+        return Nodes.container().id(id).elements(Set.of(components)).build();
     }
 
     /** Three levels: {@code shop.web} holds a component that is new and one that did not change, {@code shop.db} holds none that changed. */

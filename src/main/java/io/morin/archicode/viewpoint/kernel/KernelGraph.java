@@ -5,10 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.Replaces;
-import io.morin.archicode.resource.element.application.Parent;
-import io.morin.archicode.resource.element.technology.Hosting;
-import io.morin.archicode.resource.element.technology.Using;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.workspace.ElementIndex;
 import java.util.Locale;
@@ -57,7 +55,7 @@ class KernelGraph {
         new TreeMap<>(index.elementByReferenceIndex).forEach((reference, element) -> {
             val node = elements.addObject();
             node.put("reference", reference);
-            node.put("parent", element instanceof Parent<?>);
+            node.put("parent", NodeKinds.holdsAnything(element.getKind()));
             if (withProperties) {
                 node.put("kind", Item.Kind.from(element).name().toLowerCase(Locale.ROOT));
                 node.put("name", element.getName());
@@ -69,15 +67,15 @@ class KernelGraph {
                     node.set("replaces", written);
                 }
             }
-            if (element instanceof Hosting technologyNode) {
+            if (NodeKinds.hostsApplications(element.getKind())) {
                 val applications = node.putArray("applications");
-                new TreeSet<>(Optional.ofNullable(technologyNode.getApplications()).orElseGet(Set::of)).forEach(
+                new TreeSet<>(Optional.ofNullable(element.getApplications()).orElseGet(Set::of)).forEach(
                     applications::add
                 );
             }
-            if (element instanceof Using environment) {
+            if (NodeKinds.usesElements(element.getKind())) {
                 val uses = node.putArray("uses");
-                new TreeSet<>(Optional.ofNullable(environment.getUses()).orElseGet(Set::of)).forEach(uses::add);
+                new TreeSet<>(Optional.ofNullable(element.getUses()).orElseGet(Set::of)).forEach(uses::add);
             }
             // the kernel tells the stereotypes of the element from its qualifiers and its tags
             val elementQualifiers = node.putArray("qualifiers");

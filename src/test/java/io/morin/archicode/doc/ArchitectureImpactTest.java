@@ -216,9 +216,9 @@ class ArchitectureImpactTest {
     }
 
     @Test
-    void shouldAskNineQuestionsWithDistinctIds() {
+    void shouldAskTenQuestionsWithDistinctIds() {
         val ids = questions().stream().map(Question::id).toList();
-        assertEquals(9, ids.size(), "9 questions: " + ids);
+        assertEquals(10, ids.size(), "10 questions: " + ids);
         assertEquals(ids.size(), new HashSet<>(ids).size(), "distinct ids: " + ids);
     }
 
@@ -287,21 +287,21 @@ class ArchitectureImpactTest {
         assertThrowsAssertion(() -> check(graph, q01));
     }
 
-    /** Sabotage (a): without the owns relationship of the core layer, Q05 must fail. */
+    /** Sabotage (a): without the reads relationships of the table of kinds, Q05 must fail. */
     @Test
-    void shouldFailQ05WhenTheOwnsRelationshipIsMissing() {
+    void shouldFailQ05WhenTheReadsRelationshipsAreMissing() {
         val graph = graph().deepCopy();
         val relationships = (ArrayNode) graph.get("relationships");
         val kept = new ArrayList<JsonNode>();
         var removed = 0;
         for (val relationship : relationships) {
-            if (carriesOne(relationship, List.of("owns"))) {
+            if (carriesOne(relationship, List.of("reads"))) {
                 removed++;
             } else {
                 kept.add(relationship);
             }
         }
-        assertTrue(removed > 0, "the model has an owns relationship");
+        assertTrue(removed > 0, "the model has a reads relationship");
         relationships.removeAll();
         kept.forEach(relationships::add);
         val q05 = questions()
@@ -309,7 +309,7 @@ class ArchitectureImpactTest {
             .filter(q -> "Q05".equals(q.id()))
             .findFirst()
             .orElseThrow();
-        assertNotEquals(new TreeSet<>(q05.expect()), impact(graph, q05), "Q05 must notice the missing owner");
+        assertNotEquals(new TreeSet<>(q05.expect()), impact(graph, q05), "Q05 must notice the missing readers");
         assertThrowsAssertion(() -> check(graph, q05));
     }
 

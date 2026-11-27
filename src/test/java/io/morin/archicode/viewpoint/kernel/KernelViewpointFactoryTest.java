@@ -1,13 +1,10 @@
 package io.morin.archicode.viewpoint.kernel;
 
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Settings;
@@ -49,20 +46,20 @@ class KernelViewpointFactoryTest {
     void shouldFindTheRelationshipOfASecondaryLinkInTheApplicationLayer() {
         val tags = Map.of("port", "8080");
         val toB = Relationship.builder().destination("sys_b.con_bb").label("calls").tags(tags).build();
-        val con_aa = Container.builder().id("con_aa").relationships(Set.of(toB)).build();
-        val con_bb = Container.builder().id("con_bb").build();
+        val con_aa = Nodes.container().id("con_aa").relationships(Set.of(toB)).build();
+        val con_bb = Nodes.container().id("con_bb").build();
         val app = Application.builder()
             .elements(
                 Set.of(
-                    System.builder().id("sys_a").elements(Set.of(con_aa)).build(),
-                    System.builder().id("sys_b").elements(Set.of(con_bb)).build()
+                    Nodes.system().id("sys_a").elements(Set.of(con_aa)).build(),
+                    Nodes.system().id("sys_b").elements(Set.of(con_bb)).build()
                 )
             )
             .build();
         // the node has the very reference of the application it hosts: each index has to be searched on its own
-        val node = Node.builder().id("con_aa").applications(Set.of("sys_a.con_aa", "sys_b.con_bb")).build();
+        val node = Nodes.node().id("con_aa").applications(Set.of("sys_a.con_aa", "sys_b.con_bb")).build();
         val dep = Technology.builder()
-            .elements(Set.of(Environment.builder().id("sys_a").elements(Set.of(node)).build()))
+            .elements(Set.of(Nodes.environment().id("sys_a").elements(Set.of(node)).build()))
             .build();
 
         val viewpoint = create(
@@ -85,8 +82,8 @@ class KernelViewpointFactoryTest {
         val app = Application.builder()
             .elements(
                 Set.of(
-                    System.builder().id("sys_a").relationships(Set.of(toB1, toB2)).build(),
-                    System.builder().id("sys_b").build()
+                    Nodes.system().id("sys_a").relationships(Set.of(toB1, toB2)).build(),
+                    Nodes.system().id("sys_b").build()
                 )
             )
             .build();
@@ -109,12 +106,12 @@ class KernelViewpointFactoryTest {
 
     @Test
     void shouldToleratePropertiesThatAreNull() {
-        val node = Node.builder().id("node_a").applications(null).relationships(null).build();
+        val node = Nodes.node().id("node_a").applications(null).relationships(null).build();
         val dep = Technology.builder()
-            .elements(Set.of(Environment.builder().id("ref").elements(Set.of(node)).build()))
+            .elements(Set.of(Nodes.environment().id("ref").elements(Set.of(node)).build()))
             .build();
-        val sys_a = System.builder().id("sys_a").relationships(null).build();
-        val sys_b = System.builder()
+        val sys_a = Nodes.system().id("sys_a").relationships(null).build();
+        val sys_b = Nodes.system()
             .id("sys_b")
             .relationships(Set.of(Relationship.builder().destination("sys_a").build()))
             .build();
@@ -141,13 +138,13 @@ class KernelViewpointFactoryTest {
     @Test
     void shouldGiveAnItemTheStereotypesOfItsElementInAStableOrder() {
         // the tag is a whitespace-separated list: "external changed" is two stereotypes, after the qualifiers
-        val api = Container.builder()
+        val api = Nodes.container()
             .id("api")
             .qualifiers(new LinkedHashSet<>(List.of("Spring Boot", "PostgreSQL")))
             .tags(Map.of("rendering-stereotypes", "external changed"))
             .build();
-        val plain = Container.builder().id("plain").build();
-        val sys = System.builder().id("sys").elements(Set.of(api, plain)).build();
+        val plain = Nodes.container().id("plain").build();
+        val sys = Nodes.system().id("sys").elements(Set.of(api, plain)).build();
         val raw = Workspace.builder()
             .application(Application.builder().elements(Set.of(sys)).build())
             .build();
@@ -179,13 +176,13 @@ class KernelViewpointFactoryTest {
         val app = Application.builder()
             .elements(
                 Set.of(
-                    System.builder()
+                    Nodes.system()
                         .id("sys_a")
-                        .elements(Set.of(Container.builder().id("con_a").relationships(Set.of(readsFromMpi)).build()))
+                        .elements(Set.of(Nodes.container().id("con_a").relationships(Set.of(readsFromMpi)).build()))
                         .build(),
-                    System.builder()
+                    Nodes.system()
                         .id("sys_ext")
-                        .elements(Set.of(Container.builder().id("con_registry").build()))
+                        .elements(Set.of(Nodes.container().id("con_registry").build()))
                         .build()
                 )
             )
@@ -193,22 +190,18 @@ class KernelViewpointFactoryTest {
         val dep = Technology.builder()
             .elements(
                 Set.of(
-                    Environment.builder()
+                    Nodes.environment()
                         .id("dev")
                         .uses(devUses)
-                        .elements(Set.of(Node.builder().id("host").applications(Set.of("sys_a.con_a")).build()))
+                        .elements(Set.of(Nodes.node().id("host").applications(Set.of("sys_a.con_a")).build()))
                         .build(),
-                    Environment.builder()
+                    Nodes.environment()
                         .id("int")
-                        .elements(
-                            Set.of(Node.builder().id("host").applications(Set.of("sys_ext.con_registry")).build())
-                        )
+                        .elements(Set.of(Nodes.node().id("host").applications(Set.of("sys_ext.con_registry")).build()))
                         .build(),
-                    Environment.builder()
+                    Nodes.environment()
                         .id("prd")
-                        .elements(
-                            Set.of(Node.builder().id("host").applications(Set.of("sys_ext.con_registry")).build())
-                        )
+                        .elements(Set.of(Nodes.node().id("host").applications(Set.of("sys_ext.con_registry")).build()))
                         .build()
                 )
             )

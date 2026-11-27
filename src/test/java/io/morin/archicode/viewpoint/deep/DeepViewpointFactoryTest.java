@@ -1,11 +1,8 @@
 package io.morin.archicode.viewpoint.deep;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Container;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Workspace;
@@ -33,13 +30,13 @@ class DeepViewpointFactoryTest {
 
     @Test
     void shouldCreateTechnologyWithApp() {
-        val con_aa = Container.builder().id("con_aa").build();
-        val sys_a = System.builder().id("sys_a").elements(Set.of(con_aa)).build();
+        val con_aa = Nodes.container().id("con_aa").build();
+        val sys_a = Nodes.system().id("sys_a").elements(Set.of(con_aa)).build();
         val app = Application.builder().elements(Set.of(sys_a)).build();
 
-        val node_aa = Node.builder().id("node_aa").applications(Set.of("sys_a.con_aa")).build();
-        val node_a = Node.builder().id("node_a").elements(Set.of(node_aa)).build();
-        val ref = Environment.builder().id("ref").elements(Set.of(node_a)).build();
+        val node_aa = Nodes.node().id("node_aa").applications(Set.of("sys_a.con_aa")).build();
+        val node_a = Nodes.node().id("node_a").elements(Set.of(node_aa)).build();
+        val ref = Nodes.environment().id("ref").elements(Set.of(node_a)).build();
         val dep = Technology.builder().elements(Set.of(ref)).build();
 
         val rawWorkspace = Workspace.builder().application(app).technology(dep).build();

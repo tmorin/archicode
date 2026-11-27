@@ -2,6 +2,8 @@ package io.morin.archicode.manifest;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeDeserializer;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,6 +31,11 @@ public class ManifestConverter {
 
         val contentWithKindAsString = contentWithKind.toString();
         log.debug("convert {}", contentWithKindAsString);
-        return (T) mapper.readValue(contentWithKindAsString, manifest.getKind().getType());
+        val type = manifest.getKind().getType();
+        val reader = mapper.readerFor(type);
+        // a node read on its own is any kind of the table: where it is held is told by the header of the manifest, not by the file
+        return (T) (
+            type == Node.class ? reader.withAttribute(NodeDeserializer.LAYER, NodeDeserializer.ANY) : reader
+        ).readValue(contentWithKindAsString);
     }
 }

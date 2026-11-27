@@ -211,6 +211,25 @@ test('--check-identical on an unknown revision, or a revision with no editor sou
   refused(root, /cannot read src\/main\/editor at `HEAD`/, '--check-identical', 'HEAD');
 });
 
+test('@json embeds a JSON file as one constant, and refuses a bad name, a missing file and a file that is not JSON', () => {
+  const skeleton = SKELETON.replace('<!--@parts-->', '<!--@json KINDS data/kinds.json-->\n<!--@parts-->');
+  const root = makeTree({ skeleton });
+  write(root, 'data/kinds.json', '{\n  "a": { "holds": ["b"] }\n}\n');
+  const result = run(root, '--check');
+  assert.equal(result.code, 0, result.err);
+  assert.equal(run(root).code, 0);
+  assert.ok(fs.readFileSync(path.join(root, PAGE), 'utf8').includes('const KINDS = {"a":{"holds":["b"]}};\n'));
+  commit(root);
+  assert.equal(run(root, '--check-identical', 'HEAD').code, 0);
+  write(root, 'data/kinds.json', '{"a":1}\n');
+  refused(root, /not the assembly of `HEAD`.*data\/kinds\.json:1/, '--check-identical', 'HEAD');
+  write(root, 'data/kinds.json', '{nope\n');
+  refused(root, /page\.html:6: `data\/kinds\.json` is not valid JSON/, '--check');
+  fs.rmSync(path.join(root, 'data/kinds.json'));
+  refused(root, /page\.html:6: the JSON file `data\/kinds\.json` is missing/, '--check');
+  refused(makeTree({ skeleton: SKELETON.replace('<!--@parts-->', '<!--@json-->') }), /@json needs/);
+});
+
 test('refuses an unknown directive', () => {
   const root = makeTree({ skeleton: SKELETON.replace('<!--@parts-->', '<!--@nope-->') });
   refused(root, /page\.html:6: unknown directive `@nope`/);
