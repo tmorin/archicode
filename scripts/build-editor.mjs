@@ -4,6 +4,7 @@
 // The skeleton src/main/editor/page.html is read line by line. A line that is exactly one of
 //   <!--@include FILE-->   the content of FILE (relative to src/main/editor/) without its last newline
 //   <!--@parts-->          the parts of layers.json in order, each verbatim, without the last newline of the last
+//   <!--@json NAME FILE-->  `const NAME = <the JSON of FILE, on one line>;` (FILE relative to the repository root, the file must be valid JSON)
 //   <!--@assets-->          one <meta name="archicode-asset:NAME" content="./assets/NAME?v=8 hex"> per asset of assets.json, then per entry of its
 //                          `encoded`, the 8 hex being the start of the SHA-256 of the built file (00000000 when the assembly is not strict and the file is not built)
 // is replaced; every other line is copied. The result is target/editor-webapp/standalone.html.
@@ -152,6 +153,19 @@ export function assemble(root, { strict = false, placeholders = false } = {}) {
       const text = readText(join(editorDir, argument), `page.html:${here}: the included file \`${argument}\``);
       if (!text.endsWith('\n')) fail(`the included file \`${argument}\` does not end with a newline`);
       linesOf(text).forEach((line, i) => push(line, argument, i + 1));
+    } else if (name === 'json') {
+      const [constant, file, ...extra] = (argument ?? '').split(' ');
+      if (!/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(constant) || !file || extra.length) {
+        fail(`page.html:${here}: @json needs a constant name and a file: <!--@json NAME FILE-->`);
+      }
+      const text = readText(join(root, file), `page.html:${here}: the JSON file \`${file}\``);
+      let value;
+      try {
+        value = JSON.parse(text);
+      } catch (error) {
+        fail(`page.html:${here}: \`${file}\` is not valid JSON: ${error.message}`);
+      }
+      push(`const ${constant} = ${JSON.stringify(value)};`, file, 1);
     } else if (name === 'parts') {
       if (argument !== undefined) fail(`page.html:${here}: @parts takes no argument`);
       for (const part of readParts(editorDir)) {
@@ -368,11 +382,25 @@ function parse(argv) {
   return options;
 }
 
+/** The files that the `@json` lines of the skeleton of the tree name and that exist at the commit `rev`. */
+function jsonFilesAt(root, rev) {
+  const page = join(root, EDITOR_DIR, 'page.html');
+  if (!existsSync(page)) return [];
+  const files = [];
+  for (const line of readFileSync(page, 'utf8').split('\n')) {
+    const file = /^<!--@json \S+ (\S+)-->$/.exec(line)?.[1];
+    if (file && spawnSync('git', ['cat-file', '-e', `${rev}:${file}`], { cwd: root, stdio: 'ignore' }).status === 0) {
+      files.push(file);
+    }
+  }
+  return files;
+}
+
 /** The assembly, without a build, of src/main/editor of the commit `rev` of the repository that holds `root`. */
 export function assembleRevision(root, rev) {
   const folder = mkdtempSync(join(tmpdir(), 'build-editor-rev-'));
   try {
-    const archive = spawnSync('git', ['archive', '--format=tar', rev, '--', EDITOR_DIR], {
+    const archive = spawnSync('git', ['archive', '--format=tar', rev, '--', EDITOR_DIR, ...jsonFilesAt(root, rev)], {
       cwd: root,
       maxBuffer: 1 << 28,
       stdio: ['ignore', 'pipe', 'ignore']
