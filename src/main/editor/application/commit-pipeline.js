@@ -196,11 +196,11 @@ function commitCreateTopLevelElement(spec, options) {
 }
 
 /**
- * What a new node of the technology layer says against the type of the node it goes under (`nodeTypeHeldProblem`, the sentence of the command line, with no place since the
+ * What a new node says against the type of the node it goes under (`nodeTypeHeldProblem`, the sentence of the command line, with no place since the
  * element has no file yet), or null: no holder, no type declared, or a holder that holds it. The type is the one typed, else the kind.
  */
 function createdTypeProblem(category, holderReference, id, type, kind) {
-  if (category !== 'technology' || !holderReference) return null;
+  if (!holderReference) return null;
   const holder = AppState.index[category] ? AppState.index[category].get(holderReference) : null;
   const settings = AppState.workspace ? AppState.workspace.settings : null;
   return nodeTypeHeldProblem(settings, holderReference, holder, holderReference + '.' + id, type || kind, null);

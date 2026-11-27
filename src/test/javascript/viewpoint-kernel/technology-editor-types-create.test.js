@@ -164,7 +164,8 @@ test('the form lists what the holder holds, escaped, and hints at the declared t
   const underDc = form('prod.dc', 'child', 'technology');
   assert.match(underDc, /option value="cluster"/);
   assert.match(underDc, /option value="datacentre"/);
-  assert.doesNotMatch(form(null, 'child', 'application'), /create-type-input/);
+  // the application layer has a Type row too, since its create commits judge the held type
+  assert.match(form(null, 'child', 'application'), /id="create-type-input"/);
   run(page.sandbox, "AppState.workspace.settings.nodeTypes = { 'a\"<b>': { label: 'x' } }");
   const hostile = form('prod.dc', 'child', 'technology');
   assert.doesNotMatch(hostile, /<b>/);

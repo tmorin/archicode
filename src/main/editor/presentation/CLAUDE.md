@@ -32,10 +32,10 @@ What the editor shows: the band, the Changes panel and the story player (plateau
 - The story editor writes the keys `at` and `against` with two lists per step (`setStepPlateau`, through `markEntryChanged`: no model changes, so no `modelsChanged()`), and _Keep as named view_ keeps them. _Add to story..._ has a box in the story picker's dialog (`storyStepPlateaus`, `storyPlateauChoiceHtml`), offered only when the workspace has plateaus and CHECKED when a comparison is on screen: checked, the new step is written with `at` (the plateau drawn) and `against` (the plateau compared with, as the id it resolves to now: a following _Past_ is written as that plateau, and the dialog says so); unchecked, the step has no key. A comparison the page cannot name (the future still to choose, a plateau that is gone, the plateau drawn itself) leaves `against` out and says why. Plateaus that cannot be drawn offer no box, or a disabled one, so the keys written always pass `stepPlateauProblem` (`add-to-story-plateaus.test.js`, on the Brightcart story `order_journey`).
 - Manual: `[[editor-stories]]`, `[[editor-story-player]]`, `[[editor-keyboard]]`, `[[editor-small-screen]]`.
 
-## The type of a technology node
+## The type of a node
 
-- The create form of the technology layer has a Type row (`typeFieldShownFor`, `renderCreateTypeRowHtml` in `element-form.js`): a free text, whose suggestions are the types the parent holds (`typesHeldBy`) when its type declares `holds`, else every declared type; with declared types, a hint says that an undeclared word is accepted. The application layer has no Type row.
-- The left tree of the technology layer (`renderTreeNodeHtml` and `sortedForNav(records, byDeclaredType)` in `left-panel.js`, true for that layer) shows the look of a typed row (`typeAbbreviation`) and sorts the siblings of a kind by `declaredTypeRank`; the trees of the Maps (`diagram-page.js`) keep the order by kind.
+- The create form of both layers has a Type row (`typeFieldShownFor`, `renderCreateTypeRowHtml` in `element-form.js`): a free text, whose suggestions are the types the parent holds (`typesHeldBy`) when its type declares `holds`, else every declared type; with declared types, a hint says that an undeclared word is accepted. A workspace that declares no type shows the row with no suggestions and no hint.
+- The left trees of both layers (`renderTreeNodeHtml` and `sortedForNav(records, true)` in `left-panel.js`) show the look of a typed row (`typeAbbreviation`) and sort the siblings of a kind by the order of `settings.node-types`; the trees of the Maps (`diagram-page.js`) keep the order by kind.
 
 ## Maps: links, highlight, boxes per row
 

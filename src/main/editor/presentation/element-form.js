@@ -767,9 +767,9 @@ function validateNewReplaces(record, value) {
   return { valid: true, value: trimmed };
 }
 
-/** Whether the create form offers a Type: the technology layer (the application layer is not offered one yet). */
+/** Whether the create form offers a Type: the technology and the application layers. */
 function typeFieldShownFor(category) {
-  return category === 'technology';
+  return category === 'technology' || category === 'application';
 }
 
 /**

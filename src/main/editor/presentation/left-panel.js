@@ -146,9 +146,9 @@ function renderTreeNodeHtml(record, level) {
   } else {
     html += '<span class="tree-toggle tree-toggle-empty" aria-hidden="true">▸</span>';
   }
-  // a typed technology row says its type (three letters of the label, the label and the kind in the tooltip); every other row says its kind
+  // a typed row says its type (three letters of the label, the label and the kind in the tooltip); every other row says its kind
   const typedLook =
-    record.layer === 'technology' && typeof record.type === 'string'
+    typeof record.type === 'string'
       ? nodeTypeLookOf(AppState.workspace ? AppState.workspace.settings : null, record)
       : null;
   html +=
@@ -171,7 +171,7 @@ function renderTreeNodeHtml(record, level) {
   html += '</div>';
   if (hasChildren && isExpanded) {
     html += '<div class="tree-node-children" role="group" id="' + groupId + '">';
-    for (const child of sortedForNav(record.children, record.layer === 'technology')) {
+    for (const child of sortedForNav(record.children, true)) {
       html += renderTreeNodeHtml(child, level + 1);
     }
     html += '</div>';
@@ -230,7 +230,7 @@ function renderTreeBranchHtml(branchKey, title, category, elements, isExpanded, 
         (showAddButton ? 'No elements yet — use "+ Add" above to create one.' : 'No elements.') +
         '</div>';
     } else {
-      for (const el of sortedForNav(elements, category === 'technology')) {
+      for (const el of sortedForNav(elements, true)) {
         html += renderTreeNodeHtml(el, 1);
       }
     }
@@ -255,10 +255,9 @@ function renderElementsNavHtml(showAddButton) {
   const visible = [];
   const collect = (record) => {
     visible.push(recordKey(record));
-    if (AppState.expanded.has(recordKey(record)))
-      sortedForNav(record.children, record.layer === 'technology').forEach(collect);
+    if (AppState.expanded.has(recordKey(record))) sortedForNav(record.children, true).forEach(collect);
   };
-  if (treeExpandedApplications) sortedForNav(appElements).forEach(collect);
+  if (treeExpandedApplications) sortedForNav(appElements, true).forEach(collect);
   if (treeExpandedEnvironments) sortedForNav(techElements, true).forEach(collect);
   const selected = elementSelection();
   resolveNavActive(visible, selected.kind === 'element' ? nodeKey(selected.key, selected.layer) : null);
