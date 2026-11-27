@@ -122,7 +122,7 @@ wave_manifest:
       slug: technology-editor-types
       phase: P1
       depends_on: [W-2]
-      run: null
+      run: 0236
       delegation: standard
       likely_paths:
         - 'src/main/editor/**'

@@ -4443,3 +4443,9 @@ video {
 .matrix-problems {
   color: var(--danger);
 }
+
+.field-hint {
+  display: block;
+  opacity: 0.75;
+  font-size: 0.9em;
+}

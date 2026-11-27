@@ -30,13 +30,16 @@ function navKindRank(kind) {
   const rank = NAV_KIND_ORDER.indexOf(k);
   return rank === -1 ? NAV_KIND_ORDER.length : rank;
 }
-function sortedForNav(records) {
+function sortedForNav(records, byDeclaredType) {
+  const settings = byDeclaredType && AppState.workspace ? AppState.workspace.settings : null;
+  const typeRank = (r) => (byDeclaredType ? declaredTypeRank(settings, r) : 0);
   const label = (r) => String(r.name !== undefined && r.name !== null && r.name !== '' ? r.name : r.id);
   return (records || [])
     .slice()
     .sort(
       (a, b) =>
         navKindRank(a.kind) - navKindRank(b.kind) ||
+        typeRank(a) - typeRank(b) ||
         label(a).localeCompare(label(b), undefined, { sensitivity: 'base', numeric: true }) ||
         (a.reference < b.reference ? -1 : a.reference > b.reference ? 1 : 0)
     );
@@ -143,11 +146,16 @@ function renderTreeNodeHtml(record, level) {
   } else {
     html += '<span class="tree-toggle tree-toggle-empty" aria-hidden="true">▸</span>';
   }
+  // a typed technology row says its type (three letters of the label, the label and the kind in the tooltip); every other row says its kind
+  const typedLook =
+    record.layer === 'technology' && typeof record.type === 'string'
+      ? nodeTypeLookOf(AppState.workspace ? AppState.workspace.settings : null, record)
+      : null;
   html +=
     '<span class="tree-node-kind" title="' +
-    escapeHtml(record.kind) +
+    escapeHtml(typedLook ? typedLook.label + ' (' + record.kind + ')' : record.kind) +
     '">' +
-    escapeHtml(kindAbbreviation(record.kind)) +
+    escapeHtml(typedLook ? typeAbbreviation(typedLook) : kindAbbreviation(record.kind)) +
     '</span>';
   html +=
     '<span class="tree-node-label" title="' +
@@ -163,7 +171,7 @@ function renderTreeNodeHtml(record, level) {
   html += '</div>';
   if (hasChildren && isExpanded) {
     html += '<div class="tree-node-children" role="group" id="' + groupId + '">';
-    for (const child of sortedForNav(record.children)) {
+    for (const child of sortedForNav(record.children, record.layer === 'technology')) {
       html += renderTreeNodeHtml(child, level + 1);
     }
     html += '</div>';
@@ -222,7 +230,7 @@ function renderTreeBranchHtml(branchKey, title, category, elements, isExpanded, 
         (showAddButton ? 'No elements yet — use "+ Add" above to create one.' : 'No elements.') +
         '</div>';
     } else {
-      for (const el of sortedForNav(elements)) {
+      for (const el of sortedForNav(elements, category === 'technology')) {
         html += renderTreeNodeHtml(el, 1);
       }
     }
@@ -247,10 +255,11 @@ function renderElementsNavHtml(showAddButton) {
   const visible = [];
   const collect = (record) => {
     visible.push(recordKey(record));
-    if (AppState.expanded.has(recordKey(record))) sortedForNav(record.children).forEach(collect);
+    if (AppState.expanded.has(recordKey(record)))
+      sortedForNav(record.children, record.layer === 'technology').forEach(collect);
   };
   if (treeExpandedApplications) sortedForNav(appElements).forEach(collect);
-  if (treeExpandedEnvironments) sortedForNav(techElements).forEach(collect);
+  if (treeExpandedEnvironments) sortedForNav(techElements, true).forEach(collect);
   const selected = elementSelection();
   resolveNavActive(visible, selected.kind === 'element' ? nodeKey(selected.key, selected.layer) : null);
   navTabStopGiven = false;

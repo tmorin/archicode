@@ -170,6 +170,8 @@ function adoptRemovedFile(mf) {
  */
 function commitCreateTopLevelElement(spec, options) {
   requireWritablePlateau();
+  const heldProblem = createdTypeProblem(spec.category, spec.attachUnderReference, spec.id, spec.type, spec.headerKind);
+  if (heldProblem !== null) throw new Error(heldProblem);
   const plateau = writingPlateau();
   if (plateau === null) return commitCreateTopLevelElementNow(spec, null);
   // wave 014 (run 0082): in a layered workspace the new manifest says `plateau: <the plateau drawn>` in its header, under `guardedLayerWrite`
@@ -193,9 +195,20 @@ function commitCreateTopLevelElement(spec, options) {
   });
 }
 
+/**
+ * What a new node of the technology layer says against the type of the node it goes under (`nodeTypeHeldProblem`, the sentence of the command line, with no place since the
+ * element has no file yet), or null: no holder, no type declared, or a holder that holds it. The type is the one typed, else the kind.
+ */
+function createdTypeProblem(category, holderReference, id, type, kind) {
+  if (category !== 'technology' || !holderReference) return null;
+  const holder = AppState.index[category] ? AppState.index[category].get(holderReference) : null;
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  return nodeTypeHeldProblem(settings, holderReference, holder, holderReference + '.' + id, type || kind, null);
+}
+
 /** `commitCreateTopLevelElement`, writing the manifest with `plateau: <plateau>` in its header when `plateau` is a plateau other than baseline. */
 function commitCreateTopLevelElementNow(
-  { category, headerKind, attachUnderReference, id, name, description },
+  { category, headerKind, attachUnderReference, id, type, name, description },
   plateau
 ) {
   const idCheck = validateElementId(id);
@@ -208,6 +221,7 @@ function commitCreateTopLevelElementNow(
   if (plateau !== null && plateau !== BASELINE_PLATEAU) header.plateau = plateau;
   if (attachUnderReference) header.parent = attachUnderReference;
   const content = { id };
+  if (type) content.type = type;
   if (name) content.name = name;
   if (description) content.description = description;
   const manifestsDir = plateau !== null ? plateauFolderFor(plateau, category) : firstManifestsDir();
@@ -241,7 +255,7 @@ function commitCreateTopLevelElementNow(
  * `{ ok: true, createdReference }` or `{ ok: false, field: 'kind' | 'id', error }` when the submission is rejected,
  * leaving the model untouched.
  */
-function commitCreateChildElement({ parentReference, layer, kind, id, name, description, confirmed }) {
+function commitCreateChildElement({ parentReference, layer, kind, id, type, name, description, confirmed }) {
   const category = layerOfReference(parentReference, layer);
   const parentRecord = category ? AppState.index[category].get(parentReference) : null;
   if (!parentRecord) return { ok: false, field: 'kind', error: 'The parent "' + parentReference + '" does not exist.' };
@@ -253,6 +267,8 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
   if (AppState.index[category].has(createdReference)) {
     return { ok: false, field: 'id', error: 'Another element already uses reference "' + createdReference + '".' };
   }
+  const heldProblem = createdTypeProblem(category, parentReference, idCheck.id, type, kind);
+  if (heldProblem !== null) return { ok: false, field: 'type', error: heldProblem };
   const plateau = writingPlateau();
   const afterConfirm = () => {
     AppState.selection = { kind: 'element', key: createdReference, layer: category, mode: 'edit' };
@@ -265,7 +281,7 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
     if (inheritedParent) {
       const headerKind = kind;
       written = commitCreateTopLevelElement(
-        { category, headerKind, attachUnderReference: parentReference, id: idCheck.id, name, description },
+        { category, headerKind, attachUnderReference: parentReference, id: idCheck.id, type, name, description },
         { confirmed, afterConfirm }
       );
     } else {
@@ -274,6 +290,7 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
         (node) => {
           node.elements = Array.isArray(node.elements) ? node.elements.slice() : [];
           const child = { kind, id: idCheck.id };
+          if (type) child.type = type;
           if (name) child.name = name;
           if (description) child.description = description;
           node.elements.push(child);
