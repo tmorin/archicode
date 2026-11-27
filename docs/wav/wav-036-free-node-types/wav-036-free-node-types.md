@@ -1,7 +1,7 @@
 ---
 type: wave
 wave: 036
-status: planned
+status: completed
 date: 2026-11-24
 related:
   - docs/wav/wav-036-free-node-types/wbc-036-free-node-types.md
@@ -45,7 +45,7 @@ Each has a proposed default; none blocks the start.
 wave_manifest:
   wave: 036
   slug: free-node-types
-  status: planned
+  status: completed
   sources: []
   phases:
     - id: P1
