@@ -159,7 +159,7 @@ content:
         - kind: "container"
           id: "resource"
           name: "Resource"
-          description: "Elements, views, stories and plateaus (package resource)."
+          description: "Elements, views, stories and plateaus (package resource); every element of a layer is one class, Node, whose kinds are the table node_kinds, and the classes of each kind (Solution, System, Container, Component, Person, Environment) are gone."
           tags:
             path: "src/main/java/io/morin/archicode/resource"
         - kind: "container"
@@ -423,13 +423,26 @@ content:
             - kind: "component"
               id: "read_schema"
               name: "Read schema"
-              description: "READ_SCHEMA of the editor, mirror of the Java classes."
+              description: "FILE_KEYS of the editor: the keys and shapes of the types that are no node, mirror of the Java classes."
               tags:
                 path: "src/main/editor/core/read-schema.js"
               relationships:
                 - destination: "archicode.commandline.resource"
                   label: "mirrors the classes of"
                   qualifiers: ["mirror of"]
+            - kind: "component"
+              id: "node_kinds"
+              name: "Node kinds"
+              description: "The table of the kinds of node (layer, what each holds, the top, the keys), read by the command line and embedded in the editor page as NODE_KINDS."
+              tags:
+                path: "src/main/resources/io/morin/archicode/resource/element/node-kinds.json"
+              relationships:
+                - destination: "archicode.commandline.resource"
+                  label: "is read by"
+                  qualifiers: ["reads"]
+                - destination: "archicode.editor.core"
+                  label: "is embedded by the build in"
+                  qualifiers: ["reads"]
             - kind: "component"
               id: "manifest_schema"
               name: "Manifest schema"

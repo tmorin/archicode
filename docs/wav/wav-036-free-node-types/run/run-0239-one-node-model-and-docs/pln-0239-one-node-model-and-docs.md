@@ -1,6 +1,6 @@
 ---
 title: Execution Plan — One model of node under both layers, the rules read once, and the manual
-status: blocked
+status: completed
 date: 2026-11-27
 related:
   - docs/wav/wav-036-free-node-types/run/run-0239-one-node-model-and-docs/tdd-0239-one-node-model-and-docs.md
@@ -27,7 +27,7 @@ Review findings of the TDD (Stage 5, F1 to F9) were not edited into the TDD at d
 
 ```yaml
 summary:
-  status: 'pending'
+  status: 'done'
   product_goal: 'the model of ArchiCode has one class of node under both layers, with the rules of nesting and of keys written once in a table that Java and the page both read; no output of the command line changes; the manual and archicode guide say how a node type is declared, one shipped example of each new form loads in both tools, the refusals are pinned, and the model of ArchiCode and the folder notes say what is true'
   technical_approach: 'S1 without any class change: the table node-kinds.json and NodeKinds, the Java rules and the page read it, READ_SCHEMA loses the nodes. Then the guards recorded on the old classes (hash, written text, sentences), the one class Node and its reader proved beside the old classes, the swap in src/main with the native hints, the mechanical rewrite of the tests. Then the example and the pins, the manual and the guide, the model and the folder notes'
   total_tasks: 11
@@ -1198,7 +1198,7 @@ escalation_rules:
 
 ```yaml
 execution_manifest:
-  status: 'blocked'
+  status: 'done'
   recommendation: 'proceed'
   autonomy_level: 'medium'
   total_tasks: 11
