@@ -153,7 +153,7 @@ wave_manifest:
       slug: application-editor-types
       phase: P2
       depends_on: [W-3, W-4]
-      run: null
+      run: 0238
       delegation: standard
       likely_paths:
         - 'src/main/editor/**'

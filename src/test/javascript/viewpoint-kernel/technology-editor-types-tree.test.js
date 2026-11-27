@@ -62,12 +62,24 @@ test('a typed technology row says the letters of its type and the label and the 
   assert.equal(by('prod').title, 'environment', 'an environment has no type');
 });
 
-test('the application rows of a typed workspace say their kind', async () => {
+// Moved: application rows used to say their kind whatever their type; a typed application row now says its type, as a technology row does (the same rule for both
+// layers), and an application row with no type keeps its kind.
+test('the application rows of a typed workspace say their type when they have one and their kind when they have none', async () => {
   const page = await typed();
-  for (const row of rowsOf(page, 'application')) assert.equal(row.title, row.title.toLowerCase(), row.ref);
   const rows = rowsOf(page, 'application');
   assert.ok(rows.length > 0);
-  assert.ok(rows.every((r) => !/\(/.test(r.title)));
+  const typedRefs = new Set(
+    Array.from(run(page.sandbox, 'AppState.index.application').values())
+      .filter((r) => typeof r.type === 'string')
+      .map((r) => r.reference)
+  );
+  assert.ok(typedRefs.size > 0, 'the fixture has a typed application node');
+  const api = rows.find((r) => r.ref === 'shop.api');
+  assert.deepEqual({ title: api.title, text: api.text }, { title: 'Service (container)', text: 'SER' });
+  for (const row of rows) {
+    if (typedRefs.has(row.ref)) assert.match(row.title, /\(.+\)$/, row.ref);
+    else assert.equal(row.title, row.title.toLowerCase(), row.ref);
+  }
 });
 
 test('a workspace with no type keeps its rows: the letters and the tooltip of the kind', async () => {
