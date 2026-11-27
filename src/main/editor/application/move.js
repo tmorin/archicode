@@ -115,6 +115,15 @@ function moveParentVerdict(ctx, parent) {
     };
   }
   const id = String(ctx.located.node.id);
+  const heldProblem = nodeTypeHeldProblem(
+    AppState.workspace ? AppState.workspace.settings : null,
+    ref,
+    parent,
+    ref + '.' + id,
+    effectiveNodeType(ctx.record),
+    null
+  );
+  if (heldProblem) return { reason: heldProblem };
   if (ctx.index.has(ref + '.' + id))
     return {
       reason:

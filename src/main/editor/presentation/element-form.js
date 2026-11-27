@@ -767,6 +767,40 @@ function validateNewReplaces(record, value) {
   return { valid: true, value: trimmed };
 }
 
+/** Whether the create form offers a Type: the technology layer (the application layer is not offered one yet). */
+function typeFieldShownFor(category) {
+  return category === 'technology';
+}
+
+/**
+ * The row Type of the create form: a free text with the declared types as suggestions (the types the parent holds when its type declares `holds`, else every declared
+ * type; none in a workspace that declares no type), and, when the workspace declares some, a hint that a word not declared is accepted. Every name is escaped.
+ */
+function renderCreateTypeRowHtml(sel) {
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  const declared = Array.from(declaredNodeTypesOf(settings).keys());
+  let suggested = declared;
+  if (sel.createMode === 'child') {
+    const held = typesHeldBy(settings, findElementRecord(sel.parentReference));
+    if (held !== null) suggested = held;
+  }
+  let html =
+    '<div class="field-row"><label class="field-label" for="create-type-input">Type</label><span class="field-value">' +
+    '<input type="text" id="create-type-input"' +
+    (declared.length > 0 ? ' list="create-type-options"' : '') +
+    '>';
+  if (declared.length > 0) {
+    html +=
+      '<datalist id="create-type-options">' +
+      suggested.map((name) => '<option value="' + escapeHtml(name) + '">').join('') +
+      '</datalist>' +
+      '<span class="field-hint" id="create-type-hint">Optional. A type that is not declared in `settings.node-types` is accepted (declared: ' +
+      declared.map((name) => escapeHtml(name)).join(', ') +
+      ').</span>';
+  }
+  return html + '</span></div>';
+}
+
 /**
  * The create form (TDD-0010 DEC-1/DEC-2) — one shared template for both
  * `createMode`s. `sel` is `AppState.selection` itself (`{kind:'create',
@@ -803,6 +837,7 @@ function renderCreateElementFormHtml(sel) {
     '<input type="text" id="create-id-input">' +
     '<span class="inline-error" id="create-id-error"></span>' +
     '</span></div>';
+  if (typeFieldShownFor(sel.category)) html += renderCreateTypeRowHtml(sel);
   html +=
     '<div class="field-row"><label class="field-label" for="create-name-input">Name</label><span class="field-value">' +
     '<input type="text" id="create-name-input">' +

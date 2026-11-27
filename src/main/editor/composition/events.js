@@ -1175,6 +1175,7 @@ function handleAppClick(e) {
       const category = sel.category;
       const kindSelect = document.getElementById('create-kind-select');
       const idInput = document.getElementById('create-id-input');
+      const typeInput = document.getElementById('create-type-input');
       const nameInput = document.getElementById('create-name-input');
       const descriptionInput = document.getElementById('create-description-input');
 
@@ -1188,6 +1189,7 @@ function handleAppClick(e) {
         layer: category,
         kind: kindSelect ? kindSelect.value : '',
         id: idInput ? idInput.value : '',
+        type: normalizeOptionalText(typeInput ? typeInput.value : ''),
         name: normalizeOptionalText(nameInput ? nameInput.value : ''),
         description: normalizeOptionalText(descriptionInput ? descriptionInput.value : '')
       });
@@ -1208,6 +1210,7 @@ function handleAppClick(e) {
       const category = sel.category;
       const kindSelect = document.getElementById('create-kind-select');
       const idInput = document.getElementById('create-id-input');
+      const typeInput = document.getElementById('create-type-input');
       const nameInput = document.getElementById('create-name-input');
       const descriptionInput = document.getElementById('create-description-input');
       const attachUnderInput = document.getElementById('create-attach-under-input');
@@ -1281,6 +1284,7 @@ function handleAppClick(e) {
             headerKind: chosenKind,
             attachUnderReference: attachUnder,
             id,
+            type: normalizeOptionalText(typeInput ? typeInput.value : ''),
             name,
             description
           },

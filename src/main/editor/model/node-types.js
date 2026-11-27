@@ -86,6 +86,53 @@ function quotedNames(names) {
 }
 
 /**
+ * The sentence of a type that its holder does not hold (`NodeTypes.java`, word for word), or null: `holderRecord` is the node that would hold `reference`, `type` the
+ * effective type of the child, `where` the file of the child (left out of the sentence, with its parentheses, when it is empty or null: an element with no file yet).
+ * Null too when the workspace declares no type or the holder's type declares no `holds`.
+ */
+function nodeTypeHeldProblem(settings, holderReference, holderRecord, reference, type, where) {
+  if (!holderRecord) return null;
+  const declaration = declaredNodeTypesOf(settings).get(effectiveNodeType(holderRecord));
+  const holds = declaration && Array.isArray(declaration.holds) ? declaration.holds.map(String) : null;
+  if (holds === null || holds.indexOf(type) !== -1) return null;
+  const place = where ? '(in `' + where + '`) ' : '';
+  return (
+    'the type `' +
+    type +
+    '` of `' +
+    reference +
+    '` ' +
+    place +
+    'cannot be held by `' +
+    holderReference +
+    '` of type `' +
+    effectiveNodeType(holderRecord) +
+    '`, which holds ' +
+    quotedNames(Array.from(new Set(holds)).sort(compareUnits))
+  );
+}
+
+/** The types that the holder's type lists in `holds`, as written and without a repeat, or null when its type declares no `holds` (everything is held). */
+function typesHeldBy(settings, holderRecord) {
+  if (!holderRecord) return null;
+  const declaration = declaredNodeTypesOf(settings).get(effectiveNodeType(holderRecord));
+  if (!declaration || !Array.isArray(declaration.holds)) return null;
+  return Array.from(new Set(declaration.holds.map(String)));
+}
+
+/** The rank of the effective type of a record among the declared types, in the order written; the count of declared types for a type not in the list. */
+function declaredTypeRank(settings, record) {
+  const names = Array.from(declaredNodeTypesOf(settings).keys());
+  const at = names.indexOf(effectiveNodeType(record || {}));
+  return at === -1 ? names.length : at;
+}
+
+/** The three letters of a row of a typed node: the first three of the label of its look (`nodeTypeLookOf`), in upper case. */
+function typeAbbreviation(look) {
+  return String(look.label).slice(0, 3).toUpperCase();
+}
+
+/**
  * What is said about the types of the elements of a graph: `{ errors, warnings }`, each sorted by element and then by sentence. `graph` is the graph of a plateau
  * (`{ application, technology }`), `roots` is `state.roots`, which knows the file of each manifest. Nothing when the workspace declares no type.
  */
@@ -120,25 +167,10 @@ function nodeTypeProblemsOf(settings, graph, roots) {
         });
       const cut = reference.lastIndexOf('.');
       const holder = cut < 0 ? null : refs[layer].get(reference.slice(0, cut));
-      const declaration = holder ? declared.get(effectiveNodeType(holder)) : null;
-      const holds = declaration && Array.isArray(declaration.holds) ? declaration.holds.map(String) : null;
-      if (holds !== null && holds.indexOf(type) === -1)
-        errors.push({
-          element: reference,
-          sentence:
-            'the type `' +
-            type +
-            '` of `' +
-            reference +
-            '` ' +
-            place +
-            'cannot be held by `' +
-            reference.slice(0, cut) +
-            '` of type `' +
-            effectiveNodeType(holder) +
-            '`, which holds ' +
-            quotedNames(Array.from(new Set(holds)).sort(compareUnits))
-        });
+      const problem = holder
+        ? nodeTypeHeldProblem(settings, reference.slice(0, cut), holder, reference, type, where)
+        : null;
+      if (problem !== null) errors.push({ element: reference, sentence: problem });
     }
   }
   const sentences = (found) =>
