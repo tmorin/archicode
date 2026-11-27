@@ -2,8 +2,8 @@ package io.morin.archicode.rendering.plantuml;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
-import io.morin.archicode.resource.element.application.Solution;
 import io.morin.archicode.resource.workspace.Formatters;
 import io.morin.archicode.viewpoint.Change;
 import io.morin.archicode.viewpoint.Item;
@@ -39,8 +39,8 @@ class HighlightMarksTest {
     void setUp() {
         workspace = Mockito.mock(Workspace.class);
         Mockito.when(workspace.getFormatters()).thenReturn(Formatters.builder().build());
-        from = ViewpointFixtures.createItem(Solution.builder().id("from").build());
-        to = ViewpointFixtures.createItem(Solution.builder().id("to").build());
+        from = ViewpointFixtures.createItem(Nodes.solution().id("from").build());
+        to = ViewpointFixtures.createItem(Nodes.solution().id("to").build());
     }
 
     private Link link(Change change, boolean highlighted, String label, boolean secondary, String... qualifiers) {

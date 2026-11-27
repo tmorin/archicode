@@ -1,7 +1,7 @@
 package io.morin.archicode;
 
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.viewpoint.Item;
 import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
@@ -17,7 +17,7 @@ public class ViewpointFixtures {
             .element(element)
             .kind(Item.Kind.from(element));
 
-        if (element instanceof Parent<?> parent) {
+        if (element instanceof Parent parent) {
             builder.children(
                 parent
                     .getElements()

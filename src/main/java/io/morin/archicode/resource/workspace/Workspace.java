@@ -1,11 +1,10 @@
 package io.morin.archicode.resource.workspace;
 
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.ApplicationElement;
-import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.element.technology.Technology;
-import io.morin.archicode.resource.element.technology.TechnologyElement;
 import io.morin.archicode.resource.story.Story;
 import io.morin.archicode.resource.view.View;
 import java.util.Arrays;
@@ -154,7 +153,7 @@ public class Workspace {
          * @param consumer    the consumer with the parent and the child
          */
         public void walkDown(Application application, BiConsumer<Element, Element> consumer) {
-            for (ApplicationElement element : application.getElements()) {
+            for (Node element : application.getElements()) {
                 consumer.accept(null, element);
                 walkDown(element, consumer);
             }
@@ -167,7 +166,7 @@ public class Workspace {
          * @param consumer   the consumer with the parent and the child
          */
         public void walkDown(Technology technology, BiConsumer<Element, Element> consumer) {
-            for (TechnologyElement element : technology.getElements()) {
+            for (Node element : technology.getElements()) {
                 consumer.accept(null, element);
                 walkDown(element, consumer);
             }
@@ -180,8 +179,8 @@ public class Workspace {
          * @param consumer the consumer with the parent and the child
          */
         public void walkDown(Element element, BiConsumer<Element, Element> consumer) {
-            if (element instanceof Parent<?>) {
-                for (Element child : ((Parent<?>) element).getElements()) {
+            if (NodeKinds.holdsAnything(element.getKind())) {
+                for (Element child : element.getElements()) {
                     consumer.accept(element, child);
                     walkDown(child, consumer);
                 }

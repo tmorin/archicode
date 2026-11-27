@@ -80,7 +80,7 @@ class AnchorsAliasesTagsTest {
         );
         assertEquals(Map.of("zone", "north", "tier", "gold"), element.getTags());
         assertEquals(List.of("oven", "flour"), List.copyOf(element.getQualifiers()));
-        val shop = ((io.morin.archicode.resource.element.application.System) element).getElements().iterator().next();
+        val shop = element.getElements().iterator().next();
         assertEquals(Map.of("zone", "north", "tier", "gold"), shop.getTags());
         assertEquals(List.of("oven", "flour"), List.copyOf(shop.getQualifiers()));
     }
@@ -98,7 +98,7 @@ class AnchorsAliasesTagsTest {
                   tags: *t
             """
         );
-        val shop = ((io.morin.archicode.resource.element.application.System) element).getElements().iterator().next();
+        val shop = element.getElements().iterator().next();
         assertEquals(Map.of("zone", "Bakery"), shop.getTags());
     }
 

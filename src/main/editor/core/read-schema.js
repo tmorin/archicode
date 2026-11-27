@@ -1,15 +1,15 @@
 /**
- * What the command line reads, as the editor knows it (run 0072, issues #75 and #76): the keys each part of a manifest and of
- * `.archicode.yaml` takes, the shape of each value, the kinds a nested element may have, and the kinds of manifest. The command
- * line takes them from its classes; this table is checked against them (`EditorReadSchemaTest.java` reads it from this page), so the
- * two cannot drift. Specs: `text` (a text; a number or a boolean is read as one), `int`, `bool`, `any` (not checked), `texts` (a list of
+ * What the command line reads, as the editor knows it: the keys each part of a manifest and of `.archicode.yaml` takes that is no node,
+ * the shape of each value, and the kinds of manifest that are no node. The nodes (their kinds, what each holds, the keys each adds) are
+ * read from `NODE_KINDS`, the table the command line reads too. This table is checked against the classes of the command line
+ * (`EditorFileKeysTest.java` reads it from this page), so the two cannot drift. Specs: `text` (a text; a number or a boolean is read as one), `int`, `bool`, `any` (not checked), `texts` (a list of
  * texts), `text-map` (a map of texts), `object-map` (a map of objects), `enum:A,B`, `T` (an object of type T), `[T]` (a list of them),
- * `{T}` (a map of them), `[*I]` (a list of elements whose `kind` says the type, among those of the interface I). `extends` takes the
+ * `{T}` (a map of them), `[*I]` (a list of nodes whose `kind` says the type, among the kinds a node of kind I holds in `NODE_KINDS`, or, as `[*@L]`, among the kinds held at the top of the layer L). `extends` takes the
  * fields and the required keys of another type; `aliases` are other names of a field (only the first is told in a sentence);
  * `lenient` is a type whose unknown keys are ignored (a view, a story).
  */
-// READ_SCHEMA begin
-const READ_SCHEMA = {
+// FILE_KEYS begin
+const FILE_KEYS = {
   types: {
     Element: {
       fields: {
@@ -28,13 +28,6 @@ const READ_SCHEMA = {
       fields: { destination: 'text', label: 'text', qualifier: 'text', qualifiers: 'texts', tags: 'text-map' },
       required: ['destination']
     },
-    Person: { extends: 'Element' },
-    Component: { extends: 'Element' },
-    Container: { extends: 'Element', fields: { elements: '[*ContainerElement]' } },
-    System: { extends: 'Element', fields: { elements: '[*SystemElement]' } },
-    Solution: { extends: 'Element', fields: { elements: '[*SolutionElement]' } },
-    Environment: { extends: 'Element', fields: { elements: '[*EnvironmentElement]', uses: 'texts' } },
-    Node: { extends: 'Element', fields: { applications: 'texts', elements: '[*NodeElement]' } },
     View: {
       lenient: true,
       fields: {
@@ -85,8 +78,8 @@ const READ_SCHEMA = {
         viewpoint: 'text'
       }
     },
-    Application: { fields: { elements: '[*ApplicationElement]' } },
-    Technology: { fields: { elements: '[*TechnologyElement]' } },
+    Application: { fields: { elements: '[*@application]' } },
+    Technology: { fields: { elements: '[*@technology]' } },
     Workspace: {
       fields: {
         application: 'Application',
@@ -139,35 +132,36 @@ const READ_SCHEMA = {
     CompositeFormatter: { fields: { name: 'text', qualifiers: 'text' } },
     LinkFormatter: { fields: { label: 'text', qualifiers: 'text' } }
   },
-  kinds: {
-    ApplicationElement: { person: 'Person', solution: 'Solution', system: 'System' },
-    SystemElement: { container: 'Container' },
-    ContainerElement: { component: 'Component', container: 'Container' },
-    SolutionElement: { system: 'System' },
-    TechnologyElement: { environment: 'Environment' },
-    EnvironmentElement: { node: 'Node' },
-    NodeElement: { node: 'Node' }
-  },
-  manifestKinds: {
-    component: 'Component',
-    container: 'Container',
-    environment: 'Environment',
-    node: 'Node',
-    person: 'Person',
-    plateau: 'Plateau',
-    solution: 'Solution',
-    story: 'Story',
-    system: 'System',
-    view: 'View'
-  }
+  manifestKinds: { plateau: 'Plateau', story: 'Story', view: 'View' }
 };
-// READ_SCHEMA end
+// FILE_KEYS end
 
-const readTypes = new Map(); // the types of READ_SCHEMA with what they extend resolved: { fields, required, aliases, lenient, known }
+const readTypes = new Map(); // the types of FILE_KEYS and the kinds of NODE_KINDS with what they extend resolved: { fields, required, aliases, lenient, known }
+
+/** Whether `name` is a key of `table`, and not something every object has. */
+function hasOwn(table, name) {
+  return Object.prototype.hasOwnProperty.call(table, name);
+}
+
+/** The kinds that a spec `[*I]` allows: those a node of kind I holds, or (`@L`) those held at the top of the layer L. */
+function readKindsOf(iface) {
+  if (iface.startsWith('@')) {
+    return Object.keys(NODE_KINDS).filter((kind) => NODE_KINDS[kind].top && NODE_KINDS[kind].layer === iface.slice(1));
+  }
+  return hasOwn(NODE_KINDS, iface) ? NODE_KINDS[iface].holds : [];
+}
+
+/** The type of a node of a kind of `NODE_KINDS`: an element, the keys its row adds, and `elements` when it holds kinds. */
+function nodeTypeOf(kind) {
+  const fields = {};
+  for (const key of NODE_KINDS[kind].keys) fields[key] = 'texts';
+  if (NODE_KINDS[kind].holds.length) fields.elements = '[*' + kind + ']';
+  return { extends: 'Element', fields };
+}
 
 function readType(name) {
   if (readTypes.has(name)) return readTypes.get(name);
-  const def = READ_SCHEMA.types[name];
+  const def = hasOwn(FILE_KEYS.types, name) ? FILE_KEYS.types[name] : nodeTypeOf(name);
   const base = def.extends ? readType(def.extends) : { fields: {}, required: [], aliases: {} };
   const type = {
     fields: Object.assign({}, base.fields, def.fields || {}),
@@ -217,7 +211,8 @@ const GROUP_IS_GONE = 'a group is no kind any more: write its children in the `e
 
 /** The sentence for a `header.kind` that is none of the kinds, with the kinds there are (the command line's, whole); #76. */
 function unrecognizedKindProblem(value) {
-  const known = Object.keys(READ_SCHEMA.manifestKinds)
+  const known = Object.keys(FILE_KEYS.manifestKinds)
+    .concat(Object.keys(NODE_KINDS))
     .map((kind) => ARCHICODE_KIND_PREFIX + kind)
     .sort();
   const gone = /^archicode\.morin\.io\/((container|solution|system)-)?group$/.test(String(value).trim().toLowerCase())
@@ -374,14 +369,14 @@ function readObject(typeName, node, path, prefix, consumesKind) {
 
 /** An element of a list whose `kind` says its type: the kind is read first, whatever its place in the object. */
 function readTyped(iface, node, path, prefix) {
-  const kinds = READ_SCHEMA.kinds[iface];
+  const kinds = readKindsOf(iface);
   if (Array.isArray(node)) return readWrongShape(node, path); // a list is no element (the command line does not read the array form of a type id)
   const written = readIsObject(node) ? node.kind : undefined;
-  const known = Object.keys(kinds).sort().join(', ');
+  const known = kinds.slice().sort().join(', ');
   if (typeof written !== 'string' && typeof written !== 'number' && typeof written !== 'boolean') {
     return 'missing `kind` (known: ' + known + ') at `' + path + '`';
   }
-  if (!Object.prototype.hasOwnProperty.call(kinds, String(written))) {
+  if (!kinds.includes(String(written))) {
     return (
       'unknown kind `' +
       written +
@@ -394,7 +389,7 @@ function readTyped(iface, node, path, prefix) {
       '`'
     );
   }
-  return readObject(kinds[String(written)], node, path, prefix, true);
+  return readObject(String(written), node, path, prefix, true);
 }
 
 /** The keys the header of a manifest has, in the order the command line lists them (`Manifest.Header`: `kind`, `parent`, `plateau`, `version`). */
@@ -409,7 +404,7 @@ function manifestKindName(value) {
   const written = String(value).trim().toLowerCase();
   if (!written.startsWith(ARCHICODE_KIND_PREFIX)) return null;
   const name = written.slice(ARCHICODE_KIND_PREFIX.length);
-  return Object.prototype.hasOwnProperty.call(READ_SCHEMA.manifestKinds, name) ? name : null;
+  return hasOwn(FILE_KEYS.manifestKinds, name) || hasOwn(NODE_KINDS, name) ? name : null;
 }
 
 /** The first problem of the header of a manifest, or null (a missing header is told by the caller). */
@@ -496,8 +491,10 @@ function manifestProblem(root) {
   }
   if (readIsMissing(root.header)) return 'Missing header.kind';
   if (readIsMissing(root.content)) return 'Missing content.id';
-  const type = READ_SCHEMA.manifestKinds[manifestKindName(root.header.kind)];
-  if (type === null || type === undefined) return readIsMissing(root.content.id) ? 'Missing content.id' : null;
+  const kindName = manifestKindName(root.header.kind);
+  const type =
+    kindName === null ? null : hasOwn(FILE_KEYS.manifestKinds, kindName) ? FILE_KEYS.manifestKinds[kindName] : kindName;
+  if (type === null) return readIsMissing(root.content.id) ? 'Missing content.id' : null;
   const problem = readObject(type, root.content, '', 'content', true);
   if (problem) return problem;
   const kind = manifestKindName(root.header.kind);

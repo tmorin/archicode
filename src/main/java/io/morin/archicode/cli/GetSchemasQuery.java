@@ -2,20 +2,28 @@ package io.morin.archicode.cli;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.module.jsonSchema.jakarta.JsonSchema;
 import com.fasterxml.jackson.module.jsonSchema.jakarta.JsonSchemaGenerator;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
 import io.morin.archicode.manifest.ManifestSchema;
+import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.application.Application;
+import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.story.Story;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.resource.workspace.Workspace;
 import jakarta.inject.Inject;
 import java.util.Locale;
+import java.util.Set;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
@@ -89,14 +97,37 @@ public class GetSchemasQuery implements Runnable {
      *
      * @param type   the type of schema to generate
      * @param mapper the JSON writer the schema is generated with
-     * @return the generated schema: a {@link JsonSchema} for the workspace, the tree of {@link ManifestSchema} for the manifests
+     * @return the generated schema: the tree of a {@link JsonSchema} for the workspace, the tree of {@link ManifestSchema} for the manifests
      */
     @SneakyThrows
     public Object generateSchema(SchemaType type, ObjectWriter mapper) {
         return switch (type) {
-            case WORKSPACE -> new JsonSchemaGenerator(withoutStepHighlight()).generateSchema(Workspace.class);
+            case WORKSPACE -> workspaceSchema();
             case MANIFEST -> ManifestSchema.generate(mapperFactory.create(MapperFormat.JSON), mapper);
         };
+    }
+
+    /**
+     * The schema of the workspace. The nodes of the two layers are described as what every element is (the accessors of
+     * {@link Element}), and their {@code id} is the string the schema printed when the layers held an interface each, which no
+     * longer exist: they are compatibility strings, kept so that this schema stays the one of the last release, byte for byte.
+     */
+    private ObjectNode workspaceSchema() throws JsonProcessingException {
+        val mapper = withoutStepHighlight();
+        val schema = (ObjectNode) mapper.valueToTree(new JsonSchemaGenerator(mapper).generateSchema(Workspace.class));
+        val application = (ObjectNode) schema.at("/properties/application/properties/elements/items");
+        // the generator describes a class once and points at it the next time: the description of the technology layer is the one of
+        // the application layer, its relationships pointing at the description of the first
+        val technology = (ObjectNode) schema.at("/properties/technology/properties/elements");
+        val shared = application.deepCopy();
+        val relationships = (ObjectNode) shared.at("/properties/relationships/items");
+        val relationship = relationships.get("id").asText();
+        relationships.removeAll();
+        relationships.put("type", "object").put("$ref", relationship);
+        technology.set("items", shared);
+        application.put("id", "urn:jsonschema:io:morin:archicode:resource:element:application:ApplicationElement");
+        shared.put("id", "urn:jsonschema:io:morin:archicode:resource:element:technology:TechnologyElement");
+        return schema;
     }
 
     /**
@@ -110,7 +141,10 @@ public class GetSchemasQuery implements Runnable {
             .copy()
             .enable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY)
             .addMixIn(Story.Step.class, StepWithoutHighlight.class)
-            .addMixIn(Settings.class, SettingsWithoutNodeTypes.class);
+            .addMixIn(Settings.class, SettingsWithoutNodeTypes.class)
+            .addMixIn(Application.class, LayerOfElements.class)
+            .addMixIn(Technology.class, LayerOfElements.class)
+            .addMixIn(Element.class, ElementWithoutTheNode.class);
     }
 
     /** The mix-in that hides the {@code highlight} of a step from the schema of the workspace. */
@@ -122,4 +156,25 @@ public class GetSchemasQuery implements Runnable {
     /** The mix-in that hides the {@code node-types} of the settings from the schema of the workspace. */
     @JsonIgnoreProperties("node-types")
     private interface SettingsWithoutNodeTypes {}
+
+    /** The mix-in that has the schema describe the nodes a layer holds as elements. */
+    private interface LayerOfElements {
+        @JsonSerialize(contentAs = Element.class)
+        Set<Node> getElements();
+    }
+
+    /** The mix-in that leaves what only a node has out of the description of an element. */
+    private interface ElementWithoutTheNode {
+        @JsonIgnore
+        String getKind();
+
+        @JsonIgnore
+        Set<Node> getElements();
+
+        @JsonIgnore
+        Set<String> getApplications();
+
+        @JsonIgnore
+        Set<String> getUses();
+    }
 }

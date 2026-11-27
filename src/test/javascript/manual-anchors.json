@@ -55,6 +55,7 @@
   "map-technology",
   "map-viewpoint",
   "nesting",
+  "node-types",
   "plateau-candidates",
   "plateau-cascade",
   "plateau-choose",

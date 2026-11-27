@@ -269,16 +269,21 @@ test('a .archicode.yaml the editor refuses is a fatal error that says the senten
   assert.equal(state.workspace, null);
 });
 
-test('every type and every kind the table names is in the table, and every spec is one the reader knows', () => {
-  const schema = JSON.parse(vm.runInContext('JSON.stringify(READ_SCHEMA)', app));
+test('every type the table names is in the table, and every spec is one the reader knows', () => {
+  const schema = JSON.parse(vm.runInContext('JSON.stringify(FILE_KEYS)', app));
+  const nodeKinds = JSON.parse(vm.runInContext('JSON.stringify(NODE_KINDS)', app));
   const types = Object.keys(schema.types);
   const specs = new Set(['text', 'int', 'bool', 'any', 'texts', 'text-map', 'object-map']);
   for (const [name, def] of Object.entries(schema.types)) {
     if (def.extends) assert.ok(types.includes(def.extends), name + ' extends ' + def.extends);
     for (const [field, spec] of Object.entries(def.fields || {})) {
       const bare = spec.replace(/^\[\*?|\]$|^\{|\}$/g, '');
+      const layer = /^\[\*@(.*)\]$/.exec(spec);
       assert.ok(
-        specs.has(spec) || spec.startsWith('enum:') || types.includes(bare) || schema.kinds[bare],
+        specs.has(spec) ||
+          spec.startsWith('enum:') ||
+          types.includes(bare) ||
+          (layer && ['application', 'technology'].includes(layer[1])),
         name + '.' + field + ': ' + spec
       );
     }
@@ -287,10 +292,9 @@ test('every type and every kind the table names is in the table, and every spec 
     for (const required of def.required || [])
       assert.ok(Object.keys(def.fields || {}).includes(required) || def.extends, name + ': ' + required);
   }
-  for (const [iface, kinds] of Object.entries(schema.kinds))
-    for (const type of Object.values(kinds)) assert.ok(types.includes(type), iface + ' -> ' + type);
-  for (const type of Object.values(schema.manifestKinds))
-    assert.ok(type === null || types.includes(type), String(type));
+  for (const type of Object.values(schema.manifestKinds)) assert.ok(types.includes(type), String(type));
+  for (const kind of Object.keys(nodeKinds))
+    assert.ok(!(kind in schema.manifestKinds), kind + ' is a node, not a file key');
 });
 
 // ---- run 0092 (wave 015, W-4): issues #80 and #85. The cases that both tools run are in negative-cases.json (N59 to N77) and plateau-model-cases.json (M65 to M80).

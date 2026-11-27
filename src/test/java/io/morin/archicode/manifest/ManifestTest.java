@@ -2,10 +2,10 @@ package io.morin.archicode.manifest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
-import io.morin.archicode.resource.element.application.Container;
-import io.morin.archicode.resource.element.technology.Node;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.morin.archicode.MapperFactory;
+import io.morin.archicode.MapperFormat;
+import io.morin.archicode.resource.element.Node;
 import io.quarkus.test.junit.QuarkusTest;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 @QuarkusTest
 class ManifestTest {
 
-    static YAMLMapper yamlMapper = YAMLMapper.builder().serializationInclusion(JsonInclude.Include.NON_EMPTY).build();
+    static ObjectMapper yamlMapper = new MapperFactory().create(MapperFormat.YAML);
 
     @SneakyThrows
     @Test
@@ -74,7 +74,7 @@ class ManifestTest {
               id: "component_a"
         """;
         val resource = yamlMapper.readValue(resourceAsString, Manifest.class);
-        Container container = ManifestConverter.builder().mapper(yamlMapper).manifest(resource).build().convert();
+        Node container = ManifestConverter.builder().mapper(yamlMapper).manifest(resource).build().convert();
         assertEquals("container_a", container.getId());
         assertEquals("component_a", container.getElements().stream().findFirst().orElseThrow().getId());
     }

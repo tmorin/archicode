@@ -5,12 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
 import io.morin.archicode.WorkspaceAFixtures;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Container;
-import io.morin.archicode.resource.element.application.Solution;
-import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.workspace.Styles;
 import io.morin.archicode.resource.workspace.Workspace;
 import io.morin.archicode.viewpoint.Viewpoint;
@@ -178,13 +176,13 @@ class PlantumlViewRendererTest {
     @Test
     void shouldRenderTheStylesInAStableOrderAndTheStereotypesLastFirst() {
         val view = ResourceFixtures.createDetailedView("solution_a.system_a", "solution_a.system_a");
-        val container = Container.builder()
+        val container = Nodes.container()
             .id("container_a")
             .qualifiers(Set.of("Spring Boot"))
             .tags(Map.of("rendering-stereotypes", "external changed"))
             .build();
-        val system = System.builder().id("system_a").elements(Set.of(container)).build();
-        val solution = Solution.builder().id("solution_a").elements(Set.of(system)).build();
+        val system = Nodes.system().id("system_a").elements(Set.of(container)).build();
+        val solution = Nodes.solution().id("solution_a").elements(Set.of(system)).build();
         val rawWorkspace = Workspace.builder()
             .application(Application.builder().elements(Set.of(solution)).build())
             .styles(

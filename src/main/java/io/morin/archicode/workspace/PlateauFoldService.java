@@ -8,7 +8,7 @@ import io.morin.archicode.Warnings;
 import io.morin.archicode.manifest.Manifest;
 import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.plateau.Patch;
 import io.morin.archicode.viewpoint.kernel.PlateauComparer;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -358,8 +358,8 @@ public class PlateauFoldService {
     /** Visits an element and everything nested in it, with the full reference of each. */
     private static void walk(String reference, Element element, java.util.function.BiConsumer<String, Element> visit) {
         visit.accept(reference, element);
-        if (element instanceof Parent<?> parent) {
-            for (Element child : parent.getElements()) {
+        if (NodeKinds.holdsAnything(element.getKind())) {
+            for (Element child : element.getElements()) {
                 walk(reference + "." + child.getId(), child, visit);
             }
         }

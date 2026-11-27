@@ -58,13 +58,21 @@ class NodeTypeReadTest {
         name: "Grid"
         type: "cluster"
         """;
-        val node = mapperFactory
-            .create(MapperFormat.YAML)
-            .readValue(yaml, io.morin.archicode.resource.element.technology.Node.class);
+        val node = read(yaml);
         Assertions.assertEquals("cluster", node.getType());
-        val untyped = mapperFactory
-            .create(MapperFormat.YAML)
-            .readValue("kind: \"node\"\nid: \"a\"\n", io.morin.archicode.resource.element.technology.Node.class);
+        val untyped = read("kind: \"node\"\nid: \"a\"\n");
         Assertions.assertNull(untyped.getType());
+    }
+
+    @SneakyThrows
+    private io.morin.archicode.resource.element.Node read(String yaml) {
+        return mapperFactory
+            .create(MapperFormat.YAML)
+            .readerFor(io.morin.archicode.resource.element.Node.class)
+            .withAttribute(
+                io.morin.archicode.resource.element.NodeDeserializer.LAYER,
+                io.morin.archicode.resource.element.NodeDeserializer.ANY
+            )
+            .readValue(yaml);
     }
 }

@@ -1,0 +1,39 @@
+{
+  "solution": {
+    "layer": "application",
+    "holds": ["system"],
+    "top": true,
+    "keys": []
+  },
+  "system": {
+    "layer": "application",
+    "holds": ["container"],
+    "top": true,
+    "keys": []
+  },
+  "container": {
+    "layer": "application",
+    "holds": ["component", "container"],
+    "top": false,
+    "keys": []
+  },
+  "component": {
+    "layer": "application",
+    "holds": [],
+    "top": false,
+    "keys": []
+  },
+  "person": { "layer": "application", "holds": [], "top": true, "keys": [] },
+  "environment": {
+    "layer": "technology",
+    "holds": ["node"],
+    "top": true,
+    "keys": ["uses"]
+  },
+  "node": {
+    "layer": "technology",
+    "holds": ["node"],
+    "top": false,
+    "keys": ["applications"]
+  }
+}

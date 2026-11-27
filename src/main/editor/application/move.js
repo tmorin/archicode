@@ -34,10 +34,12 @@ function currentParentOf(reference, located) {
 /** The value of the choice "Top level" in the Move dialog, and the parent `commitMoveElement` takes for a move to the top level: not a reference (it starts with a space). */
 const MOVE_TOP_LEVEL = ' top level';
 
-/** The kinds a layer holds at its top level, as the model says it (`Application` holds person, solution and system, `Technology` an environment; in a workspace that has plateaus the same list is what `resolveLayerStep` accepts with no `header.parent`, #106). */
+/** The kinds a layer holds at its top level, as `NODE_KINDS` says it (the application layer holds person, solution and system, the technology layer an environment; in a workspace that has plateaus the same list is what `resolveLayerStep` accepts with no `header.parent`, #106). */
 function topLevelKindsOf(layer) {
-  const spec = READ_SCHEMA.types[layer === 'technology' ? 'Technology' : 'Application'].fields.elements; // '[*ApplicationElement]'
-  return Object.keys(READ_SCHEMA.kinds[spec.slice(2, -1)] || {}).sort();
+  const name = layer === 'technology' ? 'technology' : 'application';
+  return Object.keys(NODE_KINDS)
+    .filter((kind) => NODE_KINDS[kind].top && NODE_KINDS[kind].layer === name)
+    .sort();
 }
 
 /** `a`, `a and b`, `a, b and c`. */

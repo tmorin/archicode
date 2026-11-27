@@ -32,8 +32,8 @@ function lineOfHeading(title) {
   return LINES.findIndex((line) => new RegExp(`^=+ ${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`).test(line));
 }
 
-test('the fixture is sorted, without duplicate, and holds the 91 ids of the manual before the move (W-4 and W-5 may add, never remove)', () => {
-  assert.equal(ANCHORS.length, 91);
+test('the fixture is sorted, without duplicate, and holds the 92 ids of the manual before the move (W-4 and W-5 may add, never remove)', () => {
+  assert.equal(ANCHORS.length, 92);
   assert.deepEqual(ANCHORS, [...ANCHORS].sort());
   assert.equal(new Set(ANCHORS).size, ANCHORS.length);
 });

@@ -1,0 +1,163 @@
+# kind: solution
+--- !<solution>
+id: "a_solution"
+name: "A solution"
+description: "Holds systems."
+qualifiers:
+- "Core"
+tags:
+  shape: "box"
+  zone: "internal"
+elements:
+- !<system>
+  id: "a_system"
+  name: "A system"
+  description: "Holds containers."
+  qualifiers:
+  - "Internal"
+  tags:
+    shape: "box"
+    zone: "internal"
+  elements:
+  - !<container>
+    id: "a_container"
+    name: "A container"
+    description: "Holds components."
+    qualifiers:
+    - "Quarkus"
+    - "REST"
+    tags:
+      shape: "box"
+      zone: "internal"
+    elements:
+    - !<component>
+      id: "a_component"
+      name: "A component"
+      description: "The leaf of the application tree."
+      qualifiers:
+      - "Java"
+      tags:
+        shape: "box"
+        zone: "internal"
+# kind: system
+--- !<system>
+id: "a_system"
+name: "A system"
+description: "Holds containers."
+qualifiers:
+- "Internal"
+tags:
+  shape: "box"
+  zone: "internal"
+elements:
+- !<container>
+  id: "a_container"
+  name: "A container"
+  description: "Holds components."
+  qualifiers:
+  - "Quarkus"
+  - "REST"
+  tags:
+    shape: "box"
+    zone: "internal"
+  elements:
+  - !<component>
+    id: "a_component"
+    name: "A component"
+    description: "The leaf of the application tree."
+    qualifiers:
+    - "Java"
+    tags:
+      shape: "box"
+      zone: "internal"
+# kind: container
+--- !<container>
+id: "a_container"
+name: "A container"
+description: "Holds components."
+qualifiers:
+- "Quarkus"
+- "REST"
+tags:
+  shape: "box"
+  zone: "internal"
+elements:
+- !<component>
+  id: "a_component"
+  name: "A component"
+  description: "The leaf of the application tree."
+  qualifiers:
+  - "Java"
+  tags:
+    shape: "box"
+    zone: "internal"
+# kind: component
+--- !<component>
+id: "a_component"
+name: "A component"
+description: "The leaf of the application tree."
+qualifiers:
+- "Java"
+tags:
+  shape: "box"
+  zone: "internal"
+# kind: person
+--- !<person>
+id: "a_person"
+name: "A person"
+description: "Uses the system."
+qualifiers:
+- "Customer"
+tags:
+  shape: "box"
+  zone: "internal"
+# kind: environment
+--- !<environment>
+id: "an_environment"
+name: "An environment"
+description: "Holds nodes."
+qualifiers:
+- "Production"
+tags:
+  shape: "box"
+  zone: "internal"
+elements:
+- !<node>
+  id: "a_node"
+  name: "A node"
+  description: "Hosts applications."
+  qualifiers:
+  - "Linux"
+  tags:
+    shape: "box"
+    zone: "internal"
+  applications:
+  - "a_system"
+  - "a_container"
+  elements:
+  - !<node>
+    id: "an_inner_node"
+    name: "An inner node"
+    applications:
+    - "a_container"
+uses:
+- "another_environment"
+# kind: node
+--- !<node>
+id: "a_node"
+name: "A node"
+description: "Hosts applications."
+qualifiers:
+- "Linux"
+tags:
+  shape: "box"
+  zone: "internal"
+applications:
+- "a_system"
+- "a_container"
+elements:
+- !<node>
+  id: "an_inner_node"
+  name: "An inner node"
+  applications:
+  - "a_container"

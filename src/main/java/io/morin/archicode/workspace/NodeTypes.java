@@ -2,6 +2,7 @@ package io.morin.archicode.workspace;
 
 import io.morin.archicode.resource.element.AbstractElement;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.resource.workspace.Settings.NodeType;
 import java.util.ArrayList;
@@ -30,15 +31,7 @@ import lombok.val;
 public class NodeTypes {
 
     /** The built-in types, which are the kinds of the elements. */
-    public static final List<String> BUILT_IN = List.of(
-        "solution",
-        "system",
-        "container",
-        "component",
-        "person",
-        "environment",
-        "node"
-    );
+    public static final List<String> BUILT_IN = List.copyOf(NodeKinds.kinds().keySet());
 
     /** The words a declared shape may be, in any letter case (the words of {@code RenderingShape}, which a test compares). */
     public static final List<String> SHAPES = List.of("database", "node", "person", "queue", "rectangle");
@@ -103,7 +96,8 @@ public class NodeTypes {
      * @return the name of the kind (empty for a class with no name)
      */
     public static String kindName(Element element) {
-        return element.getClass().getSimpleName().toLowerCase(Locale.ROOT);
+        val kind = element.getKind();
+        return kind.isEmpty() ? element.getClass().getSimpleName().toLowerCase(Locale.ROOT) : kind;
     }
 
     /**

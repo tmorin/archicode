@@ -6,9 +6,8 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.technology.Hosting;
-import io.morin.archicode.resource.element.technology.Using;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.viewpoint.Change;
@@ -142,14 +141,14 @@ public class KernelViewpointFactory implements ViewpointFactory {
             // what the facet left of the deployment: the entries of the union (said as the target says them, also for a node that
             // only the baseline had) that the faceted workspace still has. The model is not the source: a node of the baseline
             // still names the application that was replaced, which the union does not hold
-            if (model.get() instanceof Hosting) {
+            if (NodeKinds.hostsApplications(model.get().getKind())) {
                 val applications = copy.putArray("applications");
                 new TreeSet<String>(strings(node.path("applications")))
                     .stream()
                     .filter(reference -> workspace.appIndex.searchElement(reference).isPresent())
                     .forEach(applications::add);
             }
-            if (model.get() instanceof Using) {
+            if (NodeKinds.usesElements(model.get().getKind())) {
                 val uses = copy.putArray("uses");
                 new TreeSet<String>(strings(node.path("uses")))
                     .stream()

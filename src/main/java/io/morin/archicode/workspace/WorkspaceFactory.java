@@ -10,8 +10,10 @@ import io.morin.archicode.Warnings;
 import io.morin.archicode.manifest.ManifestDiscovery;
 import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.plateau.PlateauTree;
 import io.morin.archicode.resource.workspace.Settings;
@@ -278,17 +280,16 @@ public class WorkspaceFactory {
      * The tree of a layer as new objects (the leaves are shared: indexing adds elements to the sets of the parents and
      * changes nothing else). The copy is made by the classes themselves, as in {@link #onlyWhatIsRemoved}.
      */
-    private static <C extends Element> Parent<C> copyOf(Parent<C> parent) {
-        val children = new LinkedHashSet<C>();
+    private static Parent copyOf(Parent parent) {
+        val children = new LinkedHashSet<Node>();
         for (val child : parent.getElements()) {
             children.add(copyOfChild(child));
         }
         return parent.withElements(children);
     }
 
-    @SuppressWarnings("unchecked")
-    private static <C extends Element> C copyOfChild(C child) {
-        return child instanceof Parent<?> grandParent ? (C) copyOf(grandParent) : child;
+    private static Node copyOfChild(Node child) {
+        return NodeKinds.holdsAnything(child.getKind()) ? (Node) copyOf(child) : child;
     }
 
     /**
@@ -331,8 +332,8 @@ public class WorkspaceFactory {
     /** Whether an element holds, at any depth, an element that is not among {@code kept}. */
     private static boolean holdsOthers(Element element, String reference, Set<String> kept) {
         return (
-            element instanceof Parent<?> parent &&
-            parent
+            NodeKinds.holdsAnything(element.getKind()) &&
+            element
                 .getElements()
                 .stream()
                 .anyMatch(child -> {
@@ -350,23 +351,18 @@ public class WorkspaceFactory {
      * {@code replaces} as the author wrote them) must not change in an element that is only being filtered.
      */
     private static Element onlyWhatIsRemoved(Element element, String reference, Set<String> kept) {
-        if (!(element instanceof Parent<?> parent) || !holdsOthers(element, reference, kept)) {
+        if (!NodeKinds.holdsAnything(element.getKind()) || !holdsOthers(element, reference, kept)) {
             return element;
         }
-        return (Element) withOnly(parent, reference, kept);
+        return withOnly(Node.class.cast(element), reference, kept);
     }
 
-    @SuppressWarnings("unchecked")
-    private static <C extends Element> Parent<C> withOnly(Parent<C> parent, String reference, Set<String> kept) {
-        val children = new LinkedHashSet<C>();
+    private static Node withOnly(Node parent, String reference, Set<String> kept) {
+        val children = new LinkedHashSet<Node>();
         for (val child : parent.getElements()) {
             val childReference = reference + "." + child.getId();
             if (kept.contains(childReference)) {
-                children.add(
-                    child instanceof Parent<?> grandParent && holdsOthers(child, childReference, kept)
-                        ? (C) withOnly(grandParent, childReference, kept)
-                        : child
-                );
+                children.add(holdsOthers(child, childReference, kept) ? withOnly(child, childReference, kept) : child);
             }
         }
         return parent.withElements(children);

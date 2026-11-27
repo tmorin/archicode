@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.viewpoint.*;
@@ -47,7 +47,7 @@ public class DetailedViewpointService implements ViewpointService {
         newProperties.setAll(Optional.ofNullable(properties).orElseGet(om::createObjectNode));
 
         return Optional.of(element)
-            .filter(v -> v instanceof Parent<?> parent && !parent.getElements().isEmpty())
+            .filter(v -> NodeKinds.holdsAnything(v.getKind()) && !v.getElements().isEmpty())
             .map(parent ->
                 View.builder()
                     .viewpoint(NAME)

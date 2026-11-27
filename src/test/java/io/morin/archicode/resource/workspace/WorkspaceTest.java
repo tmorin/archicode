@@ -6,8 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.dataformat.toml.TomlMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import io.morin.archicode.Nodes;
+import io.morin.archicode.resource.element.NodeDeserializer;
 import io.morin.archicode.resource.element.application.*;
-import io.morin.archicode.resource.element.application.System;
 import java.util.Set;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -26,46 +27,47 @@ class WorkspaceTest {
         tomlMapper = new TomlMapper();
         tomlMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
         yamlMapper = new YAMLMapper();
+        yamlMapper.registerModule(NodeDeserializer.module());
         yamlMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
         workspace = Workspace.builder()
             .application(
                 Application.builder()
-                    .elements(Set.of(Solution.builder().id("solution-a").name("Solution #A").build()))
+                    .elements(Set.of(Nodes.solution().id("solution-a").name("Solution #A").build()))
                     .elements(
                         Set.of(
-                            Solution.builder()
+                            Nodes.solution()
                                 .id("solution-b")
                                 .name("Solution #B")
                                 .elements(
                                     Set.of(
-                                        System.builder()
+                                        Nodes.system()
                                             .id("system-a")
                                             .name("System #A")
                                             .elements(
-                                                Set.of(Container.builder().id("backend").name("Backend #A").build())
+                                                Set.of(Nodes.container().id("backend").name("Backend #A").build())
                                             )
                                             .build()
                                     )
                                 )
                                 .elements(
                                     Set.of(
-                                        System.builder()
+                                        Nodes.system()
                                             .id("system-a")
                                             .name("System #A")
                                             .elements(
-                                                Set.of(Container.builder().id("backend").name("Backend #A").build())
+                                                Set.of(Nodes.container().id("backend").name("Backend #A").build())
                                             )
                                             .build()
                                     )
                                 )
                                 .elements(
                                     Set.of(
-                                        System.builder()
+                                        Nodes.system()
                                             .id("system-b")
                                             .name("System #B")
                                             .elements(
                                                 Set.of(
-                                                    Container.builder()
+                                                    Nodes.container()
                                                         .id("backend")
                                                         .name("Backend #B")
                                                         .relationships(
@@ -82,7 +84,7 @@ class WorkspaceTest {
                                                 )
                                             )
                                             .elements(
-                                                Set.of(Container.builder().id("database").name("Database #B").build())
+                                                Set.of(Nodes.container().id("database").name("Database #B").build())
                                             )
                                             .build()
                                     )
@@ -99,7 +101,7 @@ class WorkspaceTest {
     @SneakyThrows
     void shouldCreateTomlDocument() {
         val workspaceAsToml = tomlMapper.writeValueAsString(workspace);
-        java.lang.System.out.println(workspaceAsToml);
+        System.out.println(workspaceAsToml);
         val newModel = tomlMapper.readValue(workspaceAsToml, Workspace.class);
         assertEquals(workspace, newModel);
     }
@@ -108,7 +110,7 @@ class WorkspaceTest {
     @SneakyThrows
     void shouldCreateYamlDocument() {
         val workspaceAsYaml = yamlMapper.writeValueAsString(workspace);
-        java.lang.System.out.println(workspaceAsYaml);
+        System.out.println(workspaceAsYaml);
         val newModel = yamlMapper.readValue(workspaceAsYaml, Workspace.class);
         assertEquals(workspace, newModel);
     }

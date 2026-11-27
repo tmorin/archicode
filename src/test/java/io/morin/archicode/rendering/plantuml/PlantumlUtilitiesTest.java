@@ -1,7 +1,7 @@
 package io.morin.archicode.rendering.plantuml;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.workspace.Styles;
 import java.util.List;
 import java.util.Map;
@@ -90,7 +90,7 @@ class PlantumlUtilitiesTest {
     void shouldWriteTheStateOfAComparisonFirstSoThatItWinsOverTheStereotypesTheAuthorWrote() {
         // the kernel ends the stereotypes of a box with its computed state (also when the author wrote the same word);
         // PlantUML lets the first stereotype win, so it is written first, and the kind and the shape stay last
-        val element = Container.builder().id("api").build();
+        val element = Nodes.container().id("api").build();
         val item = ViewpointFixtures.createItemBuilder(element)
             .stereotypes(List.of("Spring Boot", "external", "changed", "new"))
             .build();

@@ -1,8 +1,8 @@
 {
   "names": {
-    "READ_SCHEMA": [
+    "FILE_KEYS": [
       "src/main/java/io/morin/archicode/resource/element/application/Nesting.java",
-      "src/test/java/io/morin/archicode/manifest/EditorReadSchemaTest.java"
+      "src/test/java/io/morin/archicode/manifest/EditorFileKeysTest.java"
     ],
     "dottedIdProblem": [
       "src/main/java/io/morin/archicode/manifest/ManifestParser.java"

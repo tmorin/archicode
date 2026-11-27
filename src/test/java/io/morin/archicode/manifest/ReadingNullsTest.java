@@ -7,7 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
-import io.morin.archicode.resource.element.application.Container;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeDeserializer;
 import io.morin.archicode.resource.plateau.Patch;
 import io.morin.archicode.resource.story.Story;
 import io.morin.archicode.resource.view.View;
@@ -29,13 +30,16 @@ class ReadingNullsTest {
 
     private static final ObjectMapper YAML = new MapperFactory().create(MapperFormat.YAML);
 
+    /** A node read on its own may be of any kind of the table: where a kind is held is the business of the layer that reads it. */
+    @SneakyThrows
+    private static Node anyNode(String yaml) {
+        return YAML.readerFor(Node.class).withAttribute(NodeDeserializer.LAYER, NodeDeserializer.ANY).readValue(yaml);
+    }
+
     @SneakyThrows
     @Test
     void shouldReadAKeyWithNothingAfterItAsAbsent() {
-        val container = YAML.readValue(
-            "kind: container\nid: c\nelements:\nqualifiers:\ntags:\nrelationships:\n",
-            Container.class
-        );
+        val container = anyNode("kind: container\nid: c\nelements:\nqualifiers:\ntags:\nrelationships:\n");
         assertTrue(container.getElements().isEmpty());
         assertTrue(container.getQualifiers().isEmpty());
         assertTrue(container.getTags().isEmpty());
@@ -56,9 +60,7 @@ class ReadingNullsTest {
         assertTrue(story.getSteps().isEmpty());
         assertEquals(
             1,
-            YAML.readValue("kind: container\nid: c\nelements:\n  -\n  - kind: component\n    id: x\n", Container.class)
-                .getElements()
-                .size()
+            anyNode("kind: container\nid: c\nelements:\n  -\n  - kind: component\n    id: x\n").getElements().size()
         );
     }
 

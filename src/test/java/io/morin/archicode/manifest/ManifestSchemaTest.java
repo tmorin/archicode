@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
  * V1 of wave 022: the schema of {@code archicode query schemas manifest} against the classes it is generated from. It is a golden
  * file (any change of a class or of the generator shows in review), the same bytes on every run, a content that is no longer
  * {@code any}, a description of each of the ten kinds, and the keys of every class that does not ignore unknown keys are the
- * keys the Jackson reader knows (the same technique as {@link EditorReadSchemaTest}, and independent of the generator).
+ * keys the Jackson reader knows (the same technique as {@link EditorFileKeysTest}, and independent of the generator).
  */
 class ManifestSchemaTest {
 
@@ -117,7 +117,18 @@ class ManifestSchemaTest {
         }
         json.put("zzz", 1);
         try {
-            mapper.readValue(mapper.writeValueAsString(json), type);
+            val text = mapper.writeValueAsString(json);
+            if (type == io.morin.archicode.resource.element.Node.class) {
+                mapper
+                    .readerFor(type)
+                    .withAttribute(
+                        io.morin.archicode.resource.element.NodeDeserializer.LAYER,
+                        io.morin.archicode.resource.element.NodeDeserializer.ANY
+                    )
+                    .readValue(text);
+            } else {
+                mapper.readValue(text, type);
+            }
             return fail(type + " reads an unknown key");
         } catch (UnrecognizedPropertyException e) {
             val out = new TreeSet<String>();

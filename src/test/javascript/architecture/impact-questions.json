@@ -23,7 +23,10 @@
       "direction": "out",
       "qualifiers": ["validated by"],
       "depth": 1,
-      "expect": ["archicode.commandline.workspace", "archicode.editor.application"]
+      "expect": [
+        "archicode.commandline.workspace",
+        "archicode.editor.application"
+      ]
     },
     {
       "id": "Q03",
@@ -32,7 +35,10 @@
       "direction": "both",
       "qualifiers": ["serves", "generated from"],
       "depth": 1,
-      "expect": ["archicode.editor.composition", "archicode.commandline.commands.editor_serve"]
+      "expect": [
+        "archicode.editor.composition",
+        "archicode.commandline.commands.editor_serve"
+      ]
     },
     {
       "id": "Q04",
@@ -51,10 +57,10 @@
     },
     {
       "id": "Q05",
-      "ask": "I change READ_SCHEMA: whose twin must follow?",
-      "start": ["archicode.contracts.couplings.read_schema"],
-      "direction": "both",
-      "qualifiers": ["owns", "mirror of"],
+      "ask": "I change the table of kinds: who reads it?",
+      "start": ["archicode.contracts.couplings.node_kinds"],
+      "direction": "out",
+      "qualifiers": ["reads"],
       "depth": 1,
       "expect": ["archicode.editor.core", "archicode.commandline.resource"]
     },
@@ -103,7 +109,21 @@
       "qualifiers": [],
       "through": ["deployments"],
       "depth": 2,
-      "expect": ["github.actions", "github.pages", "workstation.machine", "archicode.commandline"]
+      "expect": [
+        "github.actions",
+        "github.pages",
+        "workstation.machine",
+        "archicode.commandline"
+      ]
+    },
+    {
+      "id": "Q10",
+      "ask": "I change FILE_KEYS: whose twin must follow?",
+      "start": ["archicode.contracts.couplings.read_schema"],
+      "direction": "both",
+      "qualifiers": ["owns", "mirror of"],
+      "depth": 1,
+      "expect": ["archicode.editor.core", "archicode.commandline.resource"]
     }
   ]
 }

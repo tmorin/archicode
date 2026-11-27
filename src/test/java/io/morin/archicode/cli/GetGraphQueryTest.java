@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
@@ -165,10 +166,7 @@ class GetGraphQueryTest {
 
     @Test
     void shouldAcceptAnElementWithoutRelationships() {
-        val sys = io.morin.archicode.resource.element.application.System.builder()
-            .id("sys")
-            .relationships(null)
-            .build();
+        val sys = Nodes.system().id("sys").relationships(null).build();
         val workspace = workspaceFactory.create(
             io.morin.archicode.resource.workspace.Workspace.builder()
                 .application(Application.builder().elements(Set.of(sys)).build())

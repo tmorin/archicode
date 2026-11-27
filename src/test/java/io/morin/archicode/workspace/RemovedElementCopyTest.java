@@ -5,8 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.resource.element.Replaces;
-import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.viewpoint.kernel.PlateauComparer;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -261,7 +261,7 @@ class RemovedElementCopyTest {
             val actual = layerUnion.getElementByReference(reference);
             assertSame(expected, actual);
             // what another element replaced is left behind, the rest of what it held stays
-            assertTrue(((Parent<?>) actual).getElements().size() < ((Parent<?>) expected).getElements().size());
+            assertTrue(((Parent) actual).getElements().size() < ((Parent) expected).getElements().size());
             // the baseline is as it was
             assertTrue(layerBase.searchElement("shop".equals(reference) ? "shop.web" : "prod.vm").isPresent());
         }

@@ -1,0 +1,34 @@
+@startuml datacentre_rack_db-overview
+title Node - Database server - Overview
+skinparam defaultTextAlignment center
+skinparam defaultTextAlignment<<atomic>> center
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+hide stereotype
+<style>
+.composite {
+BackgroundColor: transparent
+LineColor: darkgray
+LineStyle: 5
+FontStyle: normal
+}
+</style>
+rectangle backup <<environment>> <<atomic>> [
+Backup site
+[environment]
+]
+rectangle datacentre as "Datacentre\n[environment]" <<composite>> {
+rectangle datacentre.rack as "Rack\n[node]" <<composite>> {
+rectangle datacentre.rack.db <<node>> <<atomic>> [
+Database server
+[node]
+]
+rectangle datacentre.rack.web <<node>> <<atomic>> [
+Web server
+[node]
+]
+}
+}
+datacentre.rack.db --> backup : ships snapshots to
+datacentre.rack.web --> datacentre.rack.db : queries
+@enduml

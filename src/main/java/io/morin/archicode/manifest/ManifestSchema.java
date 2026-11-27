@@ -14,9 +14,10 @@ import io.morin.archicode.resource.Identifier;
 import io.morin.archicode.resource.Reference;
 import io.morin.archicode.resource.Required;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Nesting;
-import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.element.technology.Technology;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -31,7 +32,7 @@ import lombok.val;
  * The schema of a manifest as {@code archicode query schemas manifest} prints it: the envelope ({@code header}, {@code content}),
  * and, for each kind of manifest, the schema of its content. Nothing in it is typed by hand: the keys, the required keys and the
  * enums come from the classes of {@link ManifestKind#getType()} through the JSON-Schema generator of Jackson, the nesting
- * from {@link Parent#elementType()} and {@link Nesting}, the id and the reference rules from {@link Identifier} and
+ * from {@link NodeKinds} and {@link Nesting}, the id and the reference rules from {@link Identifier} and
  * {@link Reference}, and a key is refused when its class does not ignore unknown keys.
  * <p>
  * The dialect is the one of {@code query schemas workspace} (Jackson's, close to draft 3): {@code "required": true} on the
@@ -71,16 +72,22 @@ public class ManifestSchema {
         val nested = NODES.objectNode();
         val applicationLayer = Application.builder().build();
         val technologyLayer = Technology.builder().build();
+        val nodeSchema = nodeSchema(mapper, writer, generator);
         for (val kind : ManifestKind.values()) {
             val type = kind.getType();
-            val base = (ObjectNode) mapper.readTree(writer.writeValueAsString(generator.generateSchema(type)));
-            inlineReferences(base, definitionsOf(base, new TreeMap<>()));
+            final ObjectNode base;
+            if (type == Node.class) {
+                base = nodeSchemaOf(nodeSchema, kind.getSubTypeName());
+            } else {
+                base = (ObjectNode) mapper.readTree(writer.writeValueAsString(generator.generateSchema(type)));
+                inlineReferences(base, definitionsOf(base, new TreeMap<>()));
+            }
             val entry = NODES.objectNode();
             val element = Element.class.isAssignableFrom(type);
             if (element) {
-                val instance = (Element) mapper.convertValue(Map.of("id", "x", "kind", kind.getSubTypeName()), type);
+                val instance = Node.builder().id("x").kind(kind.getSubTypeName()).build();
                 val holds = Nesting.kindsHeldBy(instance);
-                if (instance instanceof Parent<?>) {
+                if (NodeKinds.holdsAnything(kind.getSubTypeName())) {
                     val items = (ObjectNode) base.at("/properties/elements/items");
                     items.removeAll();
                     val union = NODES.arrayNode();
@@ -89,7 +96,7 @@ public class ManifestSchema {
                 }
                 entry.set("holds", toArray(holds));
                 val layer = kind.getCategory() == Application.class ? applicationLayer : technologyLayer;
-                entry.put("layer", kind.getCategory() == Application.class ? "application" : "technology");
+                entry.put("layer", NodeKinds.layerOf(kind.getSubTypeName()));
                 entry.put("heldAtTheTop", Nesting.holdsAtTheTop(layer, instance));
             }
             refine(mapper, base, mapper.constructType(type));
@@ -109,6 +116,51 @@ public class ManifestSchema {
         root.set("kinds", kinds);
         root.set("nested", nested);
         return (ObjectNode) sorted(root);
+    }
+
+    /**
+     * The schema of the class {@link Node}, once, with the nodes it holds left to each kind (a node is described by the table of its
+     * kind, see {@link #nodeSchemaOf}) and the other classes it meets written in place.
+     */
+    @SneakyThrows
+    private ObjectNode nodeSchema(ObjectMapper mapper, ObjectWriter writer, JsonSchemaGenerator generator) {
+        val schema = (ObjectNode) mapper.readTree(writer.writeValueAsString(generator.generateSchema(Node.class)));
+        // the generator points the nodes it holds back at the class itself: the children are told by the kind, not by the class
+        val items = (ObjectNode) schema.at("/properties/elements/items");
+        items.removeAll();
+        inlineReferences(schema, definitionsOf(schema, new TreeMap<>()));
+        return schema;
+    }
+
+    /**
+     * The content of one kind of node: the keys every element takes, {@code elements} when the kind holds a kind, and the keys
+     * of the kind ({@link NodeKinds#keysOf}). {@code kind} is the header's, not a key of the content. The id is the string the
+     * schema has always printed for the class of the kind, which no longer exists: a compatibility string, as the ones of the
+     * workspace schema ({@code GetSchemasQuery}), kept so that the printed schema does not change.
+     */
+    private ObjectNode nodeSchemaOf(ObjectNode nodeSchema, String kind) {
+        val schema = nodeSchema.deepCopy();
+        val keys = new ArrayList<>(
+            List.of("id", "type", "name", "description", "qualifiers", "tags", "relationships", "replaces")
+        );
+        if (NodeKinds.holdsAnything(kind)) {
+            keys.add("elements");
+        }
+        keys.addAll(NodeKinds.keysOf(kind));
+        val properties = (ObjectNode) schema.get("properties");
+        names(properties)
+            .stream()
+            .filter(name -> !keys.contains(name))
+            .forEach(properties::remove);
+        schema.put(
+            "id",
+            "urn:jsonschema:io:morin:archicode:resource:element:" +
+                NodeKinds.layerOf(kind) +
+                ":" +
+                Character.toUpperCase(kind.charAt(0)) +
+                kind.substring(1)
+        );
+        return schema;
     }
 
     /** Every object of the tree that has an {@code id} (the generator names what it describes), by that id. */

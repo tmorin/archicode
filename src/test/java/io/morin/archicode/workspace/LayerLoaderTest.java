@@ -11,17 +11,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.LayeredFixtures;
+import io.morin.archicode.Nodes;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Component;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.element.application.Nesting;
-import io.morin.archicode.resource.element.application.Parent;
-import io.morin.archicode.resource.element.application.Person;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.Solution;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.viewpoint.Change;
 import io.morin.archicode.viewpoint.kernel.Comparison;
@@ -656,14 +652,14 @@ class LayerLoaderTest {
         assertTrue(union.appIndex.searchElement("shop.cache").isPresent());
         assertTrue(target.appIndex.searchElement("shop.cache").isEmpty());
         assertFalse(
-            ((Parent<?>) target.appIndex.getElementByReference("shop"))
+            ((Parent) target.appIndex.getElementByReference("shop"))
                 .getElements()
                 .stream()
                 .anyMatch(e -> "cache".equals(e.getId())),
             "the tree of the target does not hold what only the baseline had"
         );
         assertTrue(
-            ((Parent<?>) union.appIndex.getElementByReference("shop"))
+            ((Parent) union.appIndex.getElementByReference("shop"))
                 .getElements()
                 .stream()
                 .anyMatch(e -> "cache".equals(e.getId()))
@@ -777,7 +773,18 @@ class LayerLoaderTest {
     // ---- the nesting rule: written once, as data, from the model classes ----
 
     private static JsonNode holds() {
-        return caseDocument().get("nesting").get("holds");
+        val table = JSON.createObjectNode();
+        io.morin.archicode.resource.element.NodeKinds.kinds().forEach((kind, row) ->
+            table.set(kind, JSON.valueToTree(row.holds()))
+        );
+        return table;
+    }
+
+    /** The kinds a layer holds at its top, from the table of the kinds, sorted. */
+    private static JsonNode topOf(String layer) {
+        return JSON.valueToTree(
+            io.morin.archicode.resource.element.NodeKinds.heldAtTheTop(layer).stream().sorted().toList()
+        );
     }
 
     @Test
@@ -785,19 +792,19 @@ class LayerLoaderTest {
         val table = holds();
         val instances = Map.<String, Element>of(
             "solution",
-            Solution.builder().id("x").build(),
+            Nodes.solution().id("x").build(),
             "system",
-            io.morin.archicode.resource.element.application.System.builder().id("x").build(),
+            Nodes.system().id("x").build(),
             "container",
-            Container.builder().id("x").build(),
+            Nodes.container().id("x").build(),
             "component",
-            Component.builder().id("x").build(),
+            Nodes.component().id("x").build(),
             "person",
-            Person.builder().id("x").build(),
+            Nodes.person().id("x").build(),
             "environment",
-            Environment.builder().id("x").build(),
+            Nodes.environment().id("x").build(),
             "node",
-            Node.builder().id("x").build()
+            Nodes.node().id("x").build()
         );
         assertEquals(new TreeSet<>(instances.keySet()), new TreeSet<>(textsOf(JSON.valueToTree(table.fieldNames()))));
         instances.forEach((kind, element) ->
@@ -847,7 +854,7 @@ class LayerLoaderTest {
             val loaded = workspaceFactory.create(workspace, null, null);
             val index = APPLICATION.contains(childKind) ? loaded.appIndex : loaded.techIndex;
             val element = index.getElementByReference(under + ".c");
-            val parent = (Parent<?>) index.getElementByReference(under);
+            val parent = (Parent) index.getElementByReference(under);
             assertTrue(parent.getElements().contains(element), "the child is in its parent");
         } else {
             val error = assertThrows(ArchiCodeException.class, () -> workspaceFactory.create(workspace, null, null));
@@ -868,9 +875,8 @@ class LayerLoaderTest {
 
     @Test
     void theLayersSayWhichKindsTheyHoldAtTheTop() {
-        val top = caseDocument().get("nesting").get("top");
-        assertEquals(textsOf(top.get("application")), Nesting.kindsHeldAtTheTop(Application.builder().build()));
-        assertEquals(textsOf(top.get("technology")), Nesting.kindsHeldAtTheTop(Technology.builder().build()));
+        assertEquals(textsOf(topOf("application")), Nesting.kindsHeldAtTheTop(Application.builder().build()));
+        assertEquals(textsOf(topOf("technology")), Nesting.kindsHeldAtTheTop(Technology.builder().build()));
     }
 
     /** Every kind as a manifest with no {@code header.parent}, in a workspace that has plateaus and in one that has none. */
@@ -894,7 +900,7 @@ class LayerLoaderTest {
         }
         val workspace = writeCase(files);
         val layer = APPLICATION.contains(kind) ? "application" : "technology";
-        val top = textsOf(caseDocument().get("nesting").get("top").get(layer));
+        val top = textsOf(topOf(layer));
         if (layered && !top.contains(kind)) {
             val error = assertThrows(ArchiCodeException.class, () ->
                 workspaceFactory.create(workspace, null, "baseline")

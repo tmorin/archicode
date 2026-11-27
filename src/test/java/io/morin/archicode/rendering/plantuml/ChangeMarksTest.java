@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
-import io.morin.archicode.resource.element.application.Solution;
 import io.morin.archicode.resource.workspace.Formatters;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.resource.workspace.Styles;
@@ -47,7 +47,7 @@ class ChangeMarksTest {
     }
 
     private Item item(String id, Change change, String... stereotypes) {
-        return ViewpointFixtures.createItemBuilder(Solution.builder().id(id).name(id.toUpperCase(Locale.ROOT)).build())
+        return ViewpointFixtures.createItemBuilder(Nodes.solution().id(id).name(id.toUpperCase(Locale.ROOT)).build())
             .change(change)
             .stereotypes(List.of(stereotypes))
             .build();
@@ -269,7 +269,7 @@ class ChangeMarksTest {
 
     @Test
     void onlyTheStatesAViewUsesGetADefaultStyleAndALegend() {
-        val none = ViewpointFixtures.createItem(Solution.builder().id("a").build());
+        val none = ViewpointFixtures.createItem(Nodes.solution().id("a").build());
         Mockito.when(compared.getItems()).thenReturn(Set.of(none));
         Mockito.when(compared.getLinks()).thenReturn(Set.of());
         assertTrue(ChangeMarks.styles(compared).isEmpty());

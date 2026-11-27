@@ -1,8 +1,8 @@
 package io.morin.archicode.rendering.plantuml;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ViewpointFixtures;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.Solution;
 import io.morin.archicode.resource.workspace.Formatters;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Link;
@@ -34,10 +34,10 @@ class LinkRendererTest {
         Mockito.when(viewpoint.getWorkspace()).thenReturn(workspace);
         Mockito.when(workspace.getFormatters()).thenReturn(Formatters.builder().build());
 
-        fromElement = Solution.builder().id("from").build();
+        fromElement = Nodes.solution().id("from").build();
         fromItem = ViewpointFixtures.createItem(fromElement);
 
-        toElement = Solution.builder().id("to").build();
+        toElement = Nodes.solution().id("to").build();
         toItem = ViewpointFixtures.createItem(toElement);
     }
 
@@ -80,8 +80,8 @@ class LinkRendererTest {
     @Test
     void renderWithHyphensInTheIdsOfTheEnds() {
         val link = Link.builder()
-            .from(ViewpointFixtures.createItem(Solution.builder().id("shop.web-front").build()))
-            .to(ViewpointFixtures.createItem(Solution.builder().id("shop.report-a").build()))
+            .from(ViewpointFixtures.createItem(Nodes.solution().id("shop.web-front").build()))
+            .to(ViewpointFixtures.createItem(Nodes.solution().id("shop.report-a").build()))
             .label("label")
             .build();
         val puml = LinkRenderer.builder().build().render(viewpoint, PlantumlNames.of(viewpoint), link);

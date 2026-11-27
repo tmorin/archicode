@@ -1,19 +1,17 @@
 package io.morin.archicode.workspace;
 
 import io.morin.archicode.ArchiCodeException;
-import io.morin.archicode.manifest.ManifestKind;
 import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.Parent;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Nesting;
-import io.morin.archicode.resource.element.application.Parent;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.workspace.Workspace;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -30,7 +28,7 @@ import lombok.val;
 public class ElementIndexFactory {
 
     @NonNull
-    Parent<?> root;
+    Parent root;
 
     @NonNull
     ElementIndex index = ElementIndex.builder().build();
@@ -122,11 +120,7 @@ public class ElementIndexFactory {
 
     /** The name of the kind of a candidate, as a manifest writes it ({@code container}, {@code node}). */
     private static String kindOf(ManifestParser.Candidate candidate) {
-        return Arrays.stream(ManifestKind.values())
-            .filter(k -> k.getType() == candidate.getElement().getClass())
-            .findFirst()
-            .map(ManifestKind::getSubTypeName)
-            .orElse(candidate.getElement().getClass().getSimpleName().toLowerCase(Locale.ROOT));
+        return NodeTypes.kindName(candidate.getElement());
     }
 
     private static String known(List<String> kinds) {
@@ -153,7 +147,7 @@ public class ElementIndexFactory {
      * words of {@link #refusal}: the cause, no parent, takes the place of the parent. The page says the same
      * ({@code rootProblem} in {@code standalone.html}): keep them alike.
      */
-    private static String rootRefusal(ManifestParser.Candidate candidate, Parent<?> layer) {
+    private static String rootRefusal(ManifestParser.Candidate candidate, Parent layer) {
         return String.format(
             "`%s` is not valid: unknown kind `%s` with no `header.parent` (known: %s) at `header.kind`",
             candidate.getSource(),
@@ -201,11 +195,14 @@ public class ElementIndexFactory {
                 parentCandidate != null && appCandidate.getSource() != null && !holds(parentCandidate, appCandidate)
             ) {
                 refused.put(appCandidate.getReference(), refusal(appCandidate, parentCandidate));
-            } else if (parentCandidate instanceof Parent parent) {
-                parent.getElements().add(appCandidate.getElement());
+            } else if (parentCandidate != null && Nesting.parentOf(parentCandidate).isPresent()) {
+                Nesting.parentOf(parentCandidate)
+                    .orElseThrow()
+                    .getElements()
+                    .add((Node) appCandidate.getElement());
                 reindexAncestors(appCandidate.getReference());
-            } else if (root.elementType().isInstance(appCandidate.getElement())) {
-                ((Parent) root).getElements().add(appCandidate.getElement());
+            } else if (Nesting.holdsAtTheTop(root, appCandidate.getElement())) {
+                root.getElements().add((Node) appCandidate.getElement());
             }
         });
 

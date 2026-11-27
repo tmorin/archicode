@@ -1,7 +1,8 @@
 package io.morin.archicode.resource.element.technology;
 
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import io.morin.archicode.resource.element.application.Parent;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.Parent;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import lombok.Builder;
@@ -13,19 +14,14 @@ import lombok.extern.jackson.Jacksonized;
 @ToString(onlyExplicitlyIncluded = true)
 @Builder(toBuilder = true)
 @Jacksonized
-public class Technology implements Parent<TechnologyElement> {
+public class Technology implements Parent {
 
     @Builder.Default
     @JsonDeserialize(as = LinkedHashSet.class)
-    Set<TechnologyElement> elements = new LinkedHashSet<>();
+    Set<Node> elements = new LinkedHashSet<>();
 
     @Override
-    public Technology withElements(Set<TechnologyElement> elements) {
+    public Technology withElements(Set<Node> elements) {
         return toBuilder().elements(elements).build();
-    }
-
-    @Override
-    public Class<TechnologyElement> elementType() {
-        return TechnologyElement.class;
     }
 }

@@ -1211,6 +1211,51 @@ error: `manifests/root-container.yaml` is not valid: unknown kind `container` wi
 
 A workspace with no plateau is not concerned: such a root is indexed and drawn as it always was. The editor does not offer these kinds at the top level, and does not move an element there.
 
+[[node-types]]
+==== Node types
+
+An element has a type, which is what its box says it is: the word above its name and the shape it is drawn with. With no `type`, the type of an element is its kind, so `solution`, `system`, `container`, `component`, `person`, `environment` and `node` are the seven built-in types, and a workspace that declares nothing is read as it always was. To draw an architecture in your own words, declare types in `settings.node-types` of `.archicode.yaml` and write the `type` of an element next to its `kind`. A type has a `label` (required, the name shown to people), a `shape` (one of `database`, `node`, `person`, `queue`, `rectangle`), and `holds`, the list of the types it may hold (absent: any type).
+
+.The workspace file of the example `domain_node_types`: three trees of types, from a business domain down to its modules, and from a datacentre down to its virtual machines
+[source,yaml]
+----
+include::examples/domain_node_types/node-types.archicode.yaml[]
+----
+
+.The manifest of the example that nests a `domain` of the application layer, in `manifests/bookshop.yaml`
+[source,yaml]
+----
+include::examples/domain_node_types/manifests/bookshop.yaml[]
+----
+
+The `kind` still says where the element stands, in the application layer or in the technology layer, and the `type` says what it is called and how it is drawn. Both tools draw the label and the shape of the type, and the Map opens the elements as deep as the tree goes. In the editor the navigation lists the declared types in the order of the declaration.
+
+A type that is not declared is a free word: the element loads, and the tools say so with a warning that lists the declared types, on the error output with exit 0 in the command line:
+
+----
+the type `servce` of `shop` (in `manifests/shop.yaml`) is not declared in `settings.node-types` (declared: `cluster`, `datacentre`, `vm`)
+----
+
+Three things are errors, and the command line stops with one `error:` line and writes nothing. A node held by a type that does not hold it:
+
+----
+the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`
+----
+
+A declared type with no label:
+
+----
+the type `cluster` of `settings.node-types` has no `label`
+----
+
+And a shape that is not one of the five words:
+
+----
+the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`
+----
+
+The editor tells the same sentences, as errors of the layer and as warnings. The block is read and kept as it is on a save; `archicode query schemas workspace` does not print it.
+
 [[manifests-folders]]
 ==== Manifests in folders
 

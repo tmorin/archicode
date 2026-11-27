@@ -3,11 +3,9 @@ package io.morin.archicode.workspace;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.element.technology.Technology;
 import io.morin.archicode.resource.workspace.Workspace;
 import io.quarkus.test.junit.QuarkusTest;
@@ -35,17 +33,17 @@ class RemovalTest {
         val app = Application.builder()
             .elements(
                 Set.of(
-                    System.builder().id("sys_a").relationships(Set.of(calls, unlabeled)).build(),
-                    System.builder().id("sys_b").build()
+                    Nodes.system().id("sys_a").relationships(Set.of(calls, unlabeled)).build(),
+                    Nodes.system().id("sys_b").build()
                 )
             )
             .build();
-        val node = Node.builder().id("node_a").applications(Set.of("sys_a")).build();
+        val node = Nodes.node().id("node_a").applications(Set.of("sys_a")).build();
         val technology = Technology.builder()
             .elements(
                 Set.of(
-                    Environment.builder().id("env_a").uses(Set.of("env_b")).elements(Set.of(node)).build(),
-                    Environment.builder().id("env_b").build()
+                    Nodes.environment().id("env_a").uses(Set.of("env_b")).elements(Set.of(node)).build(),
+                    Nodes.environment().id("env_b").build()
                 )
             )
             .build();

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import io.morin.archicode.MapperFactory;
+import io.morin.archicode.Nodes;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -41,7 +42,7 @@ class ViewpointServiceDefaultsTest {
             java.util.Optional.empty(),
             service.createViewBuilder(
                 "shop",
-                io.morin.archicode.resource.element.application.System.builder().id("shop").build(),
+                Nodes.system().id("shop").build(),
                 io.morin.archicode.resource.workspace.Settings.Views.builder().build(),
                 null
             )

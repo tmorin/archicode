@@ -2,7 +2,7 @@
 // The checks of a layer and the nesting rule in the editor (run 0093, wave 015, W-5; issues #90 and #87). The cases are in layer-checks-cases.json, which the command line runs too
 // (LayerLoaderTest.java): the two tools tell the same sentences in the same order. The command line stops at the first layer that is wrong and draws nothing; the editor tells the
 // sentences of that layer and draws the plateau all the same, so that it can be repaired: the cases say which of the two each tool does. The rule "which kind a parent holds" is
-// the table of the cases, which the classes of the command line are compared with (LayerLoaderTest.theClassesSayWhichKindEachParentHolds) and the page derives from READ_SCHEMA.
+// the table node-kinds.json, which the classes of the command line are compared with, and the page reads as NODE_KINDS.
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -66,9 +66,20 @@ for (const c of DOCUMENT.cases) {
 
 // ---- the nesting rule
 
-const HOLDS = DOCUMENT.nesting.holds;
+const NODE_KINDS = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, '../../../main/resources/io/morin/archicode/resource/element/node-kinds.json'),
+    'utf8'
+  )
+);
+const HOLDS = Object.fromEntries(Object.entries(NODE_KINDS).map(([kind, row]) => [kind, row.holds]));
 
-test('the page derives the kinds a parent holds from READ_SCHEMA, and they are the table of the cases', () => {
+test('the page embeds the table of the kinds as NODE_KINDS, equal to the file', () => {
+  const sandbox = createApp({});
+  assert.deepEqual(plain(vm.runInContext('NODE_KINDS', sandbox)), NODE_KINDS);
+});
+
+test('the page reads the kinds a parent holds from NODE_KINDS, and they are the table of the kinds', () => {
   const sandbox = createApp({});
   for (const [level, kinds] of Object.entries(HOLDS)) {
     const options = Array.from(sandbox.childKindOptionsForLevel(level));
@@ -82,21 +93,22 @@ test('the page derives the kinds a parent holds from READ_SCHEMA, and they are t
     );
 });
 
-test('every parent of READ_SCHEMA that holds elements is in the table of the cases, with the same kinds', () => {
+test('the reader of the files takes the kinds a parent holds, and the kinds a layer holds at its top, from the table of the kinds', () => {
   const sandbox = createApp({});
-  const schema = vm.runInContext('READ_SCHEMA', sandbox);
-  const holders = Object.entries(schema.types).filter(
-    ([name, def]) => def.fields && def.fields.elements && /^(Solution|System|Container|Environment|Node)$/.test(name)
-  );
+  const keys = plain(vm.runInContext('FILE_KEYS', sandbox));
+  assert.equal(keys.types.Application.fields.elements, '[*@application]');
+  assert.equal(keys.types.Technology.fields.elements, '[*@technology]');
   assert.deepEqual(
-    holders.map(([name]) => name.toLowerCase()).sort(),
-    Object.keys(HOLDS)
-      .filter((kind) => HOLDS[kind].length)
-      .sort()
+    Object.keys(keys.types).filter((name) => name.toLowerCase() in HOLDS),
+    [],
+    'no node is in FILE_KEYS'
   );
-  for (const [name, def] of holders) {
-    const iface = def.fields.elements.slice(2, -1);
-    assert.deepEqual(Object.keys(schema.kinds[iface]).sort(), HOLDS[name.toLowerCase()].slice().sort(), name);
+  for (const level of Object.keys(HOLDS)) {
+    assert.deepEqual(
+      plain(sandbox.readKindsOf(level)).sort(),
+      HOLDS[level].slice().sort(),
+      'what a ' + level + ' holds'
+    );
   }
 });
 
@@ -160,10 +172,12 @@ for (const layer of [APPLICATION, TECHNOLOGY]) {
 
 // ---- the kinds a layer holds at its top (issue #106, wave 016 run 0108)
 
-const TOP = DOCUMENT.nesting.top;
+const TOP = { application: [], technology: [] };
+for (const [kind, row] of Object.entries(NODE_KINDS)) if (row.top) TOP[row.layer].push(kind);
+for (const kinds of Object.values(TOP)) kinds.sort();
 const PLATEAU = manifest('plateau', 'p1');
 
-test('the page derives the kinds a layer holds at its top from READ_SCHEMA, and they are the table of the cases', () => {
+test('the page reads the kinds a layer holds at its top from NODE_KINDS, and they are the table of the kinds', () => {
   const sandbox = createApp({});
   assert.deepEqual(plain(sandbox.topLevelKindsOf('application')), TOP.application);
   assert.deepEqual(plain(sandbox.topLevelKindsOf('technology')), TOP.technology);

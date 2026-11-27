@@ -3,11 +3,10 @@ package io.morin.archicode.rendering;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.Nodes;
 import io.morin.archicode.ResourceFixtures;
 import io.morin.archicode.resource.element.application.Application;
-import io.morin.archicode.resource.element.application.Container;
 import io.morin.archicode.resource.element.application.Relationship;
-import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.workspace.Workspace;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Link;
@@ -52,11 +51,11 @@ class StableOrderTest {
     private record Scene(List<Item> items, List<Link> links) {}
 
     private static Scene deployedTwice() {
-        val idp = Container.builder()
+        val idp = Nodes.container()
             .id("idp")
             .qualifiers(new LinkedHashSet<>(List.of("SAML")))
             .build();
-        val backend = Container.builder().id("backend").build();
+        val backend = Nodes.container().id("backend").build();
         val relationship = Relationship.builder().destination("idp").label("renews passes from").build();
 
         val caller = item("pro_backend", "app:backend", backend);
@@ -122,13 +121,13 @@ class StableOrderTest {
                     Application.builder()
                         .elements(
                             Set.of(
-                                io.morin.archicode.resource.element.application.Solution.builder()
+                                Nodes.solution()
                                     .id("solution_a")
                                     .elements(
                                         Set.of(
-                                            System.builder()
+                                            Nodes.system()
                                                 .id("system_a")
-                                                .elements(Set.of(Container.builder().id("container_a").build()))
+                                                .elements(Set.of(Nodes.container().id("container_a").build()))
                                                 .build()
                                         )
                                     )
