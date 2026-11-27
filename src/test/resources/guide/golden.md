@@ -71,9 +71,9 @@ Value types: `element-id`: The identifier of the element: one level of its refer
 - `tags`: map of string
 - `type`: string
 
-**container** `header.kind: archicode.morin.io/container`, application layer, never the top of the layer, holds component
+**container** `header.kind: archicode.morin.io/container`, application layer, never the top of the layer, holds component, container
 - `description`: string
-- `elements`: array of elements, each with `kind` (one of component) and the keys of that kind
+- `elements`: array of elements, each with `kind` (one of component, container) and the keys of that kind
 - `id`*: element-id
 - `name`: string
 - `qualifiers`: array of string

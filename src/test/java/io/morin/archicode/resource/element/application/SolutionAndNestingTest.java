@@ -28,7 +28,7 @@ class SolutionAndNestingTest {
     void shouldListTheKindsAParentHoldsInAlphabeticalOrder() {
         assertEquals(List.of("system"), Nesting.kindsHeldBy(Solution.builder().id("s").build()));
         assertEquals(List.of("container"), Nesting.kindsHeldBy(System.builder().id("s").build()));
-        assertEquals(List.of("component"), Nesting.kindsHeldBy(Container.builder().id("c").build()));
+        assertEquals(List.of("component", "container"), Nesting.kindsHeldBy(Container.builder().id("c").build()));
         assertEquals(List.of(), Nesting.kindsHeldBy(Person.builder().id("p").build()), "a person holds nothing");
         assertEquals(List.of(), Nesting.kindsHeldBy(Component.builder().id("c").build()), "nor does a component");
     }

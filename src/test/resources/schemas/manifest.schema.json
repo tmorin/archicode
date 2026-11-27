@@ -94,6 +94,8 @@
             "items" : {
               "type" : [ {
                 "$ref" : "#/nested/component"
+              }, {
+                "$ref" : "#/nested/container"
               } ]
             },
             "type" : "array"
@@ -165,7 +167,7 @@
         "type" : "object"
       },
       "heldAtTheTop" : false,
-      "holds" : [ "component" ],
+      "holds" : [ "component", "container" ],
       "kind" : "container",
       "layer" : "application"
     },
@@ -878,6 +880,8 @@
           "items" : {
             "type" : [ {
               "$ref" : "#/nested/component"
+            }, {
+              "$ref" : "#/nested/container"
             } ]
           },
           "type" : "array"

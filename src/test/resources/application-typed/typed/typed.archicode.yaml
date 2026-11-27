@@ -1,0 +1,18 @@
+settings:
+  name: "Typed application nodes"
+  manifests:
+    paths: ["manifests/**"]
+  node-types:
+    domain:
+      label: "Business domain"
+      holds: [service]
+    service:
+      label: "Service"
+      holds: [module, actor]
+    module:
+      label: "Module"
+    partition:
+      label: "Partition"
+    actor:
+      label: "Actor"
+      shape: person

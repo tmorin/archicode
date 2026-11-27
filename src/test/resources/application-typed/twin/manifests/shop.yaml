@@ -1,0 +1,45 @@
+header:
+  kind: "archicode.morin.io/solution"
+  version: "1"
+content:
+  id: "shop"
+  name: "Online shop"
+  elements:
+    - kind: "system"
+      id: "catalog"
+      name: "Product catalog"
+      elements:
+        - kind: "container"
+          id: "search"
+          name: "Search"
+          elements:
+            - kind: "component"
+              id: "index"
+              name: "Index"
+              relationships:
+                - destination: "shop.billing.invoicing.ledger"
+                  label: "feeds"
+            - kind: "component"
+              id: "robot"
+              name: "Crawler"
+              relationships:
+                - destination: "shop.catalog.search.index"
+                  label: "indexes pages into"
+        - kind: "container"
+          id: "pricing"
+          name: "Pricing"
+          elements:
+            - kind: "component"
+              id: "rules"
+              name: "Rules"
+    - kind: "system"
+      id: "billing"
+      name: "Billing"
+      elements:
+        - kind: "container"
+          id: "invoicing"
+          name: "Invoicing"
+          elements:
+            - kind: "component"
+              id: "ledger"
+              name: "Ledger"

@@ -2,10 +2,6 @@ package io.morin.archicode.viewpoint;
 
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.resource.element.Element;
-import io.morin.archicode.resource.element.application.*;
-import io.morin.archicode.resource.element.application.System;
-import io.morin.archicode.resource.element.technology.Environment;
-import io.morin.archicode.resource.element.technology.Node;
 import io.morin.archicode.resource.workspace.Settings;
 import io.morin.archicode.workspace.NodeTypes;
 import java.util.HashSet;
@@ -135,20 +131,11 @@ public class Item implements Comparable<Item> {
         String label;
 
         public static Kind from(@NonNull Element element) {
-            if (element instanceof Component) {
-                return COMPONENT;
-            } else if (element instanceof Container) {
-                return CONTAINER;
-            } else if (element instanceof System) {
-                return SYSTEM;
-            } else if (element instanceof Solution) {
-                return SOLUTION;
-            } else if (element instanceof Person) {
-                return PERSON;
-            } else if (element instanceof Environment) {
-                return ENVIRONMENT;
-            } else if (element instanceof Node) {
-                return NODE;
+            val name = NodeTypes.kindName(element);
+            for (val kind : values()) {
+                if (kind.name().toLowerCase(Locale.ROOT).equals(name)) {
+                    return kind;
+                }
             }
             throw new ArchiCodeException("unable to find a matching for", element);
         }

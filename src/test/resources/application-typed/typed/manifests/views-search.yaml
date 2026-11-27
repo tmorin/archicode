@@ -1,0 +1,9 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "search-deep"
+  name: "Search, deep"
+  viewpoint: "deep"
+  properties:
+    element: "shop.catalog.search"

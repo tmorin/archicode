@@ -1,0 +1,21 @@
+header:
+  kind: "archicode.morin.io/container"
+  version: "1"
+  parent: "shop.catalog.search"
+content:
+  id: "engine"
+  name: "Engine"
+  type: module
+  elements:
+    - kind: "container"
+      id: "shard"
+      name: "Shard"
+      type: partition
+      elements:
+        - kind: "component"
+          id: "cell"
+          name: "Cell"
+          type: module
+          relationships:
+            - destination: "shop.billing.invoicing.ledger"
+              label: "reports to"

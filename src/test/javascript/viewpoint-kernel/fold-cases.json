@@ -411,6 +411,50 @@
           "a/plateau.yaml": null
         }
       }
+    },
+    {
+      "id": "F29",
+      "what": "a container under a container (header.parent) is folded as any other element: the patch of the plateau that goes names it, and both tools read the folded workspace with the container still under its container",
+      "base": null,
+      "files": {
+        ".archicode.yaml": "settings:\n  manifests:\n    paths: [\"./**\"]\n",
+        "base/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  name: \"Shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n      name: \"Web\"\n    - kind: \"container\"\n      id: \"old\"\n      name: \"Old\"\n",
+        "a/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"a\"\n  name: \"Build\"\n  horizon: \"2026-Q4\"\n  patches:\n    - operator: SET\n      target: \"shop.web.sub\"\n      field: description\n      value: \"Pages of the shop.\"\n",
+        "a/cart.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"a\"\ncontent:\n  id: \"cart\"\n  name: \"Cart\"\n",
+        "b/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"b\"\n  override: \"a\"\n  patches:\n    - operator: SET\n      target: \"shop.web\"\n      field: name\n      value: \"Storefront\"\n",
+        "b/search.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"b\"\ncontent:\n  id: \"search\"\n  name: \"Search\"\n",
+        "base/sub.yaml": "header:\n  kind: \"archicode.morin.io/container\"\n  version: \"1\"\n  parent: \"shop.web\"\ncontent:\n  id: \"sub\"\n  name: \"Sub\"\n"
+      },
+      "args": ["a"],
+      "expect": {
+        "output": [
+          "plateau fold a into b (written)",
+          "",
+          "after: `b` overrides `baseline`; the plateau that stays is `baseline`",
+          "",
+          "files rewritten (they lost their comments, quotes and layout):",
+          "  a/cart.yaml",
+          "  b/plateau.yaml",
+          "",
+          "files deleted:",
+          "  a/plateau.yaml (its name \"Build\" and its horizon \"2026-Q4\" are not kept)",
+          "",
+          "patches:",
+          "  the 1 patches of `a` go in front of the 1 of `b`: 2",
+          "",
+          "plateaus removed:",
+          "  a: a command line or a CI file that names it will fail",
+          "  the default --against of `b` changes from `a` to `baseline`",
+          "",
+          "checked on a temporary copy before writing: the models of the 2 plateaus that remain and the 2 comparisons between them are the same before and after, but for the PLATEAU and PATCH columns of the cascade",
+          "Read what changed with `git diff`, and run `archicode plateau list` and `archicode diff`"
+        ],
+        "files": {
+          "a/cart.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\n  plateau: \"b\"\ncontent:\n  id: \"cart\"\n  name: \"Cart\"\n",
+          "b/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"b\"\n  patches:\n    - operator: \"SET\"\n      target: \"shop.web.sub\"\n      field: \"description\"\n      value: \"Pages of the shop.\"\n    - operator: \"SET\"\n      target: \"shop.web\"\n      field: \"name\"\n      value: \"Storefront\"\n",
+          "a/plateau.yaml": null
+        }
+      }
     }
   ]
 }

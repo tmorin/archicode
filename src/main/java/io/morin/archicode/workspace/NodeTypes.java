@@ -93,7 +93,17 @@ public class NodeTypes {
      */
     public static String effectiveType(Element element) {
         val written = element instanceof AbstractElement abstractElement ? abstractElement.getType() : null;
-        return written == null ? element.getClass().getSimpleName().toLowerCase(Locale.ROOT) : written;
+        return written == null ? kindName(element) : written;
+    }
+
+    /**
+     * The name of the kind of an element, read from the name of its model class, lower-cased.
+     *
+     * @param element the element
+     * @return the name of the kind (empty for a class with no name)
+     */
+    public static String kindName(Element element) {
+        return element.getClass().getSimpleName().toLowerCase(Locale.ROOT);
     }
 
     /**

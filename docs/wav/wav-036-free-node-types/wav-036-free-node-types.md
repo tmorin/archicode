@@ -134,7 +134,7 @@ wave_manifest:
       slug: application-typed-nodes
       phase: P2
       depends_on: [W-2]
-      run: null
+      run: 0237
       delegation: hard_judgment
       delegation_reason: 'reshapes the application model, read by about 270 shipped files that must stay valid, the importers and the model of ArchiCode itself, with byte-identity as the only proof'
       likely_paths:

@@ -520,7 +520,7 @@ test('a group is no kind any more (#114): the creation form offers none, under a
   for (const level of ['solution', 'system', 'container', 'environment', 'node']) {
     assert.ok(!sandbox.childKindOptionsForLevel(level).includes('group'), level);
   }
-  assert.deepEqual(plain(sandbox.childKindOptionsForLevel('container')), ['component']);
+  assert.deepEqual(plain(sandbox.childKindOptionsForLevel('container')), ['component', 'container']);
   assert.deepEqual(plain(sandbox.childKindOptionsForLevel('solution')), ['system']);
 });
 

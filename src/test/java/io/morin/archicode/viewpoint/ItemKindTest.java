@@ -13,6 +13,7 @@ import io.morin.archicode.resource.element.application.Solution;
 import io.morin.archicode.resource.element.application.System;
 import io.morin.archicode.resource.element.technology.Environment;
 import io.morin.archicode.resource.element.technology.Node;
+import io.morin.archicode.workspace.NodeTypes;
 import java.util.Map;
 import java.util.Set;
 import lombok.val;
@@ -30,6 +31,14 @@ class ItemKindTest {
         assertEquals(Item.Kind.COMPONENT, Item.Kind.from(Component.builder().id("c").build()));
         assertEquals(Item.Kind.ENVIRONMENT, Item.Kind.from(Environment.builder().id("e").build()));
         assertEquals(Item.Kind.NODE, Item.Kind.from(Node.builder().id("n").build()));
+    }
+
+    @Test
+    void shouldReadTheKindNameFromTheClassOfTheElement() {
+        assertEquals("person", NodeTypes.kindName(Person.builder().id("p").build()));
+        assertEquals("system", NodeTypes.kindName(System.builder().id("s").build()));
+        assertEquals("node", NodeTypes.kindName(Node.builder().id("n").build()));
+        assertEquals("environment", NodeTypes.kindName(Environment.builder().id("e").build()));
     }
 
     @Test

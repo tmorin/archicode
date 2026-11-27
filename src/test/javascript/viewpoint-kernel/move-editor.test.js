@@ -701,8 +701,8 @@ test('"Move" opens a dialog that lists the places the element can go: a parent o
   const offered = Array.from(dialog.matchAll(/name="move-parent" value="([^"]*)"/g), (m) => m[1]);
   assert.deepEqual(
     offered,
-    ['delivery', 'shop'],
-    'the systems of the other files (the same file has no system): not bakery (its parent), not a container or a component, not the technology layer; no top level for a container'
+    ['bakery.mixer', 'bakery.shelf', 'bakery.tools', 'delivery', 'delivery.van', 'shop', 'shop.till'],
+    'the systems and the containers of the other files and of its own system: not bakery (its parent), not a component, not itself or what it holds, not the technology layer; no top level for a container'
   );
   assert.match(dialog, /type="text" id="move-filter" data-dialog-filter/);
   assert.match(text(dialog), /bakery\.oven · container · the 2 elements inside it follow/);
@@ -714,7 +714,7 @@ test('"Move" opens a dialog that lists the places the element can go: a parent o
   assert.match(text(dialog), /delivery · system · the block goes to plateaus\/20_target\/app\.delivery\.yaml/);
   assert.match(
     text(dialog),
-    /“oven” is written inside “plateaus\/20_target\/app\.bakery\.yaml”: under a parent of another file, the block is cut out of this file and pasted in that one, and both files are modified\. Comments and quotes go with the block\./
+    /“oven” is written inside “plateaus\/20_target\/app\.bakery\.yaml”: under a parent of the same file, the block moves inside it; under a parent of another file, the block is cut out of this file and pasted in that one, and both files are modified\. Comments and quotes go with the block\./
   );
   // one button, no second one that writes replaces
   assert.match(dialog, /class="btn-primary" data-action="move-confirm">Move<\/button>/);
@@ -731,7 +731,15 @@ test('a manifest of its own can go under any element able to hold it, in any fil
     page.sandbox.renderAppDialogHtml().matchAll(/name="move-parent" value="([^"]*)"/g),
     (m) => m[1]
   );
-  assert.deepEqual(offered, ['bakery', 'delivery']);
+  assert.deepEqual(offered, [
+    'bakery',
+    'bakery.mixer',
+    'bakery.oven',
+    'bakery.shelf',
+    'bakery.tools',
+    'delivery',
+    'delivery.van'
+  ]);
   assert.match(
     text(page.sandbox.renderAppDialogHtml()),
     /“till” has a manifest of its own: a move changes its header\.parent and the file stays\./
@@ -755,8 +763,8 @@ test('the search narrows the list by every word typed, in the name, the id, the 
   assert.match(dialog, /value="deliv"/);
   assert.equal(
     (dialog.match(/class="app-dialog-choice move-parent"[^>]* hidden/g) || []).length,
-    1,
-    'the other one is hidden'
+    5,
+    'the others are hidden'
   );
   run(page.sandbox, "appDialog.query = 'zzz'");
   assert.doesNotMatch(
@@ -814,11 +822,11 @@ test('a refusal in the dialog is told there, keeps what was chosen, and changes 
   const before = snapshot(page);
   assert.equal(page.sandbox.submitMoveDialog({ parent: '' }), null);
   assert.match(page.sandbox.renderAppDialogHtml(), /role="alert">Choose the new parent\.</);
-  assert.equal(page.sandbox.submitMoveDialog({ parent: 'bakery.mixer' }), null);
+  assert.equal(page.sandbox.submitMoveDialog({ parent: 'shop.till.screen' }), null);
   const dialog = page.sandbox.renderAppDialogHtml();
   assert.match(
     dialog,
-    /role="alert">A container cannot be put under “bakery\.mixer”, which holds component only\. Nothing was changed\.</
+    /role="alert">A container cannot be put under “shop\.till\.screen”, a component that holds nothing\. Nothing was changed\.</
   );
   assert.ok(run(page.sandbox, 'appDialog') !== null, 'the dialog stays open');
   assert.equal(snapshot(page), before);
