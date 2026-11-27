@@ -299,7 +299,7 @@ test('Escape and a click beside the dialog do what "Back to Move" does', async (
 test('a refused move is still told in the Move dialog before any question about the plateaus', async () => {
   const { sandbox, state } = await open(FORK, 'inhouse');
   sandbox.openAppDialog({ kind: 'move', reference: 'commerce.cart', layer: 'application' });
-  assert.equal(sandbox.submitMoveDialog({ parent: 'accounts.db' }), null, 'a container cannot go under a container');
+  assert.equal(sandbox.submitMoveDialog({ parent: 'commerce.cart' }), null, 'an element cannot go under itself');
   assert.equal(dialogOf(sandbox).kind, 'move');
   assert.match(dialogOf(sandbox).error, /Nothing was changed\./);
   assert.deepEqual(dirty(state), []);

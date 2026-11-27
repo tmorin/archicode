@@ -16,6 +16,7 @@ It draws the applications and the relationships, and both can be hidden or shown
 ## The look of a node
 
 - A node is named and drawn by its `Look` (`NodeTypes.lookOf`, see the workspace notes), carried on `Item` (`look`, set in `KernelViewpointFactory.createItems`, left out of `equals` and `hashCode`; an item built without one takes the look of its kind). `ItemRenderer` writes the stereotype `<<name>>` (characters outside `[A-Za-z0-9_-]` become `-`), `PlantumlUtilities.generateQualifiers` writes `[bracket: qualifiers]`, and the titles of the generated overview, detailed and deep views say the `label`. `Item.Kind` stays the class kind, read by the matrix and the gap reports, and the kernel is told the kind only, so a retyping is not a change in a comparison.
+- `Item.Kind.from(element)` reads the kind from `NodeTypes.kindName` (the name of the model class), so a container nested in a container is a `CONTAINER` item like any other.
 - The shape of an atomic box is, in this order, the tag `rendering-shape`, the declared shape of its type, the default of its kind; `RenderingShape.of(item)` applies it. An opened (composite) box is always drawn as a rectangle.
 
 ## The `links` of a Map

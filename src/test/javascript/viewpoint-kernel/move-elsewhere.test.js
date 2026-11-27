@@ -251,8 +251,20 @@ test('a container goes to a system of another file: its block is cut out of one 
   const candidates = page.sandbox.moveParentCandidates('orchard.press', 'application');
   assert.deepEqual(
     plain(candidates.parents.map((p) => p.reference)),
-    ['guild.annex', 'guild.hall', 'guild.kiosk', 'market', 'shipping'],
-    'every system, in any file'
+    [
+      'guild.annex',
+      'guild.annex.shed',
+      'guild.hall',
+      'guild.hall.door',
+      'guild.kiosk',
+      'guild.kiosk.counter',
+      'market',
+      'market.stall',
+      'market.till',
+      'orchard.cellar',
+      'shipping'
+    ],
+    'every system and every container, in any file'
   );
   assert.deepEqual(plain(candidates.routes.market), { route: 'paste', file: 'manifests/app.market.yaml' });
   assert.deepEqual(plain(move(page, 'orchard.press', 'market')), { ok: true, reference: 'market.press' });
@@ -751,10 +763,7 @@ test('each reason is the sentence of its rule: the element itself, what it conta
     '“orchard.press.screw” is inside “orchard.press”: an element cannot be moved into what it contains.'
   );
   assert.equal(press.orchard, '“orchard.press” is already under “orchard”.');
-  assert.equal(
-    press['orchard.cellar'],
-    'A container cannot be put under “orchard.cellar”, which holds component only.'
-  );
+  assert.equal(press['orchard.cellar'], undefined, 'a container can hold a container: it is offered');
   assert.equal(
     press['orchard.press.vat'],
     '“orchard.press.vat” is inside “orchard.press”: an element cannot be moved into what it contains.'

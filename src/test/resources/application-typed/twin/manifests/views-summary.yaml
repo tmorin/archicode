@@ -1,0 +1,9 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "shop-summary"
+  name: "Shop, summary"
+  viewpoint: "overview"
+  properties:
+    element: "shop"

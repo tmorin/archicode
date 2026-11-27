@@ -1,0 +1,11 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "app-map-open"
+  name: "Applications, opened"
+  viewpoint: "map"
+  layer: "application"
+  properties:
+    pinned: ["customer"]
+    opened: ["shop", "shop.catalog", "shop.catalog.search"]

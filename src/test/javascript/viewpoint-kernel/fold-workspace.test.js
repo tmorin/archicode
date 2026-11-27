@@ -20,9 +20,10 @@ const PLATEAUS_AFTER = {
   F22: ['b'],
   F23: ['b'],
   F25: [],
-  F28: ['b']
+  F28: ['b'],
+  F29: ['b']
 };
-const FOLDED = { F20: 'a', F21: 'q', F22: 'a', F23: 'a', F25: 'a', F28: 'a' };
+const FOLDED = { F20: 'a', F21: 'q', F22: 'a', F23: 'a', F25: 'a', F28: 'a', F29: 'a' };
 
 /** The folder the writer leaves: the files of the case, then the new texts, a null deleting the file. */
 function folded(c) {
@@ -97,4 +98,21 @@ test('F28: the type a patch SETs is the type of the node, before and after the f
   await after.loadViewpointKernel();
   assert.equal(typeOf(state, after, 'baseline'), 'vm');
   assert.equal(typeOf(state, after, 'b'), 'cluster');
+});
+
+test('F29: a container under a container is still under it after the fold, with the description its patch SET', async () => {
+  const c = written.find((x) => x.id === 'F29');
+  const descriptionOf = (sandbox, state, plateau) =>
+    sandbox.layerModelOf(plateau, state.workspace.settings).index.application.get('shop.web.sub');
+  for (const files of [c.files, folded(c)]) {
+    const mem = memFolder(files);
+    const sandbox = createApp();
+    const state = sandbox.__state();
+    state.folder = { handle: mem.handle, name: 'f29' };
+    state.permissionState = 'granted';
+    await sandbox.loadWorkspace(mem.handle);
+    await sandbox.loadViewpointKernel();
+    assert.ok(!descriptionOf(sandbox, state, 'baseline').description);
+    assert.equal(descriptionOf(sandbox, state, 'b').description, 'Pages of the shop.');
+  }
 });

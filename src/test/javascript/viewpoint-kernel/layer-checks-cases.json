@@ -9,7 +9,8 @@
         "container"
       ],
       "container": [
-        "component"
+        "component",
+        "container"
       ],
       "component": [],
       "person": [],
@@ -608,12 +609,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "baseline",
         "drawn": {
@@ -637,12 +638,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "baseline",
         "drawn": {
@@ -666,12 +667,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "p1",
         "drawn": {
@@ -695,12 +696,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p1/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "p1",
         "drawn": {
@@ -725,12 +726,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/p2/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p2/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/p2/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/p2/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "p2",
         "drawn": {
@@ -814,14 +815,14 @@
       },
       "cli": {
         "error": [
-          "`manifests/odd1.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`",
-          "`manifests/odd2.yaml` is not valid: unknown kind `person` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd1.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`",
+          "`manifests/odd2.yaml` is not valid: unknown kind `person` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/odd1.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`",
-          "`manifests/odd2.yaml` is not valid: unknown kind `person` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd1.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`",
+          "`manifests/odd2.yaml` is not valid: unknown kind `person` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "baseline",
         "drawn": {
@@ -874,13 +875,13 @@
       },
       "cli": {
         "error": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`",
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`",
           "`manifests/tech-odd.yaml` is not valid: unknown kind `environment` under `shop.web` (known: node) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`",
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`",
           "`manifests/tech-odd.yaml` is not valid: unknown kind `environment` under `shop.web` (known: node) at `header.kind`"
         ],
         "failedAt": "baseline",
@@ -909,12 +910,12 @@
       },
       "cli": {
         "error": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "baseline",
         "drawn": {
@@ -1232,13 +1233,13 @@
       "cli": {
         "error": [
           "`manifests/api.yaml` is not valid: unknown kind `component` with no `header.parent` (known: person, solution, system) at `header.kind`",
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ]
       },
       "editor": {
         "problems": [
           "`manifests/api.yaml` is not valid: unknown kind `component` with no `header.parent` (known: person, solution, system) at `header.kind`",
-          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`"
+          "`manifests/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`"
         ],
         "failedAt": "baseline",
         "drawn": {
@@ -1349,6 +1350,159 @@
             "prod.bare",
             "prod.vm"
           ]
+        }
+      }
+    },
+    {
+      "id": "K51",
+      "what": "a container under a container by header.parent, in a workspace that has no plateau",
+      "plateau": null,
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n",
+        "manifests/sub.yaml": "header:\n  kind: \"archicode.morin.io/container\"\n  version: \"1\"\n  parent: \"shop.web\"\ncontent:\n  id: \"sub\"\n"
+      },
+      "cli": {
+        "loaded": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.sub"
+          ],
+          "technology": []
+        }
+      },
+      "editor": {
+        "problems": null,
+        "failedAt": null,
+        "drawn": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.sub"
+          ],
+          "technology": []
+        }
+      }
+    },
+    {
+      "id": "K52",
+      "what": "a container under a container by header.parent, in the root of a workspace that has plateaus",
+      "plateau": "baseline",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n",
+        "manifests/sub.yaml": "header:\n  kind: \"archicode.morin.io/container\"\n  version: \"1\"\n  parent: \"shop.web\"\ncontent:\n  id: \"sub\"\n",
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n"
+      },
+      "cli": {
+        "loaded": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.sub"
+          ],
+          "technology": []
+        }
+      },
+      "editor": {
+        "problems": null,
+        "failedAt": null,
+        "drawn": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.sub"
+          ],
+          "technology": []
+        }
+      }
+    },
+    {
+      "id": "K53",
+      "what": "a container under a component: refused with the sentence of an element under one that holds nothing, with no plateau",
+      "plateau": null,
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n      elements:\n        - kind: \"component\"\n          id: \"ui\"\n",
+        "manifests/odd.yaml": "header:\n  kind: \"archicode.morin.io/container\"\n  version: \"1\"\n  parent: \"shop.web.ui\"\ncontent:\n  id: \"odd\"\n"
+      },
+      "cli": {
+        "error": [
+          "`manifests/odd.yaml` is not valid: unknown kind `container` under `shop.web.ui` (known: none) at `header.kind`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "`manifests/odd.yaml` is not valid: unknown kind `container` under `shop.web.ui` (known: none) at `header.kind`"
+        ],
+        "failedAt": "baseline",
+        "drawn": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.ui",
+            "shop.web.ui.odd"
+          ],
+          "technology": []
+        }
+      }
+    },
+    {
+      "id": "K54",
+      "what": "a container under a component: the same in the root of a workspace that has plateaus",
+      "plateau": "baseline",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n      elements:\n        - kind: \"component\"\n          id: \"ui\"\n",
+        "manifests/odd.yaml": "header:\n  kind: \"archicode.morin.io/container\"\n  version: \"1\"\n  parent: \"shop.web.ui\"\ncontent:\n  id: \"odd\"\n",
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n"
+      },
+      "cli": {
+        "error": [
+          "`manifests/odd.yaml` is not valid: unknown kind `container` under `shop.web.ui` (known: none) at `header.kind`"
+        ]
+      },
+      "editor": {
+        "problems": [
+          "`manifests/odd.yaml` is not valid: unknown kind `container` under `shop.web.ui` (known: none) at `header.kind`"
+        ],
+        "failedAt": "baseline",
+        "drawn": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.ui",
+            "shop.web.ui.odd"
+          ],
+          "technology": []
+        }
+      }
+    },
+    {
+      "id": "K55",
+      "what": "a plateau that SETs the type of two application elements (a container that has none, a component that has another) loads in both tools: type is a field like any other on the application layer, and the same references are drawn",
+      "plateau": "p1",
+      "files": {
+        "manifests/shop.yaml": "header:\n  kind: \"archicode.morin.io/system\"\n  version: \"1\"\ncontent:\n  id: \"shop\"\n  elements:\n    - kind: \"container\"\n      id: \"web\"\n      elements:\n        - kind: \"component\"\n          id: \"ui\"\n          type: module\n",
+        "manifests/p1/plateau.yaml": "header:\n  kind: \"archicode.morin.io/plateau\"\n  version: \"1\"\ncontent:\n  id: \"p1\"\n  patches:\n    - operator: SET\n      target: \"shop.web\"\n      field: type\n      value: \"service\"\n    - operator: SET\n      target: \"shop.web.ui\"\n      field: type\n      value: \"widget\"\n"
+      },
+      "cli": {
+        "loaded": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.ui"
+          ],
+          "technology": []
+        }
+      },
+      "editor": {
+        "problems": null,
+        "failedAt": null,
+        "drawn": {
+          "application": [
+            "shop",
+            "shop.web",
+            "shop.web.ui"
+          ],
+          "technology": []
         }
       }
     }

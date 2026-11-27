@@ -223,6 +223,40 @@ class LikeC4MapperTest {
     }
 
     @Test
+    void aContainerUnderAContainerIsWrittenAndIsNotDropped() {
+        // The golden report (likec4-expected-report.txt and likec4-expected/) is not edited: no shipped model nests a container in a container.
+        val mapped = LikeC4Mapper.map(
+            model(
+                List.of(
+                    el("s", "system"),
+                    el("s.c", "container"),
+                    el("s.c.d", "container"),
+                    el("s.c.d.k", "component"),
+                    el("s.c.d.k.deep", "component")
+                ),
+                List.of()
+            ),
+            List.of(),
+            "f"
+        );
+        assertEquals(
+            List.of("s", "s.c", "s.c.d", "s.c.d.k"),
+            mapped
+                .manifests()
+                .stream()
+                .map(p -> p.manifest().getContent().get("tags").get("likec4.id").asText())
+                .toList()
+        );
+        assertEquals("archicode.morin.io/container", mapped.manifests().get(2).manifest().getKind().getId());
+        assertEquals(
+            List.of(
+                "element s.c.d.k.deep (kind component, mapped to component) dropped: a component (s.c.d.k) cannot hold a component"
+            ),
+            mapped.droppedElements()
+        );
+    }
+
+    @Test
     void relationshipsAreWrittenOnTheirSourceAndTheOthersAreCounted() {
         val bidirectional = new Link("r4", "a", "b", "both", "HTTPS", "requests", List.of("t"), true);
         val mapped = LikeC4Mapper.map(

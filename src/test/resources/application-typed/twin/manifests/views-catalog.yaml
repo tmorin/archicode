@@ -1,0 +1,9 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "catalog-detail"
+  name: "Catalog, detailed"
+  viewpoint: "detailed"
+  properties:
+    element: "shop.catalog"

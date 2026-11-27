@@ -1,0 +1,4 @@
+settings:
+  name: "Typed application nodes"
+  manifests:
+    paths: ["manifests/**", "manifests-deep/**"]

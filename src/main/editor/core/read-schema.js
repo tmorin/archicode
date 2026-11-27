@@ -142,7 +142,7 @@ const READ_SCHEMA = {
   kinds: {
     ApplicationElement: { person: 'Person', solution: 'Solution', system: 'System' },
     SystemElement: { container: 'Container' },
-    ContainerElement: { component: 'Component' },
+    ContainerElement: { component: 'Component', container: 'Container' },
     SolutionElement: { system: 'System' },
     TechnologyElement: { environment: 'Environment' },
     EnvironmentElement: { node: 'Node' },

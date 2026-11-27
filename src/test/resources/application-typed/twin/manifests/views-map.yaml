@@ -1,0 +1,10 @@
+header:
+  kind: "archicode.morin.io/view"
+  version: "1"
+content:
+  id: "app-map"
+  name: "Applications, folded"
+  viewpoint: "map"
+  layer: "application"
+  properties:
+    pinned: ["customer"]

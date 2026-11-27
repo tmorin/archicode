@@ -444,7 +444,7 @@ class LayerLoaderTest {
             """
         );
         val sentence =
-            "`plateaus/inhouse/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`";
+            "`plateaus/inhouse/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`";
         assertEquals(sentence, errorOf(files, "inhouse"), "inhouse has patches");
         assertEquals(sentence, errorOf(files, "marketplace"), "and so does the plateau that overrides it");
         assertNotNull(load(files, "baseline"), "the layers below are not looked at");
@@ -463,7 +463,7 @@ class LayerLoaderTest {
             """
         );
         assertEquals(
-            "`plateaus/saas/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component) at `header.kind`",
+            "`plateaus/saas/odd.yaml` is not valid: unknown kind `system` under `shop.web` (known: component, container) at `header.kind`",
             errorOf(files, "saas"),
             "saas has no patch"
         );
