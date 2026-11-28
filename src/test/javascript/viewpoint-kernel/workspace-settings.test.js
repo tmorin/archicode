@@ -112,3 +112,19 @@ test('Settings has the manifests paths field and no section of plateaus', async 
   assert.match(html, /settings-manifests-paths-input/);
   assert.doesNotMatch(html, /<h3>Plateaus<\/h3>|settings-plateaus/);
 });
+
+test('saving the settings keeps the declared node types as the author wrote them', async () => {
+  const { sandbox, state, mem } = await open(
+    '  node-types:\n    domain:\n      label: "Business domain"\n      shape: node\n      holds: [service]\n    service:\n      label: "Service"\n',
+    { 'manifests/app.shop.yaml': system('shop', 'Shop') }
+  );
+  assert.equal(state.fatalError, null);
+  state.workspace.settings.name = 'N';
+  await sandbox.writeWorkspaceYaml();
+  const settings = plain(sandbox.parseYaml(mem.files.get('.archicode.yaml').text)).settings;
+  assert.equal(settings.name, 'N');
+  assert.deepEqual(settings['node-types'], {
+    domain: { label: 'Business domain', shape: 'node', holds: ['service'] },
+    service: { label: 'Service' }
+  });
+});

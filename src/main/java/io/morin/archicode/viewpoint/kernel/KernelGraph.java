@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.morin.archicode.resource.element.AbstractElement;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.Replaces;
@@ -60,6 +61,10 @@ class KernelGraph {
                 node.put("kind", Item.Kind.from(element).name().toLowerCase(Locale.ROOT));
                 node.put("name", element.getName());
                 node.put("description", element.getDescription());
+                // the type a node writes, only when there is one: a retyping is a change of the comparison, a workspace with no type sends what it sent
+                if (element instanceof AbstractElement written && written.getType() != null) {
+                    node.put("type", written.getType());
+                }
                 // as written, so that the kernel warns of a reference listed twice, of an entry that is not a reference and of a
                 // value that is not a list; nothing at all for no value or an empty list
                 val written = replacesAsWritten(element);

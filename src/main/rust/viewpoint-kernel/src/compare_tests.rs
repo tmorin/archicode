@@ -2903,3 +2903,22 @@ fn a_word_a_layer_inherited_is_explained_by_the_layer_that_wrote_it() {
     assert_eq!(element(&out, "y")["replaces"], json!(["x"]), "{out}");
     assert!(warnings(&out).is_empty(), "{out}");
 }
+
+#[test]
+fn a_change_of_type_is_a_change_of_the_kind_nature_said_as_type() {
+    for (before, after) in [
+        (json!({ "type": "vm" }), json!({ "type": "cluster" })),
+        (json!({}), json!({ "type": "vm" })),
+    ] {
+        let out = one(before, after);
+        assert_eq!(element(&out, "a")["change"], "changed", "{out}");
+        assert_eq!(natures(element(&out, "a")), ["kind"], "{out}");
+        let r = row(&out, "element", "a");
+        assert!(
+            r["before"].get("type").is_some() && r["after"].get("type").is_some(),
+            "{r}"
+        );
+    }
+    let same = one(json!({ "type": "vm" }), json!({ "type": "vm" }));
+    assert_eq!(element(&same, "a")["change"], "none", "{same}");
+}

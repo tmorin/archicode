@@ -193,6 +193,8 @@ function toKernelElements(map, withProperties) {
       element.kind = kernelStringOf(record.kind);
       element.name = kernelStringOf(record.name);
       element.description = kernelStringOf(record.description);
+      // the type the element writes, only when there is one: a retyping is a change of the comparison, and the input of a workspace with no type is what it was
+      if (typeof record.type === 'string' && record.type) element.type = record.type;
       // the author's hint that this element is where others of the baseline went: only when there is one, so that the input of a workspace without it is what it was
       const replaces = kernelStringsOf(record.replaces);
       if (replaces.length) element.replaces = replaces;
