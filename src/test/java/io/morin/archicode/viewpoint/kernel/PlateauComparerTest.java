@@ -173,6 +173,31 @@ class PlateauComparerTest {
     }
 
     @Test
+    void shouldTellARetypingAsAChangeOfTheKindNature() {
+        val typed = Nodes.container().id("a").type("vm").build();
+        val other = Nodes.container().id("a").type("cluster").build();
+        val comparer = new PlateauComparer(objectMapper);
+
+        val retyped = comparer.compare(
+            workspaceFactory.create(raw(sys("sys", typed)), Map.of()),
+            workspaceFactory.create(raw(sys("sys", other)), Map.of())
+        );
+        Assertions.assertEquals(new Comparison.ElementCounts(0, 1, 0, 0), retyped.getCounts().elements());
+        Assertions.assertTrue(
+            retyped
+                .getChanges()
+                .stream()
+                .anyMatch(c -> "sys.a".equals(c.reference()) && c.natures().equals(List.of("kind")))
+        );
+
+        val same = comparer.compare(
+            workspaceFactory.create(raw(sys("sys", typed)), Map.of()),
+            workspaceFactory.create(raw(sys("sys", Nodes.container().id("a").type("vm").build())), Map.of())
+        );
+        Assertions.assertEquals(new Comparison.ElementCounts(0, 0, 0, 0), same.getCounts().elements());
+    }
+
+    @Test
     void shouldKeepTheRemovedRelationshipsAndGiveATableSortedByLayerAndReference() {
         val comparison = compare();
 

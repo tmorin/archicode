@@ -27,6 +27,7 @@ function natureWordsText(natures) {
 /** The labels of the properties a row of the table can say before and after, in the order they are told. */
 const CHANGE_PROPERTY_LABELS = [
   ['kind', 'Kind'],
+  ['type', 'Type'],
   ['name', 'Name'],
   ['description', 'Description'],
   ['qualifiers', 'Qualifiers'],

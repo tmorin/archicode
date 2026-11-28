@@ -170,7 +170,7 @@ output: { version,
   reference. A field the kernel does not compare travels with the element (the other fields of the side that is shown);
   `change`, `natures`, `replaces` and the other names the union writes cannot be overridden by one.
 - **Changed elements** are judged on their own properties and their own outgoing relationships, never on their children.
-  The natures are a closed list, always in this order: `kind`, `name`, `description`, `qualifiers`, `tags`, `deployment`
+  A change of `type` is a change of the nature `kind`, said as `type` in `before` and `after`. The natures are a closed list, always in this order: `kind`, `name`, `description`, `qualifiers`, `tags`, `deployment`
   (`applications` and `uses`), `relationships-added`, `relationships-removed`, `relationships-changed`. `qualifiers`,
   `applications` and `uses` are compared as sets, `tags` as a map without the `rendering-*` ones, text trimmed with its
   line ends unified (an empty text is none). An element whose description is the only thing that changed has

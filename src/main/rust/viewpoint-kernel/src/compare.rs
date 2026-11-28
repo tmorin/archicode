@@ -22,7 +22,7 @@
 //!    target: `replaces: [reference, ...]` (see rule 6). Without it, a moved, renamed or split element is a `removed` and
 //!    a `new`.
 //! 2. **Changed** is judged on the element's own properties, normalised, and on its own outgoing relationships, never
-//!    on its children: `kind`, `name`, `description` (text compared trimmed, line ends unified), `qualifiers` (a set),
+//!    on its children: `kind`, `type` (a change of it is a change of the `kind` nature), `name`, `description` (text compared trimmed, line ends unified), `qualifiers` (a set),
 //!    `tags` (a map, every `rendering-*` tag ignored) and the deployment links `applications` and `uses` (sets).
 //!    The list of the *natures* of the change is closed, in this order: `kind`, `name`, `description`, `qualifiers`,
 //!    `tags`, `deployment`, `relationships-added`, `relationships-removed`, `relationships-changed`. A change of the
@@ -186,6 +186,7 @@ const ON_ONE_CHAIN_MISSING: &str = "invalid input: `on_one_chain` is missing: sa
 #[derive(Clone)]
 struct Props {
     kind: Option<String>,
+    r#type: Option<String>,
     name: Option<String>,
     description: Option<String>,
     /// as declared (a box is drawn in this order), without duplicates
@@ -253,6 +254,7 @@ fn props_of(e: &Elem) -> Props {
     };
     Props {
         kind: text_of(e, "kind"),
+        r#type: text_of(e, "type"),
         name: text_of(e, "name"),
         description: text_of(e, "description"),
         qualifiers,
@@ -324,6 +326,15 @@ fn compare_props(
             "kind",
             text_value(&b.kind),
             text_value(&t.kind),
+        );
+    }
+    // the type of a node is part of what it is: its change is a change of the `kind` nature, said as `type`
+    if norm_text(&b.r#type) != norm_text(&t.r#type) {
+        note(
+            Some("kind"),
+            "type",
+            text_value(&b.r#type),
+            text_value(&t.r#type),
         );
     }
     if norm_text(&b.name) != norm_text(&t.name) {

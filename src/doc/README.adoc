@@ -4279,7 +4279,7 @@ Two commands show the comparison: `archicode diff` writes the table of changes (
 
 * _new_ when its reference is only in the plateau;
 * _removed_ when its reference is only in the other plateau;
-* _changed_ when something differs in the element itself or in the relationships it declares: its kind, its name, its description, its qualifiers, its tags (the `rendering-*` ones do not count), its deployment (`applications` and `uses`), or a relationship that was added, removed or changed.
+* _changed_ when something differs in the element itself or in the relationships it declares: its kind or its type, its name, its description, its qualifiers, its tags (the `rendering-*` ones do not count), its deployment (`applications` and `uses`), or a relationship that was added, removed or changed.
 
 A child is judged on its own: a system whose only change is a new container is not _changed_, it _contains changes_. The table lists what changed in each element (`natures`) and tells a change of wording apart: an element whose description is the only thing that differs is _wording only_. A relationship is identified by its source, its destination and its label. It is _new_ or _removed_ when it is only on one side, and _changed_ when its qualifiers, its tags or, when it is the only one between the two elements, its label differ. The order of a list and the order of the keys of a file are no change.
 
