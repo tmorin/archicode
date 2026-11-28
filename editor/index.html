@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Which ArchiCode this page belongs to: "dev" here, the release in the copies that are published and served. -->
-<meta name="archicode-version" content="0.27.0">
+<meta name="archicode-version" content="0.28.0">
 <meta name="archicode-asset:codemirror.js" content="./assets/codemirror.js?v=7d39da8f">
 <meta name="archicode-asset:elk.js" content="./assets/elk.js?v=9d7b1524">
-<meta name="archicode-asset:viewpoint_kernel.js" content="./assets/viewpoint_kernel.js?v=f51a3d8c">
+<meta name="archicode-asset:viewpoint_kernel.js" content="./assets/viewpoint_kernel.js?v=f75b0368">
 <title>ArchiCode Editor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b6e5c'/%3E%3Cpath d='M9 22l7-12 7 12z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <!-- The theme chosen in Settings, applied before the first paint so the page does not flash (the page script applies it again). Same key and values as the page script. -->
@@ -24117,6 +24117,7 @@ function natureWordsText(natures) {
 /** The labels of the properties a row of the table can say before and after, in the order they are told. */
 const CHANGE_PROPERTY_LABELS = [
   ['kind', 'Kind'],
+  ['type', 'Type'],
   ['name', 'Name'],
   ['description', 'Description'],
   ['qualifiers', 'Qualifiers'],
@@ -27487,6 +27488,8 @@ function toKernelElements(map, withProperties) {
       element.kind = kernelStringOf(record.kind);
       element.name = kernelStringOf(record.name);
       element.description = kernelStringOf(record.description);
+      // the type the element writes, only when there is one: a retyping is a change of the comparison, and the input of a workspace with no type is what it was
+      if (typeof record.type === 'string' && record.type) element.type = record.type;
       // the author's hint that this element is where others of the baseline went: only when there is one, so that the input of a workspace without it is what it was
       const replaces = kernelStringsOf(record.replaces);
       if (replaces.length) element.replaces = replaces;
