@@ -2943,7 +2943,7 @@ qualifiers = [&quot;Console&quot;]</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>error: `manifests/grp.yaml` is not valid: unknown kind `system` under `ArchiCode.CommandLineInterface` (known: component) at `header.kind`</pre>
+<pre>error: `manifests/grp.yaml` is not valid: unknown kind `system` under `ArchiCode.CommandLineInterface` (known: component, container) at `header.kind`</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -2964,6 +2964,153 @@ qualifiers = [&quot;Console&quot;]</code></pre>
 </div>
 <div class="paragraph">
 <p>A workspace with no plateau is not concerned: such a root is indexed and drawn as it always was. The editor does not offer these kinds at the top level, and does not move an element there.</p>
+</div>
+</div>
+<div class="sect3">
+<h4 id="node-types">Node types</h4>
+<div class="paragraph">
+<p>An element has a type, which is what its box says it is: the word above its name and the shape it is drawn with. With no <code>type</code>, the type of an element is its kind, so <code>solution</code>, <code>system</code>, <code>container</code>, <code>component</code>, <code>person</code>, <code>environment</code> and <code>node</code> are the seven built-in types, and a workspace that declares nothing is read as it always was. To draw an architecture in your own words, declare types in <code>settings.node-types</code> of <code>.archicode.yaml</code> and write the <code>type</code> of an element next to its <code>kind</code>. A type has a <code>label</code> (required, the name shown to people), a <code>shape</code> (one of <code>database</code>, <code>node</code>, <code>person</code>, <code>queue</code>, <code>rectangle</code>), and <code>holds</code>, the list of the types it may hold (absent: any type).</p>
+</div>
+<div class="listingblock">
+<div class="title">The workspace file of the example <code>domain_node_types</code>: three trees of types, from a business domain down to its modules, and from a datacentre down to its virtual machines</div>
+<div class="content">
+<pre class="CodeRay highlight"><code data-lang="yaml"><span class="key">settings</span>:
+  <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Bookshop</span><span class="delimiter">&quot;</span></span>
+  <span class="key">manifests</span>:
+    <span class="key">paths</span>: <span class="string"><span class="content">[&quot;manifests/**&quot;]</span></span>
+  <span class="key">node-types</span>:
+    <span class="key">domain</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Business domain</span><span class="delimiter">&quot;</span></span>
+      <span class="key">holds</span>: <span class="string"><span class="content">[service]</span></span>
+    <span class="key">service</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Service</span><span class="delimiter">&quot;</span></span>
+      <span class="key">holds</span>: <span class="string"><span class="content">[module]</span></span>
+    <span class="key">module</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Module</span><span class="delimiter">&quot;</span></span>
+    <span class="key">reader</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Reader</span><span class="delimiter">&quot;</span></span>
+      <span class="key">shape</span>: <span class="string"><span class="content">person</span></span>
+    <span class="key">datacentre</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Datacentre</span><span class="delimiter">&quot;</span></span>
+      <span class="key">holds</span>: <span class="string"><span class="content">[cluster]</span></span>
+    <span class="key">cluster</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Cluster</span><span class="delimiter">&quot;</span></span>
+      <span class="key">shape</span>: <span class="string"><span class="content">node</span></span>
+      <span class="key">holds</span>: <span class="string"><span class="content">[vm]</span></span>
+    <span class="key">vm</span>:
+      <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Virtual machine</span><span class="delimiter">&quot;</span></span>
+<span class="key">views</span>:
+  - <span class="string"><span class="content">kind: &quot;view&quot;</span></span>
+    <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">applications</span><span class="delimiter">&quot;</span></span>
+    <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">The applications, folded</span><span class="delimiter">&quot;</span></span>
+    <span class="key">viewpoint</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">map</span><span class="delimiter">&quot;</span></span>
+    <span class="key">layer</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">application</span><span class="delimiter">&quot;</span></span>
+    <span class="key">properties</span>:
+      <span class="key">pinned</span>: <span class="string"><span class="content">[&quot;reader&quot;]</span></span>
+  - <span class="string"><span class="content">kind: &quot;view&quot;</span></span>
+    <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">applications-open</span><span class="delimiter">&quot;</span></span>
+    <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">The applications, opened down to the modules</span><span class="delimiter">&quot;</span></span>
+    <span class="key">viewpoint</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">map</span><span class="delimiter">&quot;</span></span>
+    <span class="key">layer</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">application</span><span class="delimiter">&quot;</span></span>
+    <span class="key">properties</span>:
+      <span class="key">pinned</span>: <span class="string"><span class="content">[&quot;reader&quot;]</span></span>
+      <span class="key">opened</span>: <span class="string"><span class="content">[&quot;bookshop&quot;, &quot;bookshop.catalog&quot;, &quot;bookshop.catalog.search&quot;]</span></span>
+  - <span class="string"><span class="content">kind: &quot;view&quot;</span></span>
+    <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">environments</span><span class="delimiter">&quot;</span></span>
+    <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">The environments, opened down to the machines</span><span class="delimiter">&quot;</span></span>
+    <span class="key">viewpoint</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">map</span><span class="delimiter">&quot;</span></span>
+    <span class="key">layer</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">technology</span><span class="delimiter">&quot;</span></span>
+    <span class="key">properties</span>:
+      <span class="key">opened</span>: <span class="string"><span class="content">[&quot;prod&quot;, &quot;prod.paris&quot;, &quot;prod.paris.web&quot;]</span></span></code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">The manifest of the example that nests a <code>domain</code> of the application layer, in <code>manifests/bookshop.yaml</code></div>
+<div class="content">
+<pre class="CodeRay highlight"><code data-lang="yaml"><span class="key">header</span>:
+  <span class="key">kind</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">archicode.morin.io/solution</span><span class="delimiter">&quot;</span></span>
+  <span class="key">version</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">1</span><span class="delimiter">&quot;</span></span>
+<span class="key">content</span>:
+  <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">bookshop</span><span class="delimiter">&quot;</span></span>
+  <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Online bookshop</span><span class="delimiter">&quot;</span></span>
+  <span class="key">elements</span>:
+    - <span class="string"><span class="content">kind: &quot;system&quot;</span></span>
+      <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">catalog</span><span class="delimiter">&quot;</span></span>
+      <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Catalog</span><span class="delimiter">&quot;</span></span>
+      <span class="key">type</span>: <span class="string"><span class="content">domain</span></span>
+      <span class="key">elements</span>:
+        - <span class="string"><span class="content">kind: &quot;container&quot;</span></span>
+          <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">search</span><span class="delimiter">&quot;</span></span>
+          <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Search</span><span class="delimiter">&quot;</span></span>
+          <span class="key">type</span>: <span class="string"><span class="content">service</span></span>
+          <span class="key">elements</span>:
+            - <span class="string"><span class="content">kind: &quot;component&quot;</span></span>
+              <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">index</span><span class="delimiter">&quot;</span></span>
+              <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Index</span><span class="delimiter">&quot;</span></span>
+              <span class="key">type</span>: <span class="string"><span class="content">module</span></span>
+            - <span class="string"><span class="content">kind: &quot;component&quot;</span></span>
+              <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">suggest</span><span class="delimiter">&quot;</span></span>
+              <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Suggestions</span><span class="delimiter">&quot;</span></span>
+              <span class="key">type</span>: <span class="string"><span class="content">module</span></span>
+              <span class="key">relationships</span>:
+                - <span class="string"><span class="content">destination: &quot;bookshop.catalog.search.index&quot;</span></span>
+                  <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">reads</span><span class="delimiter">&quot;</span></span>
+    - <span class="string"><span class="content">kind: &quot;system&quot;</span></span>
+      <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">orders</span><span class="delimiter">&quot;</span></span>
+      <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Orders</span><span class="delimiter">&quot;</span></span>
+      <span class="key">type</span>: <span class="string"><span class="content">domain</span></span>
+      <span class="key">elements</span>:
+        - <span class="string"><span class="content">kind: &quot;container&quot;</span></span>
+          <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">checkout</span><span class="delimiter">&quot;</span></span>
+          <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Checkout</span><span class="delimiter">&quot;</span></span>
+          <span class="key">type</span>: <span class="string"><span class="content">service</span></span>
+          <span class="key">elements</span>:
+            - <span class="string"><span class="content">kind: &quot;component&quot;</span></span>
+              <span class="key">id</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">basket</span><span class="delimiter">&quot;</span></span>
+              <span class="key">name</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">Basket</span><span class="delimiter">&quot;</span></span>
+              <span class="key">type</span>: <span class="string"><span class="content">module</span></span>
+              <span class="key">relationships</span>:
+                - <span class="string"><span class="content">destination: &quot;bookshop.catalog.search&quot;</span></span>
+                  <span class="key">label</span>: <span class="string"><span class="delimiter">&quot;</span><span class="content">looks up books in</span><span class="delimiter">&quot;</span></span></code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The <code>kind</code> still says where the element stands, in the application layer or in the technology layer, and the <code>type</code> says what it is called and how it is drawn. Both tools draw the label and the shape of the type, and the Map opens the elements as deep as the tree goes. In the editor the navigation lists the declared types in the order of the declaration.</p>
+</div>
+<div class="paragraph">
+<p>A type that is not declared is a free word: the element loads, and the tools say so with a warning that lists the declared types, on the error output with exit 0 in the command line:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>the type `servce` of `shop` (in `manifests/shop.yaml`) is not declared in `settings.node-types` (declared: `cluster`, `datacentre`, `vm`)</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Three things are errors, and the command line stops with one <code>error:</code> line and writes nothing. A node held by a type that does not hold it:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>the type `node` of `prod.c1.box` (in `manifests/prod.yaml`) cannot be held by `prod.c1` of type `cluster`, which holds `vm`</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>A declared type with no label:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>the type `cluster` of `settings.node-types` has no `label`</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>And a shape that is not one of the five words:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>the shape `cloud` of the type `cluster` of `settings.node-types` is not one of `database`, `node`, `person`, `queue`, `rectangle`</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>The editor tells the same sentences, as errors of the layer and as warnings. The block is read and kept as it is on a save; <code>archicode query schemas workspace</code> does not print it.</p>
 </div>
 </div>
 <div class="sect3">
@@ -5236,7 +5383,7 @@ error: the workspace file `/work/.archicode.yaml` cannot be read: permission den
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags) at `nme`
+<pre>unknown key `nme` (known: description, id, name, qualifiers, relationships, replaces, tags, type) at `nme`
 unknown kind `containr` (known: container) at `elements[0]`
 missing `kind` (known: container) at `elements[0]`
 unrecognized `header.kind` "archicode.morin.io/persn" (known: archicode.morin.io/component, ...)
@@ -8035,6 +8182,25 @@ to-be     baseline  manifest plateaus/to-be/plateau.to-be.yaml        To be  202
 </li>
 </ol>
 </div>
+<div id="upgrade-0-26" class="paragraph">
+<p><strong>What changes for a reader who knows 0.26.0.</strong> These are the changes after the release 0.26.0; they are in the release 0.27.0. Nothing breaks: you can declare your own types of node. A workspace that loaded in 0.26.0 loads in 0.27.0 and every command prints what it printed, but for the sentences listed below.</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><strong>Types of node of your own</strong> (New, see <a href="#node-types">Node types</a>). <code>settings.node-types</code> of <code>.archicode.yaml</code> declares types with a <code>label</code>, a <code>shape</code> and the types each may <code>holds</code>, and an element names its <code>type</code> next to its <code>kind</code>. Both layers nest them as deep as you like, the Map and the views <code>detailed</code> and <code>deep</code> draw the label and the shape of the type, and the editor creates, renames, moves and deletes such nodes. A type that is not declared is a warning, only once the workspace declares at least one.</p>
+</li>
+<li>
+<p><strong>A container can hold a container</strong> (Changed, see <a href="#nesting">[nesting]</a>). The seven built-in kinds stay valid, and a container may now hold containers as well as components.</p>
+</li>
+<li>
+<p><strong>The sentences that list the known keys</strong> (Changed message). <code>type</code> joins the keys of an element and <code>node-types</code> those of <code>settings</code>, in the command line and in the editor.</p>
+</li>
+<li>
+<p><strong>One class of node</strong> (Changed, no effect on a reader). The nesting rules are read once from a table of kinds, shared by the command line and the editor.</p>
+</li>
+</ol>
+</div>
 <div id="upgrade-0-25" class="paragraph">
 <p><strong>What changes for a reader who knows 0.25.0.</strong> These are the changes after the release 0.25.0; they are in the release 0.26.0. Nothing breaks. One command is new, <code>archicode import likec4</code>, and the build from the sources changes: Maven builds the WebAssembly kernel and the editor page, which are no longer files of the repository. A workspace that loaded in 0.25.0 loads in 0.26.0, every command prints what it printed, and the editor page and the kernel in the jar are the same bytes as in 0.25.0.</p>
 </div>
@@ -8380,7 +8546,7 @@ to-be     baseline  manifest plateaus/to-be/plateau.to-be.yaml        To be  202
 </div>
 <div id="footer">
 <div id="footer-text">
-Last updated 2026-11-08 21:37:15 UTC
+Last updated 2026-11-28 10:55:51 UTC
 </div>
 </div>
 </body>

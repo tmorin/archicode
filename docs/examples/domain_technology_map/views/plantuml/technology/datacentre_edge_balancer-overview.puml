@@ -1,0 +1,34 @@
+@startuml datacentre_edge_balancer-overview
+title Node - Balancer - Overview
+skinparam defaultTextAlignment center
+skinparam defaultTextAlignment<<atomic>> center
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+hide stereotype
+<style>
+.composite {
+BackgroundColor: transparent
+LineColor: darkgray
+LineStyle: 5
+FontStyle: normal
+}
+</style>
+rectangle datacentre as "Datacentre\n[environment]" <<composite>> {
+rectangle datacentre.edge as "Edge\n[node]" <<composite>> {
+rectangle datacentre.edge.balancer <<node>> <<atomic>> [
+Balancer
+[node]
+]
+rectangle datacentre.edge.firewall <<node>> <<atomic>> [
+Firewall
+[node]
+]
+}
+rectangle datacentre.rack <<node>> <<atomic>> [
+Rack
+[node]
+]
+}
+datacentre.edge.balancer --> datacentre.rack : routes to
+datacentre.edge.firewall --> datacentre.edge.balancer : lets through
+@enduml

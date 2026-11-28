@@ -1,0 +1,48 @@
+settings:
+  name: "Bookshop"
+  manifests:
+    paths: ["manifests/**"]
+  node-types:
+    domain:
+      label: "Business domain"
+      holds: [service]
+    service:
+      label: "Service"
+      holds: [module]
+    module:
+      label: "Module"
+    reader:
+      label: "Reader"
+      shape: person
+    datacentre:
+      label: "Datacentre"
+      holds: [cluster]
+    cluster:
+      label: "Cluster"
+      shape: node
+      holds: [vm]
+    vm:
+      label: "Virtual machine"
+views:
+  - kind: "view"
+    id: "applications"
+    name: "The applications, folded"
+    viewpoint: "map"
+    layer: "application"
+    properties:
+      pinned: ["reader"]
+  - kind: "view"
+    id: "applications-open"
+    name: "The applications, opened down to the modules"
+    viewpoint: "map"
+    layer: "application"
+    properties:
+      pinned: ["reader"]
+      opened: ["bookshop", "bookshop.catalog", "bookshop.catalog.search"]
+  - kind: "view"
+    id: "environments"
+    name: "The environments, opened down to the machines"
+    viewpoint: "map"
+    layer: "technology"
+    properties:
+      opened: ["prod", "prod.paris", "prod.paris.web"]

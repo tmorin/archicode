@@ -1,0 +1,45 @@
+header:
+  kind: "archicode.morin.io/solution"
+  version: "1"
+content:
+  id: "bookshop"
+  name: "Online bookshop"
+  elements:
+    - kind: "system"
+      id: "catalog"
+      name: "Catalog"
+      type: domain
+      elements:
+        - kind: "container"
+          id: "search"
+          name: "Search"
+          type: service
+          elements:
+            - kind: "component"
+              id: "index"
+              name: "Index"
+              type: module
+            - kind: "component"
+              id: "suggest"
+              name: "Suggestions"
+              type: module
+              relationships:
+                - destination: "bookshop.catalog.search.index"
+                  label: "reads"
+    - kind: "system"
+      id: "orders"
+      name: "Orders"
+      type: domain
+      elements:
+        - kind: "container"
+          id: "checkout"
+          name: "Checkout"
+          type: service
+          elements:
+            - kind: "component"
+              id: "basket"
+              name: "Basket"
+              type: module
+              relationships:
+                - destination: "bookshop.catalog.search"
+                  label: "looks up books in"

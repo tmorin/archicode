@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Which ArchiCode this page belongs to: "dev" here, the release in the copies that are published and served. -->
-<meta name="archicode-version" content="0.26.0">
+<meta name="archicode-version" content="0.27.0">
 <meta name="archicode-asset:codemirror.js" content="./assets/codemirror.js?v=7d39da8f">
 <meta name="archicode-asset:elk.js" content="./assets/elk.js?v=9d7b1524">
 <meta name="archicode-asset:viewpoint_kernel.js" content="./assets/viewpoint_kernel.js?v=f51a3d8c">
@@ -3132,6 +3132,23 @@ body {
 .dg-stack {
   fill: var(--panel-bg);
 }
+/* the shape a type declares, on a leaf box: a mark of the outline in the theme's own tokens */
+.dg-shape-rectangle > .dg-box {
+  rx: 2px;
+}
+.dg-shape-node > .dg-box {
+  filter: drop-shadow(3px 3px 0 var(--border));
+}
+.dg-shape-database > .dg-box {
+  rx: 14px;
+  filter: drop-shadow(0 4px 0 var(--border));
+}
+.dg-shape-person > .dg-box {
+  rx: 24px;
+}
+.dg-shape-queue > .dg-box {
+  stroke-dasharray: 8 3;
+}
 .dg-group {
   fill: none;
   stroke: var(--muted);
@@ -4448,6 +4465,12 @@ video {
 .matrix-problems {
   color: var(--danger);
 }
+
+.field-hint {
+  display: block;
+  opacity: 0.75;
+  font-size: 0.9em;
+}
 </style>
 </head>
 <body>
@@ -4506,6 +4529,7 @@ try {
 </script>
 
 <script>
+const NODE_KINDS = {"solution":{"layer":"application","holds":["system"],"top":true,"keys":[]},"system":{"layer":"application","holds":["container"],"top":true,"keys":[]},"container":{"layer":"application","holds":["component","container"],"top":false,"keys":[]},"component":{"layer":"application","holds":[],"top":false,"keys":[]},"person":{"layer":"application","holds":[],"top":true,"keys":[]},"environment":{"layer":"technology","holds":["node"],"top":true,"keys":["uses"]},"node":{"layer":"technology","holds":["node"],"top":false,"keys":["applications"]}};
 'use strict';
 
 /*
@@ -9590,7 +9614,9 @@ function parseSettings(rawSettings) {
       globalEnabled: readKey(facetsRaw, 'global-enabled', true),
       directoryNameTemplate: readKey(facetsRaw, 'directory-name-template', '%s-%s'),
       customs
-    }
+    },
+    // the types of nodes the workspace declares, as the file wrote them (`node-types.js` reads them; a save keeps the block as it is)
+    nodeTypes: readKey(raw, 'node-types', {}) || {}
   };
 }
 // =====================================================================
@@ -9697,6 +9723,7 @@ function indexElementRecursive(
     reference,
     layer: category, // 'application' | 'technology': a reference can exist in both, and then only the layer tells them apart
     kind,
+    type: typeof node.type === 'string' ? node.type : null, // the type the element writes (a free word of a node, or any kind), null when it writes none
     level,
     id: node.id,
     name: node.name !== undefined ? node.name : null,
@@ -9748,16 +9775,11 @@ function indexElementRecursive(
 }
 
 /**
- * The kinds a parent of a type holds: the kinds of the interface its `elements` takes, from `READ_SCHEMA`, which `EditorReadSchemaTest` compares with the classes (the
- * `Parent<...>` each class implements and the `@JsonSubTypes` of that interface). This is the one rule of the page for "which kind a parent holds" (issue #87); the command
- * line reads it from the same classes (`Nesting.java`). A type that holds nothing (a person, a component) gives [].
+ * The kinds a parent of a kind holds: the `holds` of its row in `NODE_KINDS`, the table the command line reads too (`Nesting.java`). This is the one rule of the page
+ * for "which kind a parent holds". A kind that holds nothing (a person, a component) or that is no kind gives [].
  */
-function nestingKindsOfType(typeName) {
-  const type = READ_SCHEMA.types[typeName];
-  const spec = type && type.extends === 'Element' && type.fields ? type.fields.elements : undefined; // an element: the workspace and its two layers hold elements, and are no level
-  const iface = typeof spec === 'string' && spec.indexOf('[*') === 0 ? spec.slice(2, -1) : null;
-  const kinds = iface ? Object.keys(READ_SCHEMA.kinds[iface] || {}) : [];
-  return kinds.sort();
+function nestingKindsOfType(kind) {
+  return Object.prototype.hasOwnProperty.call(NODE_KINDS, kind) ? NODE_KINDS[kind].holds.slice().sort() : [];
 }
 
 /**
@@ -9766,7 +9788,7 @@ function nestingKindsOfType(typeName) {
  */
 function childKindOptionsForLevel(level) {
   if (typeof level !== 'string' || level === '') return [];
-  return nestingKindsOfType(level.charAt(0).toUpperCase() + level.slice(1));
+  return nestingKindsOfType(level);
 }
 
 /** `childKindOptionsForLevel`, keyed off an `ElementRecord`'s own `level` (DEC-3). */
@@ -10136,6 +10158,189 @@ function checkPlateauRedeclarations(model, declarations) {
   }
 }
 // =====================================================================
+// The types of nodes (`settings.node-types`) and what is said about them: three sentences, the ones of `NodeTypes.java` word for word (the cases are in
+// `node-type-cases.json`, read by `NodeTypeCasesTest` and `node-types.test.js`), and a fourth about a declared shape, with the look of a type (`nodeTypeLookOf`, the cases
+// are in `node-type-look-cases.json`, read by `NodeTypeLookCasesTest` and `node-type-looks.test.js`). A type that is not declared is a warning, an element held by a type that does not
+// hold it is an error, a declared type with no `label` is an error told before any element is looked at. A workspace that declares no type is checked for nothing.
+// =====================================================================
+
+/** The built-in types, which are the kinds of the elements (`NodeTypes.BUILT_IN`). */
+const BUILT_IN_NODE_TYPES = ['solution', 'system', 'container', 'component', 'person', 'environment', 'node'];
+
+/** The declared types of the settings as a Map name -> its declaration (an object, or null for a name with nothing under it). */
+function declaredNodeTypesOf(settings) {
+  const raw = settings && settings.nodeTypes;
+  const out = new Map();
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const name of Object.keys(raw)) out.set(name, raw[name] && typeof raw[name] === 'object' ? raw[name] : null);
+  return out;
+}
+
+/** The type of a node of a graph: the one it writes, else its kind. */
+function effectiveNodeType(node) {
+  return typeof node.type === 'string' ? node.type : String(node.kind);
+}
+
+/** The declared types that have no `label`, one sentence each, sorted by type (`NodeTypes.labelProblems`). */
+function nodeTypeLabelProblems(settings) {
+  return Array.from(declaredNodeTypesOf(settings))
+    .filter(([, declaration]) => !declaration || declaration.label === undefined || declaration.label === null)
+    .map(([name]) => name)
+    .sort(compareUnits)
+    .map((name) => 'the type `' + name + '` of `settings.node-types` has no `label`');
+}
+
+/** The five words a declared shape may be, in any letter case (`NodeTypes.SHAPES`). */
+const NODE_TYPE_SHAPES = ['database', 'node', 'person', 'queue', 'rectangle'];
+
+/** The declared shapes that are not one of the five words, one sentence each, sorted by type (`NodeTypes.shapeProblems`). */
+function nodeTypeShapeProblems(settings) {
+  return Array.from(declaredNodeTypesOf(settings))
+    .filter(
+      ([, declaration]) =>
+        declaration &&
+        declaration.shape !== undefined &&
+        declaration.shape !== null &&
+        NODE_TYPE_SHAPES.indexOf(String(declaration.shape).toLowerCase()) === -1
+    )
+    .sort((a, b) => compareUnits(a[0], b[0]))
+    .map(
+      ([name, declaration]) =>
+        'the shape `' +
+        declaration.shape +
+        '` of the type `' +
+        name +
+        '` of `settings.node-types` is not one of ' +
+        quotedNames(NODE_TYPE_SHAPES)
+    );
+}
+
+/** What the page tells about the declared types before any element is looked at: the labels, then the shapes. */
+function nodeTypeDeclarationProblems(settings) {
+  return nodeTypeLabelProblems(settings).concat(nodeTypeShapeProblems(settings));
+}
+
+/**
+ * What an element draws with (`NodeTypes.lookOf`): `{ name, label, bracket, shape }` for the type it writes, else its kind. A built-in kind that the workspace does not
+ * declare gives the strings of the kinds; `shape` is the declared word in lower case, or null.
+ */
+function nodeTypeLookOf(settings, element) {
+  const name = effectiveNodeType(element || {});
+  const declared = declaredNodeTypesOf(settings).get(name) || null;
+  const labelled = declared !== null && declared.label !== undefined && declared.label !== null;
+  const built = BUILT_IN_NODE_TYPES.indexOf(name) !== -1;
+  return {
+    name,
+    label: labelled ? String(declared.label) : built ? name.charAt(0).toUpperCase() + name.slice(1) : name,
+    bracket: labelled ? String(declared.label) : name,
+    shape:
+      declared !== null && declared.shape !== undefined && declared.shape !== null
+        ? String(declared.shape).toLowerCase()
+        : null
+  };
+}
+
+function quotedNames(names) {
+  return names.map((name) => '`' + name + '`').join(', ');
+}
+
+/**
+ * The sentence of a type that its holder does not hold (`NodeTypes.java`, word for word), or null: `holderRecord` is the node that would hold `reference`, `type` the
+ * effective type of the child, `where` the file of the child (left out of the sentence, with its parentheses, when it is empty or null: an element with no file yet).
+ * Null too when the workspace declares no type or the holder's type declares no `holds`.
+ */
+function nodeTypeHeldProblem(settings, holderReference, holderRecord, reference, type, where) {
+  if (!holderRecord) return null;
+  const declaration = declaredNodeTypesOf(settings).get(effectiveNodeType(holderRecord));
+  const holds = declaration && Array.isArray(declaration.holds) ? declaration.holds.map(String) : null;
+  if (holds === null || holds.indexOf(type) !== -1) return null;
+  const place = where ? '(in `' + where + '`) ' : '';
+  return (
+    'the type `' +
+    type +
+    '` of `' +
+    reference +
+    '` ' +
+    place +
+    'cannot be held by `' +
+    holderReference +
+    '` of type `' +
+    effectiveNodeType(holderRecord) +
+    '`, which holds ' +
+    quotedNames(Array.from(new Set(holds)).sort(compareUnits))
+  );
+}
+
+/** The types that the holder's type lists in `holds`, as written and without a repeat, or null when its type declares no `holds` (everything is held). */
+function typesHeldBy(settings, holderRecord) {
+  if (!holderRecord) return null;
+  const declaration = declaredNodeTypesOf(settings).get(effectiveNodeType(holderRecord));
+  if (!declaration || !Array.isArray(declaration.holds)) return null;
+  return Array.from(new Set(declaration.holds.map(String)));
+}
+
+/** The rank of the effective type of a record among the declared types, in the order written; the count of declared types for a type not in the list. */
+function declaredTypeRank(settings, record) {
+  const names = Array.from(declaredNodeTypesOf(settings).keys());
+  const at = names.indexOf(effectiveNodeType(record || {}));
+  return at === -1 ? names.length : at;
+}
+
+/** The three letters of a row of a typed node: the first three of the label of its look (`nodeTypeLookOf`), in upper case. */
+function typeAbbreviation(look) {
+  return String(look.label).slice(0, 3).toUpperCase();
+}
+
+/**
+ * What is said about the types of the elements of a graph: `{ errors, warnings }`, each sorted by element and then by sentence. `graph` is the graph of a plateau
+ * (`{ application, technology }`), `roots` is `state.roots`, which knows the file of each manifest. Nothing when the workspace declares no type.
+ */
+function nodeTypeProblemsOf(settings, graph, roots) {
+  const declared = declaredNodeTypesOf(settings);
+  const out = { errors: [], warnings: [] };
+  if (declared.size === 0) return out;
+  const known = new Set(BUILT_IN_NODE_TYPES.concat(Array.from(declared.keys())));
+  const names = Array.from(declared.keys())
+    .filter((name) => BUILT_IN_NODE_TYPES.indexOf(name) === -1)
+    .sort(compareUnits);
+  const refs = graphReferencesOf(graph);
+  const errors = [];
+  const warnings = [];
+  for (const layer of LAYER_NAMES) {
+    for (const [reference, node] of refs[layer]) {
+      const where = layerFileOf(roots, layer, reference);
+      const place = where ? '(in `' + where + '`) ' : '';
+      const type = effectiveNodeType(node);
+      if (!known.has(type))
+        warnings.push({
+          element: reference,
+          sentence:
+            'the type `' +
+            type +
+            '` of `' +
+            reference +
+            '` ' +
+            place +
+            'is not declared in `settings.node-types`' +
+            (names.length ? ' (declared: ' + quotedNames(names) + ')' : '')
+        });
+      const cut = reference.lastIndexOf('.');
+      const holder = cut < 0 ? null : refs[layer].get(reference.slice(0, cut));
+      const problem = holder
+        ? nodeTypeHeldProblem(settings, reference.slice(0, cut), holder, reference, type, where)
+        : null;
+      if (problem !== null) errors.push({ element: reference, sentence: problem });
+    }
+  }
+  const sentences = (found) =>
+    found
+      .sort((a, b) => compareUnits(a.element, b.element) || compareUnits(a.sentence, b.sentence))
+      .map((entry) => entry.sentence);
+  out.errors = sentences(errors);
+  out.warnings = sentences(warnings);
+  return out;
+}
+// =====================================================================
 // The layers (wave 014, run 0080). A plateau is drawn as its chain: for each plateau from `baseline` down to it, the elements whose manifests say
 // `plateau: <layer>` are added to the graph of the plateau above, then the ordered patches of the layer change that graph (the kernel's `apply_patches`),
 // then the layer is checked: what the graph points at must be there (what the views and stories name is not a layer's mistake: `entryProblemsOf`). A mistake names the
@@ -10276,7 +10481,8 @@ function emptyLayerState() {
     touched: new Map(), // layer|reference -> [{ plateau, rank, operator, selector, field }]: every patch that selected the element
     removals: [], // [{ plateau, rank, operator, selector, touched, removed, dropped }]: the REMOVE patches of the chain, in the order they were applied
     unplaced: new Map(), // layer|id -> reference: a root that says `header.parent` of an element the graph does not have stays at the top, under the reference its manifest gives it
-    problems: null // { plateau, sentences }: the mistakes of the first layer of the chain that has some (the command line stops there); the plateau is drawn all the same, so that it can be repaired
+    problems: null, // { plateau, sentences }: the mistakes of the first layer of the chain that has some (the command line stops there); the plateau is drawn all the same, so that it can be repaired
+    warnings: [] // the warnings of the layers of the chain so far (the types that are not declared), each sentence once
   };
 }
 
@@ -10288,7 +10494,8 @@ function cloneLayerState(state) {
     touched: new Map(Array.from(state.touched, ([key, list]) => [key, list.slice()])),
     removals: state.removals.slice(),
     unplaced: new Map(state.unplaced),
-    problems: state.problems
+    problems: state.problems,
+    warnings: state.warnings.slice()
   };
 }
 
@@ -10411,6 +10618,9 @@ function layerProblemsOf(plateau, graph, options) {
             (others === 1 ? ' more element' + scope + ' points at it)' : ' more elements' + scope + ' point at it)'))
     );
   }
+  // the types are told after the references, as the command line does (it stops at the first that is told)
+  if (out.size === 0 && options && options.nodeTypes)
+    return nodeTypeProblemsOf(options.nodeTypes, graph, options.roots).errors;
   return Array.from(out);
 }
 
@@ -10699,6 +10909,10 @@ function resolveLayerStep(parent, node, context) {
     if (!mine.length) mine = folded;
   }
 
+  // a declared type with no label is told before any element is looked at
+  const labels = context.nodeTypes ? nodeTypeDeclarationProblems(context.nodeTypes) : [];
+  if (labels.length) mine = labels;
+
   if (node.patches.length) {
     // the command line stops at the first layer that is wrong and tells it: a layer before this one (or this one's own parents) that is wrong is what is told, though nothing is drawn
     const earlier = state.problems || (mine.length ? { plateau: node.id, sentences: mine } : null);
@@ -10758,8 +10972,17 @@ function resolveLayerStep(parent, node, context) {
   }
 
   // the checks of the layer; told alone when a parent is missing, as the command line tells that first (and stops)
-  if (!mine.length) mine = layerProblemsOf(node.id, state.graph, { layered: !!context.layered, roots: state.roots });
+  if (!mine.length)
+    mine = layerProblemsOf(node.id, state.graph, {
+      layered: !!context.layered,
+      roots: state.roots,
+      nodeTypes: context.nodeTypes
+    });
   if (!state.problems && mine.length) state.problems = { plateau: node.id, sentences: mine };
+  // the warnings of a layer that is told (the command line stops at a layer that is wrong, and tells no warning of the elements it did not get to)
+  if (!state.problems && context.nodeTypes && !labels.length)
+    for (const sentence of nodeTypeProblemsOf(context.nodeTypes, state.graph, state.roots).warnings)
+      if (state.warnings.indexOf(sentence) === -1) state.warnings.push(sentence);
   return { state };
 }
 
@@ -10838,7 +11061,8 @@ function layerStateOf(id, settings) {
     result = resolveLayerStep(above ? above.state : null, node, {
       byPlateau: cache.byPlateau,
       kernel: loadedKernel,
-      layered: !!cache.tree.layered
+      layered: !!cache.tree.layered,
+      nodeTypes: settings
     });
   }
   cache.states.set(id, result);
@@ -10846,7 +11070,7 @@ function layerStateOf(id, settings) {
 }
 
 /**
- * The model of a plateau, as the page draws it: `{ id, plateau, index, roots, stats, removals, problems, failedAt, undrawable }`. `index` holds the records of every
+ * The model of a plateau, as the page draws it: `{ id, plateau, index, roots, stats, removals, problems, warnings, failedAt, undrawable }`. `index` holds the records of every
  * element of the chain, each with where it was declared (`declaredIn`, `sourceFile`) and the fields a patch set (`patched`), `roots` the records with no parent per layer;
  * `problems` is null, or the sentences of the first layer of the chain that is wrong (`failedAt`), which the command line refuses the plateau for. The plateau is drawn
  * all the same (a link to nothing, a parent that is not there), so that it can be repaired, unless `undrawable`: the kernel refused the patches of a layer, there is no
@@ -10912,6 +11136,7 @@ function layerModelOf(id, settings) {
     stats,
     removals,
     problems,
+    warnings: result.fatal ? [] : result.state.warnings,
     failedAt,
     undrawable: !!result.fatal
   };
@@ -13816,17 +14041,17 @@ async function getDirectoryHandleByRelativePath(rootHandle, relPath, options) {
   return current;
 }
 /**
- * What the command line reads, as the editor knows it (run 0072, issues #75 and #76): the keys each part of a manifest and of
- * `.archicode.yaml` takes, the shape of each value, the kinds a nested element may have, and the kinds of manifest. The command
- * line takes them from its classes; this table is checked against them (`EditorReadSchemaTest.java` reads it from this page), so the
- * two cannot drift. Specs: `text` (a text; a number or a boolean is read as one), `int`, `bool`, `any` (not checked), `texts` (a list of
+ * What the command line reads, as the editor knows it: the keys each part of a manifest and of `.archicode.yaml` takes that is no node,
+ * the shape of each value, and the kinds of manifest that are no node. The nodes (their kinds, what each holds, the keys each adds) are
+ * read from `NODE_KINDS`, the table the command line reads too. This table is checked against the classes of the command line
+ * (`EditorFileKeysTest.java` reads it from this page), so the two cannot drift. Specs: `text` (a text; a number or a boolean is read as one), `int`, `bool`, `any` (not checked), `texts` (a list of
  * texts), `text-map` (a map of texts), `object-map` (a map of objects), `enum:A,B`, `T` (an object of type T), `[T]` (a list of them),
- * `{T}` (a map of them), `[*I]` (a list of elements whose `kind` says the type, among those of the interface I). `extends` takes the
+ * `{T}` (a map of them), `[*I]` (a list of nodes whose `kind` says the type, among the kinds a node of kind I holds in `NODE_KINDS`, or, as `[*@L]`, among the kinds held at the top of the layer L). `extends` takes the
  * fields and the required keys of another type; `aliases` are other names of a field (only the first is told in a sentence);
  * `lenient` is a type whose unknown keys are ignored (a view, a story).
  */
-// READ_SCHEMA begin
-const READ_SCHEMA = {
+// FILE_KEYS begin
+const FILE_KEYS = {
   types: {
     Element: {
       fields: {
@@ -13836,7 +14061,8 @@ const READ_SCHEMA = {
         qualifiers: 'texts',
         relationships: '[Relationship]',
         replaces: 'any',
-        tags: 'text-map'
+        tags: 'text-map',
+        type: 'text'
       },
       required: ['id']
     },
@@ -13844,13 +14070,6 @@ const READ_SCHEMA = {
       fields: { destination: 'text', label: 'text', qualifier: 'text', qualifiers: 'texts', tags: 'text-map' },
       required: ['destination']
     },
-    Person: { extends: 'Element' },
-    Component: { extends: 'Element' },
-    Container: { extends: 'Element', fields: { elements: '[*ContainerElement]' } },
-    System: { extends: 'Element', fields: { elements: '[*SystemElement]' } },
-    Solution: { extends: 'Element', fields: { elements: '[*SolutionElement]' } },
-    Environment: { extends: 'Element', fields: { elements: '[*EnvironmentElement]', uses: 'texts' } },
-    Node: { extends: 'Element', fields: { applications: 'texts', elements: '[*NodeElement]' } },
     View: {
       lenient: true,
       fields: {
@@ -13901,8 +14120,8 @@ const READ_SCHEMA = {
         viewpoint: 'text'
       }
     },
-    Application: { fields: { elements: '[*ApplicationElement]' } },
-    Technology: { fields: { elements: '[*TechnologyElement]' } },
+    Application: { fields: { elements: '[*@application]' } },
+    Technology: { fields: { elements: '[*@technology]' } },
     Workspace: {
       fields: {
         application: 'Application',
@@ -13922,9 +14141,13 @@ const READ_SCHEMA = {
         facets: 'Facets',
         manifests: 'Manifests',
         name: 'text',
+        'node-types': '{NodeType}',
         relationships: 'Relationships',
         views: 'Views'
       }
+    },
+    NodeType: {
+      fields: { holds: 'texts', label: 'text', layer: 'enum:APPLICATION,TECHNOLOGY', shape: 'text' }
     },
     Manifests: { fields: { paths: 'texts' } },
     Relationships: { fields: { 'default-synthetic-label': 'text' } },
@@ -13951,35 +14174,36 @@ const READ_SCHEMA = {
     CompositeFormatter: { fields: { name: 'text', qualifiers: 'text' } },
     LinkFormatter: { fields: { label: 'text', qualifiers: 'text' } }
   },
-  kinds: {
-    ApplicationElement: { person: 'Person', solution: 'Solution', system: 'System' },
-    SystemElement: { container: 'Container' },
-    ContainerElement: { component: 'Component' },
-    SolutionElement: { system: 'System' },
-    TechnologyElement: { environment: 'Environment' },
-    EnvironmentElement: { node: 'Node' },
-    NodeElement: { node: 'Node' }
-  },
-  manifestKinds: {
-    component: 'Component',
-    container: 'Container',
-    environment: 'Environment',
-    node: 'Node',
-    person: 'Person',
-    plateau: 'Plateau',
-    solution: 'Solution',
-    story: 'Story',
-    system: 'System',
-    view: 'View'
-  }
+  manifestKinds: { plateau: 'Plateau', story: 'Story', view: 'View' }
 };
-// READ_SCHEMA end
+// FILE_KEYS end
 
-const readTypes = new Map(); // the types of READ_SCHEMA with what they extend resolved: { fields, required, aliases, lenient, known }
+const readTypes = new Map(); // the types of FILE_KEYS and the kinds of NODE_KINDS with what they extend resolved: { fields, required, aliases, lenient, known }
+
+/** Whether `name` is a key of `table`, and not something every object has. */
+function hasOwn(table, name) {
+  return Object.prototype.hasOwnProperty.call(table, name);
+}
+
+/** The kinds that a spec `[*I]` allows: those a node of kind I holds, or (`@L`) those held at the top of the layer L. */
+function readKindsOf(iface) {
+  if (iface.startsWith('@')) {
+    return Object.keys(NODE_KINDS).filter((kind) => NODE_KINDS[kind].top && NODE_KINDS[kind].layer === iface.slice(1));
+  }
+  return hasOwn(NODE_KINDS, iface) ? NODE_KINDS[iface].holds : [];
+}
+
+/** The type of a node of a kind of `NODE_KINDS`: an element, the keys its row adds, and `elements` when it holds kinds. */
+function nodeTypeOf(kind) {
+  const fields = {};
+  for (const key of NODE_KINDS[kind].keys) fields[key] = 'texts';
+  if (NODE_KINDS[kind].holds.length) fields.elements = '[*' + kind + ']';
+  return { extends: 'Element', fields };
+}
 
 function readType(name) {
   if (readTypes.has(name)) return readTypes.get(name);
-  const def = READ_SCHEMA.types[name];
+  const def = hasOwn(FILE_KEYS.types, name) ? FILE_KEYS.types[name] : nodeTypeOf(name);
   const base = def.extends ? readType(def.extends) : { fields: {}, required: [], aliases: {} };
   const type = {
     fields: Object.assign({}, base.fields, def.fields || {}),
@@ -14029,7 +14253,8 @@ const GROUP_IS_GONE = 'a group is no kind any more: write its children in the `e
 
 /** The sentence for a `header.kind` that is none of the kinds, with the kinds there are (the command line's, whole); #76. */
 function unrecognizedKindProblem(value) {
-  const known = Object.keys(READ_SCHEMA.manifestKinds)
+  const known = Object.keys(FILE_KEYS.manifestKinds)
+    .concat(Object.keys(NODE_KINDS))
     .map((kind) => ARCHICODE_KIND_PREFIX + kind)
     .sort();
   const gone = /^archicode\.morin\.io\/((container|solution|system)-)?group$/.test(String(value).trim().toLowerCase())
@@ -14186,14 +14411,14 @@ function readObject(typeName, node, path, prefix, consumesKind) {
 
 /** An element of a list whose `kind` says its type: the kind is read first, whatever its place in the object. */
 function readTyped(iface, node, path, prefix) {
-  const kinds = READ_SCHEMA.kinds[iface];
+  const kinds = readKindsOf(iface);
   if (Array.isArray(node)) return readWrongShape(node, path); // a list is no element (the command line does not read the array form of a type id)
   const written = readIsObject(node) ? node.kind : undefined;
-  const known = Object.keys(kinds).sort().join(', ');
+  const known = kinds.slice().sort().join(', ');
   if (typeof written !== 'string' && typeof written !== 'number' && typeof written !== 'boolean') {
     return 'missing `kind` (known: ' + known + ') at `' + path + '`';
   }
-  if (!Object.prototype.hasOwnProperty.call(kinds, String(written))) {
+  if (!kinds.includes(String(written))) {
     return (
       'unknown kind `' +
       written +
@@ -14206,7 +14431,7 @@ function readTyped(iface, node, path, prefix) {
       '`'
     );
   }
-  return readObject(kinds[String(written)], node, path, prefix, true);
+  return readObject(String(written), node, path, prefix, true);
 }
 
 /** The keys the header of a manifest has, in the order the command line lists them (`Manifest.Header`: `kind`, `parent`, `plateau`, `version`). */
@@ -14221,7 +14446,7 @@ function manifestKindName(value) {
   const written = String(value).trim().toLowerCase();
   if (!written.startsWith(ARCHICODE_KIND_PREFIX)) return null;
   const name = written.slice(ARCHICODE_KIND_PREFIX.length);
-  return Object.prototype.hasOwnProperty.call(READ_SCHEMA.manifestKinds, name) ? name : null;
+  return hasOwn(FILE_KEYS.manifestKinds, name) || hasOwn(NODE_KINDS, name) ? name : null;
 }
 
 /** The first problem of the header of a manifest, or null (a missing header is told by the caller). */
@@ -14308,8 +14533,10 @@ function manifestProblem(root) {
   }
   if (readIsMissing(root.header)) return 'Missing header.kind';
   if (readIsMissing(root.content)) return 'Missing content.id';
-  const type = READ_SCHEMA.manifestKinds[manifestKindName(root.header.kind)];
-  if (type === null || type === undefined) return readIsMissing(root.content.id) ? 'Missing content.id' : null;
+  const kindName = manifestKindName(root.header.kind);
+  const type =
+    kindName === null ? null : hasOwn(FILE_KEYS.manifestKinds, kindName) ? FILE_KEYS.manifestKinds[kindName] : kindName;
+  if (type === null) return readIsMissing(root.content.id) ? 'Missing content.id' : null;
   const problem = readObject(type, root.content, '', 'content', true);
   if (problem) return problem;
   const kind = manifestKindName(root.header.kind);
@@ -17836,6 +18063,8 @@ function adoptRemovedFile(mf) {
  */
 function commitCreateTopLevelElement(spec, options) {
   requireWritablePlateau();
+  const heldProblem = createdTypeProblem(spec.category, spec.attachUnderReference, spec.id, spec.type, spec.headerKind);
+  if (heldProblem !== null) throw new Error(heldProblem);
   const plateau = writingPlateau();
   if (plateau === null) return commitCreateTopLevelElementNow(spec, null);
   // wave 014 (run 0082): in a layered workspace the new manifest says `plateau: <the plateau drawn>` in its header, under `guardedLayerWrite`
@@ -17859,9 +18088,20 @@ function commitCreateTopLevelElement(spec, options) {
   });
 }
 
+/**
+ * What a new node says against the type of the node it goes under (`nodeTypeHeldProblem`, the sentence of the command line, with no place since the
+ * element has no file yet), or null: no holder, no type declared, or a holder that holds it. The type is the one typed, else the kind.
+ */
+function createdTypeProblem(category, holderReference, id, type, kind) {
+  if (!holderReference) return null;
+  const holder = AppState.index[category] ? AppState.index[category].get(holderReference) : null;
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  return nodeTypeHeldProblem(settings, holderReference, holder, holderReference + '.' + id, type || kind, null);
+}
+
 /** `commitCreateTopLevelElement`, writing the manifest with `plateau: <plateau>` in its header when `plateau` is a plateau other than baseline. */
 function commitCreateTopLevelElementNow(
-  { category, headerKind, attachUnderReference, id, name, description },
+  { category, headerKind, attachUnderReference, id, type, name, description },
   plateau
 ) {
   const idCheck = validateElementId(id);
@@ -17874,6 +18114,7 @@ function commitCreateTopLevelElementNow(
   if (plateau !== null && plateau !== BASELINE_PLATEAU) header.plateau = plateau;
   if (attachUnderReference) header.parent = attachUnderReference;
   const content = { id };
+  if (type) content.type = type;
   if (name) content.name = name;
   if (description) content.description = description;
   const manifestsDir = plateau !== null ? plateauFolderFor(plateau, category) : firstManifestsDir();
@@ -17907,7 +18148,7 @@ function commitCreateTopLevelElementNow(
  * `{ ok: true, createdReference }` or `{ ok: false, field: 'kind' | 'id', error }` when the submission is rejected,
  * leaving the model untouched.
  */
-function commitCreateChildElement({ parentReference, layer, kind, id, name, description, confirmed }) {
+function commitCreateChildElement({ parentReference, layer, kind, id, type, name, description, confirmed }) {
   const category = layerOfReference(parentReference, layer);
   const parentRecord = category ? AppState.index[category].get(parentReference) : null;
   if (!parentRecord) return { ok: false, field: 'kind', error: 'The parent "' + parentReference + '" does not exist.' };
@@ -17919,6 +18160,8 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
   if (AppState.index[category].has(createdReference)) {
     return { ok: false, field: 'id', error: 'Another element already uses reference "' + createdReference + '".' };
   }
+  const heldProblem = createdTypeProblem(category, parentReference, idCheck.id, type, kind);
+  if (heldProblem !== null) return { ok: false, field: 'type', error: heldProblem };
   const plateau = writingPlateau();
   const afterConfirm = () => {
     AppState.selection = { kind: 'element', key: createdReference, layer: category, mode: 'edit' };
@@ -17931,7 +18174,7 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
     if (inheritedParent) {
       const headerKind = kind;
       written = commitCreateTopLevelElement(
-        { category, headerKind, attachUnderReference: parentReference, id: idCheck.id, name, description },
+        { category, headerKind, attachUnderReference: parentReference, id: idCheck.id, type, name, description },
         { confirmed, afterConfirm }
       );
     } else {
@@ -17940,6 +18183,7 @@ function commitCreateChildElement({ parentReference, layer, kind, id, name, desc
         (node) => {
           node.elements = Array.isArray(node.elements) ? node.elements.slice() : [];
           const child = { kind, id: idCheck.id };
+          if (type) child.type = type;
           if (name) child.name = name;
           if (description) child.description = description;
           node.elements.push(child);
@@ -19448,10 +19692,12 @@ function currentParentOf(reference, located) {
 /** The value of the choice "Top level" in the Move dialog, and the parent `commitMoveElement` takes for a move to the top level: not a reference (it starts with a space). */
 const MOVE_TOP_LEVEL = ' top level';
 
-/** The kinds a layer holds at its top level, as the model says it (`Application` holds person, solution and system, `Technology` an environment; in a workspace that has plateaus the same list is what `resolveLayerStep` accepts with no `header.parent`, #106). */
+/** The kinds a layer holds at its top level, as `NODE_KINDS` says it (the application layer holds person, solution and system, the technology layer an environment; in a workspace that has plateaus the same list is what `resolveLayerStep` accepts with no `header.parent`, #106). */
 function topLevelKindsOf(layer) {
-  const spec = READ_SCHEMA.types[layer === 'technology' ? 'Technology' : 'Application'].fields.elements; // '[*ApplicationElement]'
-  return Object.keys(READ_SCHEMA.kinds[spec.slice(2, -1)] || {}).sort();
+  const name = layer === 'technology' ? 'technology' : 'application';
+  return Object.keys(NODE_KINDS)
+    .filter((kind) => NODE_KINDS[kind].top && NODE_KINDS[kind].layer === name)
+    .sort();
 }
 
 /** `a`, `a and b`, `a, b and c`. */
@@ -19529,6 +19775,15 @@ function moveParentVerdict(ctx, parent) {
     };
   }
   const id = String(ctx.located.node.id);
+  const heldProblem = nodeTypeHeldProblem(
+    AppState.workspace ? AppState.workspace.settings : null,
+    ref,
+    parent,
+    ref + '.' + id,
+    effectiveNodeType(ctx.record),
+    null
+  );
+  if (heldProblem) return { reason: heldProblem };
   if (ctx.index.has(ref + '.' + id))
     return {
       reason:
@@ -21007,13 +21262,16 @@ function navKindRank(kind) {
   const rank = NAV_KIND_ORDER.indexOf(k);
   return rank === -1 ? NAV_KIND_ORDER.length : rank;
 }
-function sortedForNav(records) {
+function sortedForNav(records, byDeclaredType) {
+  const settings = byDeclaredType && AppState.workspace ? AppState.workspace.settings : null;
+  const typeRank = (r) => (byDeclaredType ? declaredTypeRank(settings, r) : 0);
   const label = (r) => String(r.name !== undefined && r.name !== null && r.name !== '' ? r.name : r.id);
   return (records || [])
     .slice()
     .sort(
       (a, b) =>
         navKindRank(a.kind) - navKindRank(b.kind) ||
+        typeRank(a) - typeRank(b) ||
         label(a).localeCompare(label(b), undefined, { sensitivity: 'base', numeric: true }) ||
         (a.reference < b.reference ? -1 : a.reference > b.reference ? 1 : 0)
     );
@@ -21120,11 +21378,16 @@ function renderTreeNodeHtml(record, level) {
   } else {
     html += '<span class="tree-toggle tree-toggle-empty" aria-hidden="true">▸</span>';
   }
+  // a typed row says its type (three letters of the label, the label and the kind in the tooltip); every other row says its kind
+  const typedLook =
+    typeof record.type === 'string'
+      ? nodeTypeLookOf(AppState.workspace ? AppState.workspace.settings : null, record)
+      : null;
   html +=
     '<span class="tree-node-kind" title="' +
-    escapeHtml(record.kind) +
+    escapeHtml(typedLook ? typedLook.label + ' (' + record.kind + ')' : record.kind) +
     '">' +
-    escapeHtml(kindAbbreviation(record.kind)) +
+    escapeHtml(typedLook ? typeAbbreviation(typedLook) : kindAbbreviation(record.kind)) +
     '</span>';
   html +=
     '<span class="tree-node-label" title="' +
@@ -21140,7 +21403,7 @@ function renderTreeNodeHtml(record, level) {
   html += '</div>';
   if (hasChildren && isExpanded) {
     html += '<div class="tree-node-children" role="group" id="' + groupId + '">';
-    for (const child of sortedForNav(record.children)) {
+    for (const child of sortedForNav(record.children, true)) {
       html += renderTreeNodeHtml(child, level + 1);
     }
     html += '</div>';
@@ -21199,7 +21462,7 @@ function renderTreeBranchHtml(branchKey, title, category, elements, isExpanded, 
         (showAddButton ? 'No elements yet — use "+ Add" above to create one.' : 'No elements.') +
         '</div>';
     } else {
-      for (const el of sortedForNav(elements)) {
+      for (const el of sortedForNav(elements, true)) {
         html += renderTreeNodeHtml(el, 1);
       }
     }
@@ -21224,10 +21487,10 @@ function renderElementsNavHtml(showAddButton) {
   const visible = [];
   const collect = (record) => {
     visible.push(recordKey(record));
-    if (AppState.expanded.has(recordKey(record))) sortedForNav(record.children).forEach(collect);
+    if (AppState.expanded.has(recordKey(record))) sortedForNav(record.children, true).forEach(collect);
   };
-  if (treeExpandedApplications) sortedForNav(appElements).forEach(collect);
-  if (treeExpandedEnvironments) sortedForNav(techElements).forEach(collect);
+  if (treeExpandedApplications) sortedForNav(appElements, true).forEach(collect);
+  if (treeExpandedEnvironments) sortedForNav(techElements, true).forEach(collect);
   const selected = elementSelection();
   resolveNavActive(visible, selected.kind === 'element' ? nodeKey(selected.key, selected.layer) : null);
   navTabStopGiven = false;
@@ -23499,6 +23762,40 @@ function validateNewReplaces(record, value) {
   return { valid: true, value: trimmed };
 }
 
+/** Whether the create form offers a Type: the technology and the application layers. */
+function typeFieldShownFor(category) {
+  return category === 'technology' || category === 'application';
+}
+
+/**
+ * The row Type of the create form: a free text with the declared types as suggestions (the types the parent holds when its type declares `holds`, else every declared
+ * type; none in a workspace that declares no type), and, when the workspace declares some, a hint that a word not declared is accepted. Every name is escaped.
+ */
+function renderCreateTypeRowHtml(sel) {
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  const declared = Array.from(declaredNodeTypesOf(settings).keys());
+  let suggested = declared;
+  if (sel.createMode === 'child') {
+    const held = typesHeldBy(settings, findElementRecord(sel.parentReference));
+    if (held !== null) suggested = held;
+  }
+  let html =
+    '<div class="field-row"><label class="field-label" for="create-type-input">Type</label><span class="field-value">' +
+    '<input type="text" id="create-type-input"' +
+    (declared.length > 0 ? ' list="create-type-options"' : '') +
+    '>';
+  if (declared.length > 0) {
+    html +=
+      '<datalist id="create-type-options">' +
+      suggested.map((name) => '<option value="' + escapeHtml(name) + '">').join('') +
+      '</datalist>' +
+      '<span class="field-hint" id="create-type-hint">Optional. A type that is not declared in `settings.node-types` is accepted (declared: ' +
+      declared.map((name) => escapeHtml(name)).join(', ') +
+      ').</span>';
+  }
+  return html + '</span></div>';
+}
+
 /**
  * The create form (TDD-0010 DEC-1/DEC-2) — one shared template for both
  * `createMode`s. `sel` is `AppState.selection` itself (`{kind:'create',
@@ -23535,6 +23832,7 @@ function renderCreateElementFormHtml(sel) {
     '<input type="text" id="create-id-input">' +
     '<span class="inline-error" id="create-id-error"></span>' +
     '</span></div>';
+  if (typeFieldShownFor(sel.category)) html += renderCreateTypeRowHtml(sel);
   html +=
     '<div class="field-row"><label class="field-label" for="create-name-input">Name</label><span class="field-value">' +
     '<input type="text" id="create-name-input">' +
@@ -28678,6 +28976,13 @@ function diagramItemText(item, show, layer, focalReference, source) {
   const state = context ? null : changeStateOfItem(item);
   const look = stereotypeLookOf(stereotypes, state);
   const name = record ? record.name || record.id : item.reference;
+  // the bracket of the box is the one of its type, the kind when it writes none and the workspace declares nothing; the marks only when a type is written or declared
+  const typeSettings = AppState.workspace ? AppState.workspace.settings : null;
+  const look3 = nodeTypeLookOf(typeSettings, record);
+  const marks =
+    record && (typeof record.type === 'string' || declaredNodeTypesOf(typeSettings).has(look3.name))
+      ? { type: look3.name, shape: NODE_TYPE_SHAPES.indexOf(look3.shape) === -1 ? null : look3.shape }
+      : null;
   // with the future the plateau drawn is the base: the plateau compared with is the next one, and what a moved, split or merged box replaces is in the plateau drawn
   const future = source ? !!(source.comparison && source.comparison.future) : layerCompareIsFuture();
   const withThat = future ? 'the plateau that overrides the one drawn' : 'the plateau it is compared with';
@@ -28729,12 +29034,13 @@ function diagramItemText(item, show, layer, focalReference, source) {
     badges: look.styled,
     look,
     state,
+    marks,
     name,
     title: state === null ? name : CHANGE_GLYPHS[state] + ' ' + name + identitySuffix(item, state),
     suffix: state === null ? '' : identitySuffix(item, state),
     sub:
       (record
-        ? '[' + record.kind + (show && show.qualifiers && qualifiers.length ? ': ' + qualifiers.join(', ') : '') + ']'
+        ? '[' + look3.bracket + (show && show.qualifiers && qualifiers.length ? ': ' + qualifiers.join(', ') : '') + ']'
         : '') + hidden,
     description,
     tooltip:
@@ -28995,6 +29301,16 @@ function diagramBadgesSvg(row, x, y) {
 }
 
 /** The classes and the style attribute a styled box carries (nothing for a box whose stereotypes style nothing). */
+/** The marks of a type on a box: its name, and a declared shape of a leaf box (`dg-shape-NAME`); nothing for a box that writes no type and whose kind is not declared. */
+function diagramTypeMarks(marks, leaf) {
+  if (!marks) return { classes: '', attributes: '' };
+  const shape = leaf && marks.shape ? marks.shape : null;
+  return {
+    classes: shape ? ' dg-shape-' + shape : '',
+    attributes: ' data-type="' + escapeHtml(marks.type) + '"' + (shape ? ' data-shape="' + shape + '"' : '')
+  };
+}
+
 function diagramLookAttributes(look) {
   const vars = styleVarsText(look.vars);
   return {
@@ -29455,6 +29771,7 @@ function renderDiagramSvg(layout, result, focalReference, options) {
         (text.state ? ' dg-chg-' + text.state : '') +
         (overFill ? ' dg-over-fill' : '') +
         '"' +
+        diagramTypeMarks(text.marks, false).attributes +
         lookStyle +
         common +
         '><title>' +
@@ -29535,8 +29852,10 @@ function renderDiagramSvg(layout, result, focalReference, options) {
         (item.ghost ? ' dg-ghost' : '') +
         (folded ? ' dg-folded' : '') +
         look.classes +
+        diagramTypeMarks(text.marks, true).classes +
         (text.state ? ' dg-chg-' + text.state : '') +
         '"' +
+        diagramTypeMarks(text.marks, true).attributes +
         look.style +
         common +
         '><title>' +
@@ -38112,6 +38431,7 @@ function handleAppClick(e) {
       const category = sel.category;
       const kindSelect = document.getElementById('create-kind-select');
       const idInput = document.getElementById('create-id-input');
+      const typeInput = document.getElementById('create-type-input');
       const nameInput = document.getElementById('create-name-input');
       const descriptionInput = document.getElementById('create-description-input');
 
@@ -38125,6 +38445,7 @@ function handleAppClick(e) {
         layer: category,
         kind: kindSelect ? kindSelect.value : '',
         id: idInput ? idInput.value : '',
+        type: normalizeOptionalText(typeInput ? typeInput.value : ''),
         name: normalizeOptionalText(nameInput ? nameInput.value : ''),
         description: normalizeOptionalText(descriptionInput ? descriptionInput.value : '')
       });
@@ -38145,6 +38466,7 @@ function handleAppClick(e) {
       const category = sel.category;
       const kindSelect = document.getElementById('create-kind-select');
       const idInput = document.getElementById('create-id-input');
+      const typeInput = document.getElementById('create-type-input');
       const nameInput = document.getElementById('create-name-input');
       const descriptionInput = document.getElementById('create-description-input');
       const attachUnderInput = document.getElementById('create-attach-under-input');
@@ -38218,6 +38540,7 @@ function handleAppClick(e) {
             headerKind: chosenKind,
             attachUnderReference: attachUnder,
             id,
+            type: normalizeOptionalText(typeInput ? typeInput.value : ''),
             name,
             description
           },

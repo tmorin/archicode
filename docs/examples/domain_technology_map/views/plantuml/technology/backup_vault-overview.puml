@@ -1,0 +1,27 @@
+@startuml backup_vault-overview
+title Node - Vault - Overview
+skinparam defaultTextAlignment center
+skinparam defaultTextAlignment<<atomic>> center
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+hide stereotype
+<style>
+.composite {
+BackgroundColor: transparent
+LineColor: darkgray
+LineStyle: 5
+FontStyle: normal
+}
+</style>
+rectangle backup as "Backup site\n[environment]" <<composite>> {
+rectangle backup.vault <<node>> <<atomic>> [
+Vault
+[node]
+]
+}
+rectangle datacentre <<environment>> <<atomic>> [
+Datacentre
+[environment]
+]
+datacentre --> backup.vault : ships snapshots to
+@enduml

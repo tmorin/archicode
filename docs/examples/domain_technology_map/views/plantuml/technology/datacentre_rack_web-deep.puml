@@ -1,0 +1,36 @@
+@startuml datacentre_rack_web-deep
+title Node - Web server - Deep View
+skinparam defaultTextAlignment center
+skinparam defaultTextAlignment<<atomic>> center
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+hide stereotype
+<style>
+.composite {
+BackgroundColor: transparent
+LineColor: darkgray
+LineStyle: 5
+FontStyle: normal
+}
+</style>
+rectangle datacentre as "Datacentre\n[environment]" <<composite>> {
+rectangle datacentre.edge as "Edge\n[node]" <<composite>> {
+rectangle datacentre.edge.balancer <<node>> <<atomic>> [
+Balancer
+[node]
+]
+}
+rectangle datacentre.rack as "Rack\n[node]" <<composite>> {
+rectangle datacentre.rack.db <<node>> <<atomic>> [
+Database server
+[node]
+]
+rectangle datacentre.rack.web <<node>> <<atomic>> [
+Web server
+[node]
+]
+}
+}
+datacentre.edge.balancer --> datacentre.rack.web : routes to
+datacentre.rack.web --> datacentre.rack.db : queries
+@enduml

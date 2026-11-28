@@ -1,0 +1,36 @@
+@startuml datacentre_rack_db-deep
+title Node - Database server - Deep View
+skinparam defaultTextAlignment center
+skinparam defaultTextAlignment<<atomic>> center
+skinparam wrapWidth 200
+skinparam maxMessageSize 150
+hide stereotype
+<style>
+.composite {
+BackgroundColor: transparent
+LineColor: darkgray
+LineStyle: 5
+FontStyle: normal
+}
+</style>
+rectangle backup as "Backup site\n[environment]" <<composite>> {
+rectangle backup.vault <<node>> <<atomic>> [
+Vault
+[node]
+]
+}
+rectangle datacentre as "Datacentre\n[environment]" <<composite>> {
+rectangle datacentre.rack as "Rack\n[node]" <<composite>> {
+rectangle datacentre.rack.db <<node>> <<atomic>> [
+Database server
+[node]
+]
+rectangle datacentre.rack.web <<node>> <<atomic>> [
+Web server
+[node]
+]
+}
+}
+datacentre.rack.db --> backup.vault : ships snapshots to
+datacentre.rack.web --> datacentre.rack.db : queries
+@enduml
