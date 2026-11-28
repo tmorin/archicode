@@ -223,6 +223,22 @@ class TechnologyTypedNodesTest {
     }
 
     @Test
+    void shouldFollowTheDepthOfThePathOfIdsInTheDetailedAndTheDeepViews() {
+        for (val folder : List.of(typed(), twin())) {
+            val drawn = generated(folder);
+            val prefix = "plantuml/technology/";
+            // `prod.dc.k8s.web-vm` is the path of four ids: two levels below `prod.dc`
+            val detailed = structure(drawn.get(prefix + "prod_dc-detailed.puml"));
+            assertTrue(detailed.contains("box prod.dc.k8s"), detailed);
+            assertTrue(detailed.contains("box prod.dc.db_vm"), detailed);
+            assertFalse(detailed.contains("prod.dc.k8s.web_vm"), detailed);
+            val deep = structure(drawn.get(prefix + "prod_dc-deep.puml"));
+            assertTrue(deep.contains("box prod.dc.k8s.web_vm"), deep);
+            assertTrue(deep.contains("box prod.dc.k8s.app_vm"), deep);
+        }
+    }
+
+    @Test
     void shouldDrawTheStereotypeTheBracketTheShapeAndTheTitleOfTheTypes() {
         val typed = generated(typed());
         val twin = generated(twin());
