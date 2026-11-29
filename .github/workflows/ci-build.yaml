@@ -136,7 +136,7 @@ jobs:
           name: java-coverage-report
           path: target/jacoco-report
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 3
       - name: "Keep the manual for the website"
         # `./mvnw verify` writes the manual (target/generated-docs); the publishing steps of Build skip the manual
         # (`-Dplugin.asciidoctor.skip`), so the website takes this one, the one that passed. Tags only, as the website.
@@ -148,7 +148,7 @@ jobs:
           # .asciidoctor/diagram is in the folder, and the website copied it
           include-hidden-files: true
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   Page:
     # The editor page and the scripts: Prettier, ESLint, the node unit suite with the coverage of the editor script, and the
@@ -220,7 +220,7 @@ jobs:
             target/editor-coverage/uncovered-functions.txt
             target/editor-coverage/uncovered-lines.txt
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 3
       - name: "Check the time budget of the kernel"
         # the one test of the node suite that judges a time (the first `quiet` and `apply_patches` at 591 elements against
         # 82, as a ratio), skipped in the suite because a ratio is only the kernel's on a quiet machine: it runs here
@@ -351,7 +351,7 @@ jobs:
           name: e2e-results-${{ matrix.project }}
           path: target/e2e
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 3
 
   Build:
     # The name other things rely on (the check a pull request may require, the `needs` of Release): green when each of the
@@ -657,7 +657,7 @@ jobs:
           name: ${{ steps.collect.outputs.artifact }}
           path: native-dist/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 3
 
   Release:
     # Puts the binaries of every target and SHA256SUMS on a DRAFT release (.github/scripts/release-draft.sh: a new
