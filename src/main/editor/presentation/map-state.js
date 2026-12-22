@@ -126,20 +126,9 @@ function currentMapState() {
     pinned: known(state.pinned),
     hidden: known(state.hidden)
   };
-  // the relationships ticked that the model drawn has (the plateau, and the one compared with); the technology layer has none
-  if (layer === 'application' && mapLinks.length)
-    mapState.links = drawnLinkEntries(mapLinks, [
-      AppState.index.application,
-      AppState.baseline && AppState.baseline.index.application
-    ]);
-  // the relationships drawn heavy that the model drawn has; the others are dropped, never told (DEC-3)
-  if (layer === 'application' && mapHighlight.length) {
-    const highlight = drawnLinkEntries(mapHighlight, [
-      AppState.index.application,
-      AppState.baseline && AppState.baseline.index.application
-    ]);
-    if (highlight.length) mapState.highlight = highlight;
-  }
+  // the relationships ticked and drawn heavy, as asked: the kernel drops those the model drawn (the plateau and the one compared with) lacks; the technology layer has none
+  if (layer === 'application' && mapLinks.length) mapState.links = mapLinks;
+  if (layer === 'application' && mapHighlight.length) mapState.highlight = mapHighlight;
   return mapState;
 }
 

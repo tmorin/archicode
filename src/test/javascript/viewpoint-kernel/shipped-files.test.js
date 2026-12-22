@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp, makeDirHandle } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
@@ -157,12 +158,12 @@ test('every plateau of a workspace that has plateaus is opened, each compared wi
 for (const file of workspaceFilesUnderAnotherName()) {
   test(file + ' opens in the editor as a .archicode.yaml', async () => {
     const reason = exceptions().get(file);
-    const mem = memFolder({ '.archicode.yaml': fs.readFileSync(path.join(REPO, file), 'utf8') });
-    const sandbox = createApp();
-    const state = sandbox.__state();
-    state.folder = { handle: mem.handle, name: 'ws' };
-    state.permissionState = 'granted';
-    await sandbox.loadWorkspace(mem.handle);
+    const { state } = await openLayered(
+      createApp,
+      memFolder,
+      { '.archicode.yaml': fs.readFileSync(path.join(REPO, file), 'utf8') },
+      { kernel: false }
+    );
     const problems = problemsOf(state);
     if (reason !== undefined)
       assert.ok(problems.length > 0, file + ' is listed as an exception (' + reason + ') but opens');

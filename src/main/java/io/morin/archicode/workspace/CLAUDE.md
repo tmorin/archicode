@@ -52,7 +52,7 @@ Rules for finding the manifests, building the tree of plateaus, loading a platea
 
 ## The kernel
 
-- Six entry points: `compute` (views), `apply_facet`, `apply_patches` (the patches of a layer), `states` (the seven state words, said once; `KernelStates` and the page read it), `quiet` (which elements of a layer have nothing to draw, all in one call; the editor greys them in its tree; the command line does not use it and `ViewpointKernel` does not expose it) and `compare`.
+- Seven entry points: `compute` (views), `compute_many` (several views of one model in one call: `requests: [{focal?, viewpoint?}]`, an answer of `compute` for each; the command line draws the views of a workspace with it and the editor marks its element tabs with it), `apply_facet`, `apply_patches` (the patches of a layer), `states` (the seven state words, said once; `KernelStates` and the page read it), `quiet` (which elements of a layer have nothing to draw, all in one call; the editor greys them in its tree; the command line does not use it and `ViewpointKernel` does not expose it) and `compare`.
 
 ## Other rules of both tools
 

@@ -23,6 +23,24 @@ function modelsAreThoseOf(entry) {
   return entry.index === AppState.index && entry.baselineIndex === (AppState.baseline ? AppState.baseline.index : null);
 }
 
+/** How many drawings a host keeps, the most recently shown first. */
+const DIAGRAM_SCENES_MAX = 6;
+
+/** The entry of `diagramCache` for `key` made from the models now, moved to the front; null when there is none. */
+function diagramCacheFind(key) {
+  const at = diagramCache.findIndex((entry) => entry.key === key && modelsAreThoseOf(entry));
+  if (at < 0) return null;
+  const [entry] = diagramCache.splice(at, 1);
+  diagramCache.unshift(entry);
+  return entry;
+}
+
+/** Puts a computed drawing at the front of `diagramCache` (an entry of the same key is replaced), drops the entries of other models and those past the sixth. */
+function diagramCacheStore(key, scene, models) {
+  const kept = diagramCache.filter((entry) => entry.key !== key && modelsAreThoseOf(entry));
+  diagramCache = [Object.assign({ key, scene }, models)].concat(kept).slice(0, DIAGRAM_SCENES_MAX);
+}
+
 /** The part of a cache key that tells which models a kernel input is made from and with what knobs; `comparison` is `comparisonState()`. */
 function modelsKey(comparison, facet) {
   return [
@@ -254,21 +272,12 @@ function viewDiagramRecipe(view, index, host, baselineIndex) {
       pinned: known(properties.pinned),
       hidden: known(properties.hidden)
     };
-    // issue #143: the relationships of a Map of the application layer that the model drawn has (the one compared with too)
+    // the relationships of a Map of the application layer, as asked: the kernel drops those the model drawn lacks
     if (layer === 'application') {
       const asked = linkEntriesOf(properties.links).entries;
-      if (asked.length)
-        recipe.mapState.links = drawnLinkEntries(asked, [
-          index.application,
-          baselineIndex ? baselineIndex.application : null
-        ]);
-      // the highlight the model drawn has; one it lacks is dropped and never makes "nothing is drawn" (DEC-3)
+      if (asked.length) recipe.mapState.links = asked;
       const wanted = linkEntriesOf(properties.highlight, 'highlight').entries;
-      if (wanted.length)
-        recipe.mapState.highlight = drawnLinkEntries(wanted, [
-          index.application,
-          baselineIndex ? baselineIndex.application : null
-        ]);
+      if (wanted.length) recipe.mapState.highlight = wanted;
     }
   } else {
     recipe.reference = properties.element;
@@ -358,7 +367,9 @@ function mountDiagramIfNeeded() {
       recipe.host === 'main' &&
       recipe.layer === 'application' &&
       mapLinks.length &&
-      !(mapState.links || []).length
+      ![AppState.index.application, AppState.baseline && AppState.baseline.index.application].some(
+        (model) => model && mapLinks.some((entry) => linkEntryExists(entry, model))
+      )
       ? 'none of the relationships ticked is in this plateau.'
       : ''
   );
@@ -366,8 +377,9 @@ function mountDiagramIfNeeded() {
     showDiagramScene(nothing);
     return;
   }
-  if (diagramCache && diagramCache.key === key && modelsAreThoseOf(diagramCache)) {
-    showDiagramScene(Object.assign({}, diagramCache.scene));
+  const kept = diagramCacheFind(key);
+  if (kept) {
+    showDiagramScene(Object.assign({}, kept.scene));
     return;
   }
   const { input } = buildKernelInput(
@@ -406,7 +418,7 @@ function mountDiagramIfNeeded() {
         showDiagramScene(scene);
         return;
       } // a message (an error, a facet that removes the element) is shown, not kept
-      diagramCache = Object.assign({ key, scene }, models);
+      diagramCacheStore(key, scene, models);
       showDiagramScene(Object.assign({}, scene));
     } catch (e) {
       console.error('Diagram failed', e);
@@ -721,6 +733,15 @@ function renderOpenAsDiagramButtonHtml(record) {
   );
 }
 
+/** A number for each drawing shown (`diagramScene` is replaced by each one, never changed in place): the greyed rows of the tree of the map read it. 0 for none. */
+const treeSceneIds = new WeakMap();
+let treeSceneCount = 0;
+function treeSceneId() {
+  if (!diagramScene) return 0;
+  if (!treeSceneIds.has(diagramScene)) treeSceneIds.set(diagramScene, ++treeSceneCount);
+  return treeSceneIds.get(diagramScene);
+}
+
 /** The elements of the layer the Map draws, each with what the map does with it: Pin keeps only what touches it, Hide leaves it out. */
 function renderMapScopeHtml() {
   const layer = mapLayer();
@@ -734,25 +755,37 @@ function renderMapScopeHtml() {
   // one tab stop for the whole tree: the row the user was on, or the first one
   resolveNavActive(visible);
   navTabStopGiven = false;
-  let html =
-    '<div class="nav-section map-scope">' +
-    renderNavHeaderHtml(MAP_PAGE_TITLES[layer], renderNavToolsHtml(layer)) +
-    '<div class="map-scope-hint" id="map-scope-hint">Pin (P) keeps only what touches an element. The eye (H) leaves it out. Greyed rows are not on the map.</div>';
-  treeComparison = comparisonForTrees();
-  try {
-    html += roots.length
-      ? '<div role="tree" aria-label="' +
-        (layer === 'technology' ? 'Technology' : 'Application') +
-        ' elements of the map" aria-describedby="map-scope-hint">' +
-        sortedForNav(roots)
-          .map((r) => renderMapScopeNodeHtml(r, 1))
-          .join('') +
-        '</div>'
-      : '<div class="tree-empty">No elements.</div>';
-  } finally {
-    treeComparison = null;
-  }
-  return html + '</div>';
+  // The key: what both trees share (`treeInputsKey`), the layer, the pins and the hidden elements the rows read (`mapStateOf`), and the drawing, which the greyed rows read
+  // (`mapElementIsOnMap`); the facet and the comparison as the other tree has them (a row reads the facet through the drawing only).
+  const state = mapStateOf(layer);
+  const key = [
+    treeInputsKey(),
+    layer,
+    JSON.stringify([state.pinned, state.hidden]),
+    treeSceneId(),
+    AppState.workspace ? modelsKey(comparisonState(), null) : ''
+  ].join('|');
+  return treeHtmlMemo('map-scope', key, () => {
+    let html =
+      '<div class="nav-section map-scope">' +
+      renderNavHeaderHtml(MAP_PAGE_TITLES[layer], renderNavToolsHtml(layer)) +
+      '<div class="map-scope-hint" id="map-scope-hint">Pin (P) keeps only what touches an element. The eye (H) leaves it out. Greyed rows are not on the map.</div>';
+    treeComparison = comparisonForTrees();
+    try {
+      html += roots.length
+        ? '<div role="tree" aria-label="' +
+          (layer === 'technology' ? 'Technology' : 'Application') +
+          ' elements of the map" aria-describedby="map-scope-hint">' +
+          sortedForNav(roots)
+            .map((r) => renderMapScopeNodeHtml(r, 1))
+            .join('') +
+          '</div>'
+        : '<div class="tree-empty">No elements.</div>';
+    } finally {
+      treeComparison = null;
+    }
+    return html + '</div>';
+  });
 }
 
 /** Is the element on the map as it is drawn now: as a box, or inside a box that is folded? Null while no drawing says (computing, fallback). */

@@ -58,7 +58,7 @@ const settle = async () => {
  * One fixture opened as the editor opens it, with the kernel and the rows of the comparison metered. `calls` and `rowReads` are read and reset by `step`.
  * The kernel entries are wrapped on the object the page holds (`loadedKernel`), so every call the page makes is counted, whoever makes it.
  */
-async function open(fixture) {
+async function openMetered(fixture) {
   const page = await startPage({ dir: fixture.dir });
   const sandbox = page.sandbox;
   sandbox.__clock = () => performance.now();
@@ -108,7 +108,7 @@ async function open(fixture) {
 
 /** Every step of the scenario, in order, on one fixture: what the editor does when a workspace is opened and read. */
 async function scenario(fixture, options) {
-  const ctx = await open(fixture);
+  const ctx = await openMetered(fixture);
   const { page, sandbox, state, step } = ctx;
   if (options && options.patch) run(sandbox, options.patch);
   const steps = {};
@@ -329,15 +329,20 @@ test('#118: the first render of an element through a facet is at most three `com
   assert.deepEqual(callsDiffer('first', small.steps.first.calls, large.steps.first.calls), []);
 });
 
-test('#118: a Map is one `compute` a render, folded and unfolded, in both layers: the boxes grow, the calls do not', async () => {
+test('#118: a Map is one `compute` the first time it is drawn and none when it is seen again, folded and unfolded, in both layers: the boxes grow, the calls do not', async () => {
   const { small, large } = await measure();
   for (const m of [small, large]) {
-    for (const key of ['application', 'technology']) {
+    // the page opens on the Map of the application layer, so the comparison draws it; the page Applications then shows the drawing the cache kept
+    assert.equal(m.steps.compare.calls.compute, 1, m.fixture.name + ': the comparison draws the application Map once');
+    for (const [key, computes] of [
+      ['application', 0],
+      ['technology', 1]
+    ]) {
       const folded = m.steps[key + 'Map'];
       assert.deepEqual(
         folded.calls,
-        Object.assign({}, NOTHING, { compute: 1 }),
-        m.fixture.name + ' ' + key + ': the folded Map is one `compute`'
+        Object.assign({}, NOTHING, { compute: computes }),
+        m.fixture.name + ' ' + key + ': the folded Map is ' + computes + ' `compute`'
       );
       const unfolds = m.steps[key + 'Unfolds'];
       assert.ok(unfolds.length >= 1, m.fixture.name + ' ' + key + ': the Map has something to unfold');
@@ -483,14 +488,16 @@ test('#118: the times of each step at both sizes are recorded', async (t) => {
 // What the kernel did in a step, in ms, for an entry. `quiet` and `apply_patches` (issue #125, run 0143) took 19 and 18 times longer at 591 elements than at 82 (7.2 times more), because
 // each `quiet` view rebuilt what every other one reads and each `REMOVE` read the whole graph twice; they now take 8 and 5 times longer on the first pair of a process, and 10 to 11 and 12 to 13
 // times on the pairs that follow it (run 0173: the small pair is faster once the WebAssembly is compiled, the large one is not), which are the ones the budget judges. The limit of 16 sits between
-// 13 and the 18 and 19 of the old kernel (measured on its first pair only; warm, its small pair is faster, so its ratio can only be higher).
+// 13 and the 18 and 19 of the old kernel (measured on its first pair only; warm, its small pair is faster, so its ratio can only be higher). `apply_patches` no longer walks the whole document
+// for each patch: five measures of the best times on a quiet machine read 8.3 to 8.9 times (3.6 to 3.7 ms at 82 elements, 31 to 33 ms at 591), against 18 for the old kernel, so its limit is 12
+// (the `quiet` one stays at 16: it reads 10.3 to 10.9).
 // A shared runner (CI) does not scale like a developer's machine: the first run of CI of wave 019 measured `apply_patches` at 11.8 ms at 82 elements, as here, and 180.6 ms at 591
 // elements, where here it takes 69 (15.3 times, 6.7 here), the kernel being the same: the large pair spills out of the caches there. The limits are twice as wide when `CI` is set; the
 // old kernel still fails them on a runner, where it is slower still, and the numbers are in the diagnostics of every run.
 const CI_SLACK = process.env.CI ? 2 : 1;
 const TIME_BUDGET = [
   { label: 'first `quiet`', step: 'first', entry: 'quiet', ratio: 16 },
-  { label: '`apply_patches` of the plateau drawn', step: 'draw', entry: 'applyPatches', ratio: 16 }
+  { label: '`apply_patches` of the plateau drawn', step: 'draw', entry: 'applyPatches', ratio: 12 }
 ];
 
 /** The problems of a kernel entry whose time grows faster than the elements: as sentences. */

@@ -7,34 +7,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain } = require('./harness');
+const { memFolder, lineDiff } = require('./mem-folder');
 const { inPlateau, layeredFiles, openLayered } = require('./layered-folders');
-
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(original, after) {
-  const a = original.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
+const { click } = require('./library-page');
 
 // ---- the same invented manifests written in the three ways: double quotes, single quotes, none ----
 
@@ -110,7 +86,7 @@ const path = (file) => 'plateaus/20_target/' + file;
 const disk = (text) => inPlateau('target', text);
 
 /** The workspace opened as the editor opens a folder, as layers (see layered-folders.js: siblings over an empty baseline), the target drawn and compared with the base. */
-async function open(files, baseFiles) {
+async function openFolder(files, baseFiles) {
   return openLayered(
     createApp,
     memFolder,
@@ -121,15 +97,6 @@ async function open(files, baseFiles) {
 const saved = (mem, file) => mem.files.get(path(file)).text;
 /** The names of the target files whose text is not the original. */
 const changed = (mem, files) => Object.keys(files).filter((file) => saved(mem, file) !== disk(files[file]));
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
-}
 
 for (const style of ['double', 'single']) {
   const q = STYLES[style];
@@ -141,7 +108,7 @@ for (const style of ['double', 'single']) {
       ': the new parent and the references are written with them, no replaces is written, and nothing else differs',
     async () => {
       const files = manifests(style);
-      const { sandbox, state, mem } = await open(files, before(style));
+      const { sandbox, state, mem } = await openFolder(files, before(style));
       const result = sandbox.commitMoveElement('depot.stock', 'application', 'hall');
       assert.deepEqual(plain(result), { ok: true, reference: 'hall.stock' });
       await sandbox.saveAllChanges();
@@ -194,7 +161,7 @@ for (const style of ['double', 'single']) {
       ': the id, the parents of the files below it and the references that follow keep their quotes',
     async () => {
       const files = manifests(style);
-      const { sandbox, mem } = await open(files);
+      const { sandbox, mem } = await openFolder(files);
       sandbox.commitElementEdit('depot.stock', (node) => {
         node.id = 'store';
         return { renamedTo: { from: 'depot.stock', to: 'depot.store' } };
@@ -214,7 +181,7 @@ for (const style of ['double', 'single']) {
 
   test('"Write replaces", a file with ' + name + ': the one `replaces` added is written with them', async () => {
     const files = manifests(style);
-    const { sandbox, mem } = await open(files, before(style));
+    const { sandbox, mem } = await openFolder(files, before(style));
     click(sandbox, {
       'data-action': 'accept-candidate',
       'data-layer': 'application',
@@ -235,7 +202,7 @@ for (const style of ['double', 'single']) {
 
 test('a file with strings that are not quoted stays that way: the moved parent and the references are written plain', async () => {
   const files = manifests('plain');
-  const { sandbox, mem } = await open(files, before('plain'));
+  const { sandbox, mem } = await openFolder(files, before('plain'));
   assert.equal(sandbox.commitMoveElement('depot.stock', 'application', 'hall').ok, true);
   await sandbox.saveAllChanges();
   assert.deepEqual(changed(mem, files), ['app.depot.stock.yaml', 'app.hall.picker.yaml']);
@@ -266,7 +233,7 @@ test('a file that mixes the two: a line that is rewritten keeps its own style, a
     '# end of shelves',
     "  replaces:\n    - 'depot.crates'\n# end of shelves"
   );
-  const { sandbox, mem } = await open(files, before('double'));
+  const { sandbox, mem } = await openFolder(files, before('double'));
   assert.equal(sandbox.commitMoveElement('depot.stock', 'application', 'hall').ok, true);
   await sandbox.saveAllChanges();
   assert.deepEqual(lineDiff(disk(files['app.hall.picker.yaml']), saved(mem, 'app.hall.picker.yaml')), {
@@ -340,7 +307,7 @@ test("a text that needs quotes keeps the emitter's, a number or a boolean is nev
 test('an edit that writes no string, and a save that changes nothing, leave every file byte for byte as it was', async () => {
   for (const style of ['double', 'single', 'plain']) {
     const files = manifests(style);
-    const { sandbox, mem } = await open(files);
+    const { sandbox, mem } = await openFolder(files);
     // nothing edited: nothing written
     assert.equal(mem.writes.length, 0);
     // every file read and written again by the line-preserving save

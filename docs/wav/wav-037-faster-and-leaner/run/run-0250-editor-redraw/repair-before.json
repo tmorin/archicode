@@ -1,0 +1,40 @@
+{
+  "created": "2026-12-22T04:25:25Z",
+  "scope": [
+    "docs/wav/wav-037-faster-and-leaner/prg-037-faster-and-leaner.md",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/pln-0249-node-type-rules-pilot.md",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/prg-0249-node-type-rules-pilot.md",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/repair-before.json",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/run-0249-node-type-rules-pilot.md",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/suite-result.json",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/tdd-0249-node-type-rules-pilot.md",
+    "docs/wav/wav-037-faster-and-leaner/run/run-0249-node-type-rules-pilot/wbs-0249-node-type-rules-pilot.md",
+    "docs/wav/wav-037-faster-and-leaner/state.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P3-1.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P3-2.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P3-3.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P3-4.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P3-5.json",
+    "docs/wav/wav-037-faster-and-leaner/wav-037-faster-and-leaner.md",
+    "src/main/editor/application/folder-session.js",
+    "src/main/editor/application/plateau-choice.js",
+    "src/main/editor/composition/events.js",
+    "src/main/editor/model/ui-state.js",
+    "src/main/editor/names.json",
+    "src/main/editor/presentation/diagram-page.js",
+    "src/main/editor/presentation/diagram-state.js",
+    "src/main/editor/presentation/left-panel.js",
+    "src/test/e2e/redraw-timing.spec.js",
+    "src/test/javascript/viewpoint-kernel/diagram-scene-cache.test.js",
+    "src/test/javascript/viewpoint-kernel/editor-odds-and-ends.test.js",
+    "src/test/javascript/viewpoint-kernel/library-view-diagram.test.js",
+    "src/test/javascript/viewpoint-kernel/styles.test.js",
+    "src/test/javascript/viewpoint-kernel/tree-html-memo.test.js",
+    "src/test/javascript/viewpoint-kernel/ui-fixes.test.js"
+  ],
+  "start_point": "4eb8dce",
+  "trees": {
+    "main": "27717214d5279142966f4ac863d30e14efd0c175"
+  },
+  "untouchable": []
+}

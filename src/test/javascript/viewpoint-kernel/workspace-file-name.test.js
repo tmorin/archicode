@@ -21,7 +21,7 @@ function app() {
   return sandbox;
 }
 
-async function open(files, directories) {
+async function openPicking(files, directories) {
   const mem = memFolder(files);
   for (const directory of directories || []) mem.mkdir(directory);
   const sandbox = app();
@@ -37,7 +37,7 @@ const KIND_OF_FAILURE = { unreadable: 'unreadable', renamed: 'renamed', content:
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const { sandbox, state } = await open(c.files, c.directories);
+    const { sandbox, state } = await openPicking(c.files, c.directories);
     if (c.expect.error !== undefined) {
       assert.equal(state.fatalError, c.expect.error.replace('${sentence}', DOCUMENT.sentence));
       assert.equal(state.workspace, null);
@@ -67,7 +67,7 @@ for (const c of DOCUMENT.cases) {
 }
 
 test('a folder with neither file is the error it always was, not the sentence', async () => {
-  const { state } = await open({ 'notes.yaml': 'a: 1\n' });
+  const { state } = await openPicking({ 'notes.yaml': 'a: 1\n' });
   assert.match(state.fatalError, /^Could not read\/parse \.archicode\.yaml: /);
 });
 

@@ -7,7 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
+import io.morin.archicode.cli.ErrorOutput;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.file.Files;
@@ -56,6 +57,9 @@ class StoriesNotEmptyTest {
     @Inject
     CommandLine.IFactory factory;
 
+    @Inject
+    ErrorOutput errorOutput;
+
     @TempDir
     Path dir;
 
@@ -81,7 +85,7 @@ class StoriesNotEmptyTest {
         val args = new ArrayList<>(List.of("--workspace", workspace.resolve(".archicode.yaml").toString()));
         args.addAll(List.of("stories", "generate"));
         args.addAll(List.of(more));
-        val exit = new CommandLine(ArchiCode.class, factory).execute(args.toArray(String[]::new));
+        val exit = CliHarness.run(factory, errorOutput, args.toArray(String[]::new)).exit();
         assertEquals(0, exit, "stories generate " + workspace + " " + more.length);
     }
 

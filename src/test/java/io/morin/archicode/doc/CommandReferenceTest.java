@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
@@ -236,7 +236,7 @@ class CommandReferenceTest {
 
     /** The tree, root first, then depth first in declaration order, on a command line of the test's own. */
     private List<Command> commands() {
-        val root = new CommandLine(ArchiCode.class, factory);
+        val root = CliHarness.commandLine(factory);
         val commands = new ArrayList<Command>();
         walk(root, "archicode", commands);
         return commands;

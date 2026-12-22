@@ -6,35 +6,12 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, plain, run } = require('./harness');
 const { readPage } = require('./editor-files');
+const { fakeLayout, click } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const NONE = { kind: 'none', key: null, mode: 'view' };
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 /**
  * The fixture loaded, the real kernel, a fake layout engine, and a DOM just big enough for the page: `render()` writes the page
@@ -121,16 +98,6 @@ function openView(page, view) {
   run(page.sandbox, "libraryTab = 'views'; selectedViewId = " + JSON.stringify(view.id) + ';');
   page.sandbox.setPerspective('library');
   return page.drawn().catch(() => null);
-}
-
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 const idsOf = (scene) => plain(Object.keys(scene.boxes).sort());
@@ -529,7 +496,7 @@ for (const perspective of ['map', 'elements']) {
       const hashBefore = page.sandbox.location.hash;
       const sceneBefore = page.scene();
       const cacheBefore = run(page.sandbox, 'diagramCache');
-      assert.ok(sceneBefore && cacheBefore, 'the ' + perspective + ' is drawn before the visit');
+      assert.ok(sceneBefore && cacheBefore.length, 'the ' + perspective + ' is drawn before the visit');
       assert.match(hashBefore, new RegExp('^#/timeline/' + (perspective === 'map' ? 'applications' : perspective)));
       const unsavedBefore = page.sandbox.countUnsavedChanges();
 
@@ -1111,38 +1078,38 @@ test('closing a folder, after a visit with the Map drawn first, leaves nothing p
   assert.ok(run(page.sandbox, 'parkedDiagramHost.scene'), "the Map's drawing is parked while the page is shown");
   page.sandbox.resetUiState();
   assert.equal(run(page.sandbox, 'parkedDiagramHost.scene'), null);
-  assert.equal(run(page.sandbox, 'parkedDiagramHost.cache'), null);
+  assert.deepEqual(plain(run(page.sandbox, 'parkedDiagramHost.cache')), []);
 });
 
 test('the host switch parks the camera, the scene, the cache and the tab stop of the links, and gives each host its own', async () => {
   const { sandbox } = await openFixture();
   run(
     sandbox,
-    "diagramScale = 2; diagramCenter = { x: 5, y: 6 }; diagramShownView = 'main-view'; diagramScene = { id: 'main' }; diagramCache = { key: 'main' }; diagramLinkStop = { link: true, from: 'a', to: 'b', nth: null };"
+    "diagramScale = 2; diagramCenter = { x: 5, y: 6 }; diagramShownView = 'main-view'; diagramScene = { id: 'main' }; diagramCache = [{ key: 'main' }]; diagramLinkStop = { link: true, from: 'a', to: 'b', nth: null };"
   );
   sandbox.useDiagramHost('library');
   assert.equal(run(sandbox, 'diagramHost'), 'library');
   assert.deepEqual(
     plain(run(sandbox, '[diagramScale, diagramCenter, diagramShownView, diagramScene, diagramCache, diagramLinkStop]')),
-    ['auto', { x: 0, y: 0 }, null, null, null, null],
+    ['auto', { x: 0, y: 0 }, null, null, [], null],
     'the page starts from nothing'
   );
   run(
     sandbox,
-    "diagramScale = 'fit'; diagramCenter = { x: 9, y: 9 }; diagramShownView = 'lib-view'; diagramScene = { id: 'lib' }; diagramCache = { key: 'lib' }; diagramLinkStop = { link: true, from: 'c', to: 'd', nth: '1' };"
+    "diagramScale = 'fit'; diagramCenter = { x: 9, y: 9 }; diagramShownView = 'lib-view'; diagramScene = { id: 'lib' }; diagramCache = [{ key: 'lib' }]; diagramLinkStop = { link: true, from: 'c', to: 'd', nth: '1' };"
   );
   sandbox.useDiagramHost('library');
   assert.equal(run(sandbox, 'diagramScale'), 'fit', 'asking for the host that is on screen changes nothing');
   sandbox.useDiagramHost('main');
   assert.deepEqual(
     plain(run(sandbox, '[diagramScale, diagramCenter, diagramShownView, diagramScene, diagramCache, diagramLinkStop]')),
-    [2, { x: 5, y: 6 }, 'main-view', { id: 'main' }, { key: 'main' }, { link: true, from: 'a', to: 'b', nth: null }],
+    [2, { x: 5, y: 6 }, 'main-view', { id: 'main' }, [{ key: 'main' }], { link: true, from: 'a', to: 'b', nth: null }],
     'the Map gets back exactly its own'
   );
   sandbox.useDiagramHost('library');
   assert.deepEqual(
     plain(run(sandbox, '[diagramScale, diagramCenter, diagramShownView, diagramScene, diagramCache, diagramLinkStop]')),
-    ['fit', { x: 9, y: 9 }, 'lib-view', { id: 'lib' }, { key: 'lib' }, { link: true, from: 'c', to: 'd', nth: '1' }]
+    ['fit', { x: 9, y: 9 }, 'lib-view', { id: 'lib' }, [{ key: 'lib' }], { link: true, from: 'c', to: 'd', nth: '1' }]
   );
   assert.equal(sandbox.diagramHostOf('library'), 'library');
   for (const perspective of ['map', 'elements', 'files', 'settings'])

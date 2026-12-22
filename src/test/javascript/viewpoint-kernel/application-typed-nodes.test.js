@@ -8,22 +8,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const ROOT = path.resolve(__dirname, '../../../..', 'src/test/resources/application-typed');
-
-/** The files of a folder of the fixture, the workspace file under the name `.archicode.yaml`. */
-function filesOf(folder, workspaceFile) {
-  const files = { '.archicode.yaml': fs.readFileSync(path.join(ROOT, folder, workspaceFile), 'utf8') };
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(ROOT, folder, dir), { withFileTypes: true })) {
-      const rel = dir + '/' + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else files[rel] = fs.readFileSync(path.join(ROOT, folder, rel), 'utf8');
-    }
-  };
-  walk('manifests');
-  return files;
-}
 
 const boxesOf = (html) => Array.from(html.matchAll(/<g class="dg-node[^>]*? data-id="([^"]*)"/g), (m) => m[1]).sort();
 const linksOf = (html) =>
@@ -34,7 +21,7 @@ const linksOf = (html) =>
 const groups = (html) => Array.from(html.matchAll(/<g class="dg-node[^>]*>/g), (m) => m[0]);
 
 async function drawn(folder, workspaceFile, viewId) {
-  const page = await startPage({ only: filesOf(folder, workspaceFile) });
+  const page = await startPage({ only: filesOf(path.join(ROOT, folder), workspaceFile) });
   assert.equal(page.state.fatalError, null, folder);
   run(page.sandbox, 'libraryTab = "views"; selectedViewId = ' + JSON.stringify(viewId) + ';');
   page.sandbox.setPerspective('library');

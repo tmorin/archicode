@@ -5,52 +5,28 @@
 // a walk that was quadratic, or a list that lost a row, shows. Everything here is invented. Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { compareWith } = require('./layered-folders');
+const { compareWith, openLayered } = require('./layered-folders');
+const { click } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const HARBOUR = path.resolve(__dirname, '../../resources/replaces-large-pair');
-
-/** Every file of a folder of the repository, as the path -> text object `memFolder` takes. */
-function filesOf(root, base) {
-  const out = {};
-  for (const name of fs.readdirSync(path.join(root, base || ''))) {
-    const relative = base ? base + '/' + name : name;
-    if (fs.statSync(path.join(root, relative)).isDirectory()) Object.assign(out, filesOf(root, relative));
-    else out[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-  }
-  return out;
-}
 
 /** The harbour with `after-declared` drawn and compared with `before` (whatever the page does with a view and a story is on top of it: `extra` adds files). */
 async function openHarbour(extra, options) {
   const opts = options || {};
-  const mem = memFolder(Object.assign(filesOf(HARBOUR), extra || {}));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state, mem } = await openLayered(
+    createApp,
+    memFolder,
+    Object.assign(filesOf(HARBOUR), extra || {}),
+    {}
+  );
   sandbox.drawPlateau('after-declared');
   if (opts.compare !== null) compareWith(sandbox, opts.compare || 'before');
   return { sandbox, state, mem };
-}
-
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 /** A choice made in one of the two filters of the list, as `handleAppInput` reads it. */

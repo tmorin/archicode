@@ -7,37 +7,14 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, plain, run } = require('./harness');
 const { loadStylesheet, rulesOf, styleOf } = require('./stylesheet');
 const { readPage } = require('./editor-files');
+const { fakeLayout, click } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
 const sheet = loadStylesheet(HTML);
 const NONE = { kind: 'none', key: null, mode: 'view' };
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 /** A drawing of the fixture, as the page draws it, put on screen as the scene `showDiagramScene` would hold. */
 async function page(perspective, viewpoint, reference) {
@@ -111,17 +88,6 @@ function fakePanel(sandbox, removed) {
       ];
     return [];
   };
-}
-
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 /** The data-* attributes of the first element of `html` that opens with `tag` and has `needle` in its opening tag. */

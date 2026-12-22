@@ -384,7 +384,7 @@ function resolveLiteral(base, literal) {
 }
 
 /** The tracked files a path stands for: the file itself, or those under the folder; empty when it is not tracked. */
-function filesOf(files, resolved) {
+function filesUnder(files, resolved) {
   if (files.includes(resolved)) return [resolved];
   // a CLAUDE.md under a folder is not a file a test reads (ASM-4, the notes for agents): a walk does not need it to run
   return files.filter((file) => file.startsWith(`${resolved}/`) && path.posix.basename(file) !== 'CLAUDE.md');
@@ -395,7 +395,7 @@ function check(findings, files, jobsOf, job, reader, resolved, { onlyFile = fals
   if (!resolved || (onlyFile && !files.includes(resolved))) return;
   // a top-level folder (`src`) is a base that a test walks and filters, not a file it reads: skipped as not resolvable
   if (!files.includes(resolved) && !resolved.includes('/')) return;
-  for (const file of filesOf(files, resolved)) {
+  for (const file of filesUnder(files, resolved)) {
     if (!jobsOf(file).includes(job)) findings.push(`${job}: ${reader} reads ${resolved} (${file} does not run ${job})`);
   }
 }

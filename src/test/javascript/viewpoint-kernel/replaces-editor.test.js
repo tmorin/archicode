@@ -9,15 +9,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
 const { inPlateau, layeredFiles, openLayered, compareWith } = require('./layered-folders');
 const { readPage } = require('./editor-files');
+const { fakeLayout, click, nodeOf } = require('./library-page');
 
 const HTML = readPage();
 const CSS = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const text = (html) =>
   html
@@ -27,27 +26,6 @@ const text = (html) =>
     .replace(/&times;/g, '×')
     .replace(/\s+/g, ' ')
     .trim();
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 // ---- an invented library in two plateaus: one moved, two split, one merged, two candidates, two warnings ----
 
@@ -141,7 +119,7 @@ const target = (reference) => 'plateaus/20_target/app.' + reference + '.yaml';
  * The library opened as the editor opens a folder, as layers (see layered-folders.js: `base` and `target` are siblings over an empty baseline), the target drawn and
  * compared with the base on the band unless `compare` is false. `files` are the files as they are on disk.
  */
-async function open(options = {}) {
+async function openFolder(options = {}) {
   const files = layeredFiles(
     PLATEAU_LIST,
     Object.assign({}, folder('10_base', options.base || BASE), folder('20_target', options.target || TARGET))
@@ -149,17 +127,6 @@ async function open(options = {}) {
   const opened = await openLayered(createApp, memFolder, files, { drawn: 'target' });
   if (options.compare !== false) compareWith(opened.sandbox, options.compareTo || 'base');
   return Object.assign(opened, { files });
-}
-
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const button = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? button : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 /** The attributes of the first button of `html` whose opening tag holds `needle`. */
@@ -172,7 +139,7 @@ function attributesOf(html, needle) {
 }
 
 /** What a save changed in a file: the lines of the old text that went and the lines of the new one that came, around the one region both texts differ in. */
-function lineDiff(before, after) {
+function trimmedLineDiff(before, after) {
   const a = before.split('\n');
   const b = after.split('\n');
   let start = 0;
@@ -210,22 +177,6 @@ async function draw(sandbox, viewpoint, reference, options = {}) {
   return { input, result, svg: drawing.html, comparison };
 }
 
-function nodeOf(svg, id) {
-  const at = svg.indexOf('data-id="' + id + '"');
-  assert.ok(at > 0, id + ' is drawn');
-  const start = svg.lastIndexOf('<g class="dg-node', at);
-  const ends = [
-    '<g class="dg-node',
-    '<g class="dg-links"',
-    '<g class="dg-link"',
-    '<g class="dg-fold"',
-    '<text class="dg-label"',
-    '</svg>'
-  ]
-    .map((m) => svg.indexOf(m, start + 10))
-    .filter((i) => i > 0);
-  return svg.slice(start, Math.min(...ends));
-}
 const pillsOf = (node) =>
   Array.from(
     node.matchAll(/<g class="dg-badge[^"]*"[^>]*>(?:<rect [^>]*\/>)<text [^>]*>([^<]*)<\/text><\/g>/g),
@@ -242,7 +193,7 @@ const varsOf = (node) =>
 // ---- 1. The states: one table, glyph, line, pill, tint ----
 
 test('the editor knows moved, split and merged as states, in every place that lists the states, each told apart by glyph and line, not only by colour', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.deepEqual(plain(run(sandbox, 'CHANGE_STATES')), ['new', 'changed', 'removed', 'moved', 'split', 'merged']);
   assert.deepEqual(plain(run(sandbox, 'IDENTITY_STATES')), ['moved', 'split', 'merged']);
   assert.deepEqual(
@@ -322,7 +273,7 @@ test('the three colours are defined for the light theme, the system dark theme a
 });
 
 test('the map draws a moved, a split and a merged box with the glyph, the line, the pill and where it came from', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const { svg, result } = await draw(sandbox, 'map', '');
   const moved = nodeOf(svg, 'archive.counter');
   assert.match(moved, /dg-chg-moved/);
@@ -388,7 +339,7 @@ test('the map draws a moved, a split and a merged box with the glyph, the line, 
 });
 
 test('a removed box that is only the place of what was replaced says what replaced it, after its struck name', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const { result } = await draw(sandbox, 'map', '');
   const item = result.items.find((i) => i.reference === 'library.catalog');
   assert.equal(item.change, 'removed');
@@ -416,7 +367,7 @@ test('a removed box that is only the place of what was replaced says what replac
 });
 
 test('the key lists a state of identity only when the drawing has a box in it; every other drawing has the key it had', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const full = await draw(sandbox, 'map', '');
   const counts = plain(sandbox.comparisonCountsOf(full.result));
   assert.deepEqual(counts.moved, { boxes: 1 });
@@ -452,7 +403,7 @@ test('the key lists a state of identity only when the drawing has a box in it; e
 });
 
 test('the SVG export defines the colours of the three states and repeats nothing else that a relationship does not have', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const themes = {
     '--bg': '#fcfcfc',
     '--panel-bg': '#f1f1f1',
@@ -481,7 +432,7 @@ test('the SVG export defines the colours of the three states and repeats nothing
 });
 
 test('a state written by hand on a box that does not have it gets none of the look; the computed state does (the rule of run 0043 holds for the new words)', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const { svg, result } = await draw(sandbox, 'map', '');
   const fines = result.items.find((i) => i.reference === 'library.fines');
   assert.equal(fines.change, 'none');
@@ -506,7 +457,7 @@ test('a state written by hand on a box that does not have it gets none of the lo
 });
 
 test('the trees mark a moved, split or merged element with its glyph, and what is above them with the marker', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const state = sandbox.comparisonState();
   run(sandbox, 'treeComparison = comparisonForTrees();');
   const of = (reference) =>
@@ -533,7 +484,7 @@ test('the trees mark a moved, split or merged element with its glyph, and what i
 // ---- 2. The Changes panel ----
 
 test('the counts and the rows of the Changes panel: the three states, in the order a reviewer reads them, each row saying where the element came from', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   const counts = text(
     panel.slice(
@@ -577,7 +528,7 @@ test('the counts and the rows of the Changes panel: the three states, in the ord
 });
 
 test('the tab strip counts the rows the panel lists, the new ones included, and a click on a row of a state of identity selects the element', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.equal(sandbox.comparisonState().changes.length, 9);
   click(sandbox, {
     'data-action': 'select-change',
@@ -593,7 +544,7 @@ test('the tab strip counts the rows the panel lists, the new ones included, and 
 });
 
 test('Changes only keeps the elements that moved, split or merged, with the boxes that place them', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   run(sandbox, "currentPerspective = 'map';");
   const kernel = await sandbox.loadViewpointKernel();
   sandbox.__state().changesOnly = true;
@@ -611,7 +562,7 @@ test('Changes only keeps the elements that moved, split or merged, with the boxe
 // ---- 3. The inspector ----
 
 test('the inspector of a moved element says what it replaces and what else changed, before and after', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const html = sandbox.renderWhatChangedHtml('application', 'archive.counter', false);
   assert.match(html, /^<section class="what-changed" aria-label="What changed" data-state="moved">/);
   assert.equal(
@@ -640,7 +591,7 @@ test('a moved element that did not change otherwise tells only the identity', as
       '  replaces:\n    - library.desk\n'
     )
   });
-  const { sandbox } = await open({ target: variant });
+  const { sandbox } = await openFolder({ target: variant });
   const html = sandbox.renderWhatChangedHtml('application', 'archive.counter', false);
   assert.equal(
     text(html),
@@ -650,7 +601,7 @@ test('a moved element that did not change otherwise tells only the identity', as
 });
 
 test('an element replaced by others that is drawn only as the place of what it held says what replaced it', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const html = sandbox.renderWhatChangedHtml('application', 'library.catalog', false);
   assert.equal(
     text(html),
@@ -667,7 +618,7 @@ test('an element replaced by others that is drawn only as the place of what it h
 });
 
 test('an unknown reference is told as such wherever the list is read', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const view = sandbox.renderElementViewHtml('library.catalog-b');
   assert.match(
     text(view),
@@ -691,7 +642,7 @@ test('an unknown reference is told as such wherever the list is read', async () 
 // ---- 4. Candidates ----
 
 test('the Changes panel lists the candidates of the kernel, each with "Write replaces" and "Not related", and applies none', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const state = sandbox.comparisonState();
   // the two plateaus of this file are siblings (see layered-folders.js: none overrides the other), so the kernel does not give the parent as a reason (contract 5, issue #70)
   assert.deepEqual(plain(state.candidates), [
@@ -736,7 +687,7 @@ test('the Changes panel lists the candidates of the kernel, each with "Write rep
 });
 
 test('"Write replaces" writes exactly one `replaces` on the new element, keeps every other line, and the comparison then says it moved', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   const version = run(sandbox, 'modelVersion');
   click(sandbox, {
     'data-action': 'accept-candidate',
@@ -769,7 +720,7 @@ test('"Write replaces" writes exactly one `replaces` on the new element, keeps e
   assert.equal(run(sandbox, 'saveStatus').state, 'success');
   assert.deepEqual(mem.writes, [target('library.lending')], 'one file is written');
   const saved = mem.files.get(target('library.lending')).text;
-  assert.deepEqual(lineDiff(DISK['app.library.lending.yaml'], saved), {
+  assert.deepEqual(trimmedLineDiff(DISK['app.library.lending.yaml'], saved), {
     removed: [],
     added: ['  replaces:', '    - "library.loans"']
   });
@@ -786,7 +737,7 @@ test('"Write replaces" writes exactly one `replaces` on the new element, keeps e
 });
 
 test('a list written on one line gets the new reference appended, and only that line changes', async () => {
-  const { sandbox, mem } = await open();
+  const { sandbox, mem } = await openFolder();
   click(sandbox, {
     'data-action': 'accept-candidate',
     'data-layer': 'application',
@@ -800,7 +751,7 @@ test('a list written on one line gets the new reference appended, and only that 
   );
   await sandbox.saveAllChanges();
   const saved = mem.files.get(target('archive.vault')).text;
-  assert.deepEqual(lineDiff(DISK['app.archive.vault.yaml'], saved), {
+  assert.deepEqual(trimmedLineDiff(DISK['app.archive.vault.yaml'], saved), {
     removed: ['  replaces: [archive.ghost]'],
     added: ['  replaces: [archive.ghost, archive.rack]']
   });
@@ -818,7 +769,7 @@ test('other flow lists of a file the edit does not touch stay on their line, and
     'Lending',
     LOANS_DESCRIPTION + '  qualifiers: [Loan, Member]  # who borrows\n'
   );
-  const { sandbox, mem } = await open({
+  const { sandbox, mem } = await openFolder({
     target: Object.assign({}, TARGET, { 'app.library.lending.yaml': withQualifiers })
   });
   click(sandbox, {
@@ -829,14 +780,14 @@ test('other flow lists of a file the edit does not touch stay on their line, and
   });
   await sandbox.saveAllChanges();
   assert.deepEqual(
-    lineDiff(inPlateau('target', withQualifiers), mem.files.get(target('library.lending')).text),
+    trimmedLineDiff(inPlateau('target', withQualifiers), mem.files.get(target('library.lending')).text),
     { removed: [], added: ['  replaces:', '    - "library.loans"'] },
     'the list on one line, its comment and its quotes are as they were'
   );
 });
 
 test('"Not related" sets the pair aside for this page: the list loses it, nothing is written, and "Show again" brings it back', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   click(sandbox, {
     'data-action': 'dismiss-candidate',
     'data-layer': 'application',
@@ -880,7 +831,7 @@ test('"Not related" sets the pair aside for this page: the list loses it, nothin
 });
 
 test('a candidate is refused, with the reason in the panel, when its new element is in the baseline, which is only read', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   // the pair is made up here: the page would never list it, the writer must still refuse it
   const result = sandbox.acceptCandidate({ layer: 'application', from: 'library.fines', to: 'library.loans' });
   assert.equal(result.ok, false);
@@ -918,7 +869,7 @@ test('a candidate is refused, with the reason in the panel, when its new element
 });
 
 test('a candidate is refused when the replaced element is still in the plateau drawn, when it is unknown, and when the list is not a list', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.match(
     sandbox.acceptCandidate({ layer: 'application', from: 'library.fines', to: 'library.lending' }).message,
     /^“library\.fines” is still an element of “Target”: a replaces that names it would be ignored\.$/
@@ -937,14 +888,14 @@ test('a candidate is refused when the replaced element is still in the plateau d
       LOANS_DESCRIPTION + '  replaces: library.loans\n'
     )
   });
-  const scalar = await open({ target: odd });
+  const scalar = await openFolder({ target: odd });
   assert.equal(
     scalar.sandbox.acceptCandidate({ layer: 'application', from: 'library.loans', to: 'library.lending' }).message,
     'The replaces of “library.lending” is not a list; fix it by hand, nothing was written.'
   );
   assert.equal(scalar.state.dirtyReferences.size, 0);
   // and without any comparison there is nothing to accept
-  const none = await open({ compare: false });
+  const none = await openFolder({ compare: false });
   assert.equal(
     none.sandbox.acceptCandidate({ layer: 'application', from: 'library.loans', to: 'library.lending' }).message,
     'Nothing is compared: choose a plateau in Compare with, on the band, first.'
@@ -981,7 +932,7 @@ function formFields(sandbox, reference, adding) {
 }
 
 test('the edit form of an element has a Replaces section when the workspace has plateaus, with the list, a flag on what the other plateau does not have, and a field to add one', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const form = sandbox.renderElementEditionFormHtml('library.catalog-b');
   const section = form.slice(form.indexOf('<div class="edition-section" data-section="replaces">'));
   assert.match(
@@ -1000,7 +951,7 @@ test('the edit form of an element has a Replaces section when the workspace has 
 });
 
 test('adding a reference by hand writes one line more, validates, flags an unknown reference and keeps the rest of the file', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   const { errors } = formFields(sandbox, 'library.lending', 'library.loans');
   click(sandbox, { 'data-action': 'add-replaces', 'data-ref': 'library.lending' });
   assert.deepEqual(plain(state.index.application.get('library.lending').replaces), ['library.loans']);
@@ -1010,7 +961,7 @@ test('adding a reference by hand writes one line more, validates, flags an unkno
     'the same writer, the same result as accepting the candidate'
   );
   await sandbox.saveAllChanges();
-  assert.deepEqual(lineDiff(DISK['app.library.lending.yaml'], mem.files.get(target('library.lending')).text), {
+  assert.deepEqual(trimmedLineDiff(DISK['app.library.lending.yaml'], mem.files.get(target('library.lending')).text), {
     removed: [],
     added: ['  replaces:', '    - "library.loans"']
   });
@@ -1044,7 +995,7 @@ test('adding a reference by hand writes one line more, validates, flags an unkno
 });
 
 test('removing a reference by hand takes its line out of the file; the last one takes the key with it', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   sandbox.confirm = () => true;
   formFields(sandbox, 'archive.cabinet');
   click(sandbox, { 'data-action': 'remove-replaces', 'data-ref': 'archive.cabinet', 'data-index': '0' });
@@ -1059,7 +1010,7 @@ test('removing a reference by hand takes its line out of the file; the last one 
     'one replaced element left: moved, not merged'
   );
   await sandbox.saveAllChanges();
-  assert.deepEqual(lineDiff(DISK['app.archive.cabinet.yaml'], mem.files.get(target('archive.cabinet')).text), {
+  assert.deepEqual(trimmedLineDiff(DISK['app.archive.cabinet.yaml'], mem.files.get(target('archive.cabinet')).text), {
     removed: ['    - archive.shelf'],
     added: []
   });
@@ -1067,7 +1018,7 @@ test('removing a reference by hand takes its line out of the file; the last one 
   click(sandbox, { 'data-action': 'remove-replaces', 'data-ref': 'archive.cabinet', 'data-index': '0' });
   await sandbox.saveAllChanges();
   assert.equal(state.index.application.get('archive.cabinet').replaces.length, 0);
-  assert.deepEqual(lineDiff(DISK['app.archive.cabinet.yaml'], mem.files.get(target('archive.cabinet')).text), {
+  assert.deepEqual(trimmedLineDiff(DISK['app.archive.cabinet.yaml'], mem.files.get(target('archive.cabinet')).text), {
     removed: ['  replaces:', '    - archive.shelf', '    - archive.bin'],
     added: []
   });
@@ -1089,7 +1040,7 @@ test('a list that is not a list is not overwritten by hand either', async () => 
       LOANS_DESCRIPTION + '  replaces: library.loans\n'
     )
   });
-  const { sandbox, state, mem } = await open({ target: odd });
+  const { sandbox, state, mem } = await openFolder({ target: odd });
   formFields(sandbox, 'library.lending', 'library.fines2');
   click(sandbox, { 'data-action': 'add-replaces', 'data-ref': 'library.lending' });
   assert.match(run(sandbox, 'saveStatus').message, /is not a list; fix it in the file, nothing was written\./);
@@ -1101,7 +1052,7 @@ test('a list that is not a list is not overwritten by hand either', async () => 
 // ---- 6. The warnings ----
 
 test('the warnings of the kernel are a short list in the Changes panel, as the kernel says them, and nowhere else', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   const section = panel.slice(
     panel.indexOf('<section class="changes-warnings-section"'),
@@ -1125,7 +1076,7 @@ test('the warnings of the kernel are a short list in the Changes panel, as the k
       '  replaces: [library.catalog, library.fines]\n'
     )
   });
-  const second = await open({ target: still });
+  const second = await openFolder({ target: still });
   assert.ok(
     second.sandbox
       .comparisonState()
@@ -1154,7 +1105,7 @@ test('a comparison with no replaces and no candidate is the Changes panel it was
     ),
     'app.shop.db.yaml': element('component', 'shop.web', 'db', 'Database')
   };
-  const { sandbox } = await open({ base, target: next });
+  const { sandbox } = await openFolder({ base, target: next });
   const state = sandbox.comparisonState();
   assert.deepEqual(plain(state.candidates), []);
   assert.deepEqual(plain(state.warnings), []);
@@ -1184,7 +1135,7 @@ test('a comparison with no replaces and no candidate is the Changes panel it was
 });
 
 test('while nothing is compared none of it is on the page', async () => {
-  const { sandbox } = await open({ compare: false });
+  const { sandbox } = await openFolder({ compare: false });
   run(sandbox, "currentPerspective = 'map';");
   assert.doesNotMatch(sandbox.renderMapPerspectiveHtml().right || '', /changes-panel|Candidates|accept-candidate/);
   assert.equal(sandbox.comparisonState(), null);

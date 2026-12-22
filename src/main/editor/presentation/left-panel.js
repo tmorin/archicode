@@ -263,38 +263,91 @@ function renderElementsNavHtml(showAddButton) {
   resolveNavActive(visible, selected.kind === 'element' ? nodeKey(selected.key, selected.layer) : null);
   navTabStopGiven = false;
   const facet = anyDiagramShown() ? currentDiagramFacet() : null;
-  const note = facet
-    ? '<div class="nav-facet-note">Greyed: nothing to draw through “' +
-      escapeHtml(facet.name) +
-      '”. <button type="button" data-action="clear-facet">Clear facet</button></div>'
-    : '';
-  treeComparison = comparisonForTrees();
-  try {
-    return (
-      note +
-      renderPlateauTreeHtml() +
-      renderDuplicateReferencesHtml() +
-      renderUnreadManifestsHtml(false) +
-      renderTreeBranchHtml(
-        'applications',
-        'Applications',
-        'application',
-        appElements,
-        treeExpandedApplications,
-        showAddButton
-      ) +
-      renderTreeBranchHtml(
-        'environments',
-        'Environments',
-        'technology',
-        techElements,
-        treeExpandedEnvironments,
-        showAddButton
-      )
-    );
-  } finally {
-    treeComparison = null;
+  // The key of the tree: every input the builders below read, so that a repeated render builds no row. modelVersion and the two indexes (the models, with the text of
+  // their names, kinds, types and children), AppState.expanded, the two branch folds, the selection (the active row), navActiveKey (the tab stop, settled above), the dirty references (a
+  // save clears them with no modelsChanged), the facet as the kernel reads it, its name and the comparison (modelsKey, and the plateau compared with by its title),
+  // showAddButton, the styles and the node types of the settings (the badges, the abbreviations, the order), and the plateau tree, the duplicate references and the unread manifests.
+  const key = [
+    treeInputsKey(),
+    showAddButton,
+    treeExpandedApplications,
+    treeExpandedEnvironments,
+    JSON.stringify(selected),
+    facet ? facet.name : '',
+    modelsKey(comparisonState(), facet)
+  ].join('|');
+  return treeHtmlMemo('elements', key, () => {
+    const note = facet
+      ? '<div class="nav-facet-note">Greyed: nothing to draw through “' +
+        escapeHtml(facet.name) +
+        '”. <button type="button" data-action="clear-facet">Clear facet</button></div>'
+      : '';
+    treeComparison = comparisonForTrees();
+    try {
+      return (
+        note +
+        renderPlateauTreeHtml() +
+        renderDuplicateReferencesHtml() +
+        renderUnreadManifestsHtml(false) +
+        renderTreeBranchHtml(
+          'applications',
+          'Applications',
+          'application',
+          appElements,
+          treeExpandedApplications,
+          showAddButton
+        ) +
+        renderTreeBranchHtml(
+          'environments',
+          'Environments',
+          'technology',
+          techElements,
+          treeExpandedEnvironments,
+          showAddButton
+        )
+      );
+    } finally {
+      treeComparison = null;
+    }
+  });
+}
+
+/**
+ * The part of the key of a tree that both trees share (see `renderElementsNavHtml`, `renderMapScopeHtml`): the models, the expanded rows, the tab stop, the dirty references, the plateau
+ * compared with, the styles, the node types, and what the notes above the trees say.
+ */
+function treeInputsKey() {
+  const comparison = comparisonForTrees();
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  const tree = AppState.plateauTree;
+  return [
+    modelVersion,
+    Array.from(AppState.expanded).sort().join('\n'),
+    navActiveKey,
+    Array.from(AppState.dirtyReferences).sort().join('\n'),
+    comparison ? 'vs:' + plateauTitle(comparison.base) : '',
+    JSON.stringify((AppState.workspace && AppState.workspace.styles) || null),
+    JSON.stringify((settings && settings.nodeTypes) || null),
+    JSON.stringify(tree ? [tree.layered, tree.warnings, tree.problems, tree.redeclared] : null),
+    JSON.stringify((AppState.duplicateReferences || []).map((d) => [d.layer, d.message])),
+    JSON.stringify(AppState.unreadManifestFiles || [])
+  ].join('|');
+}
+
+/**
+ * The HTML a tree builder made last time, when its key is the same and the models are the ones it was made from (the net `modelsAreThoseOf` gives to every cache keyed on
+ * `modelVersion`); one entry per builder `name`. What a build leaves behind (`navTabStopGiven`) is put back on a hit. `treeMemoOff` is the seam of the tests: the build every time.
+ */
+function treeHtmlMemo(name, key, build) {
+  const kept = treeHtmlMemos[name];
+  if (!treeMemoOff && kept && kept.key === key && modelsAreThoseOf(kept)) {
+    navTabStopGiven = kept.tabStopGiven;
+    return kept.html;
   }
+  const html = build();
+  if (treeMemoOff) return html;
+  treeHtmlMemos[name] = Object.assign({ key, html, tabStopGiven: navTabStopGiven }, modelsNow());
+  return html;
 }
 
 /**

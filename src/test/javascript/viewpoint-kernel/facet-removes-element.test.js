@@ -7,10 +7,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const EXAMPLE = path.resolve(__dirname, '../../../doc/examples/domain_plateaus');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const facet = (name, jsonPath) => ({ name, hideUnlinked: false, actions: [{ operator: 'REMOVE', jsonPath }] });
 const byId = facet('by-id', "$.application..elements[?(@.id == 'catalog')]");
 const changed = facet('changed', "$.application..elements[?(@.change == 'changed')]");
@@ -18,13 +18,13 @@ const moved = facet('moved', "$.application..elements[?(@.change == 'moved')]");
 const split = facet('split', "$.application..elements[?(@.change == 'split')]");
 
 async function editorOnTheExample() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
   const handle = makeDirHandle(EXAMPLE);
-  state.folder = { handle, name: 'domain_plateaus' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, null, null, {
+    handle,
+    name: 'domain_plateaus',
+    check: true,
+    kernel: false
+  });
   const kernel = await sandbox.loadViewpointKernel();
   sandbox.drawPlateau('to-be');
   return { sandbox, state, kernel };

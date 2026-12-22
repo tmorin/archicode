@@ -26,8 +26,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, fakeIndexedDB } = require('./harness');
+const { createApp, fakeIndexedDB, plain, run } = require('./harness');
 const { SAMPLES_DIR } = require('./editor-files');
 
 const BDB = 'archicode-browser-workspaces';
@@ -43,8 +42,6 @@ const SHOP_FILES = {
   'manifests/app.s1.yaml': SYSTEM('s1', 'S1')
 };
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value)); // for sentences and lists of text, never for bytes
 const encode = (text) => new TextEncoder().encode(text);
 const sha = (bytes) => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 const shaOfText = (text) => sha(Buffer.from(text, 'utf8'));

@@ -2,12 +2,8 @@ package io.morin.archicode.doc;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
 import io.morin.archicode.cli.ErrorOutput;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,29 +22,10 @@ final class ArchitectureGraph {
 
     private ArchitectureGraph() {}
 
-    record Result(int exit, String out, String err) {}
-
-    /** The command line the way a shell runs it (a copy of the harness of the {@code cli} package, which is not visible here). */
-    static Result run(CommandLine.IFactory factory, ErrorOutput errorOutput, String... args) {
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(args);
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
-    }
-
     /** {@code query graph} of the workspace file; fails unless the exit is 0 and the error output empty. */
     @SneakyThrows
     static JsonNode load(Path workspace, CommandLine.IFactory factory, ErrorOutput errorOutput) {
-        val result = run(factory, errorOutput, "-w", workspace.toString(), "query", "graph");
+        val result = CliHarness.run(factory, errorOutput, "-w", workspace.toString(), "query", "graph");
         if (result.exit() != 0 || !result.err().isEmpty()) {
             throw new AssertionError("query graph on " + workspace + " exited " + result.exit() + ": " + result.err());
         }
@@ -86,7 +63,7 @@ final class ArchitectureGraph {
             args.addAll(List.of("--through", "relationships"));
         }
         through.forEach(t -> args.addAll(List.of("--through", t)));
-        val result = run(factory, errorOutput, args.toArray(String[]::new));
+        val result = CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
         if (result.exit() != 0 || !result.err().isEmpty()) {
             throw new AssertionError("query impact " + args + " exited " + result.exit() + ": " + result.err());
         }

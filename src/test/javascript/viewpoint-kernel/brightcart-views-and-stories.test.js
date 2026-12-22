@@ -12,29 +12,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(BRIGHTCART, 'layered');
 const read = (name) => JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'expected', name + '.json'), 'utf8'));
 const ENTRIES = read('entries');
 const COMPARISONS = new Map(read('comparisons').map((c) => [c.id, c]));
-const vm = require('node:vm');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const PLATEAUS = ENTRIES.plateaus;
 const VIEW_IDS = ENTRIES.views.map((v) => v.id).sort();
 const STORY_IDS = ENTRIES.stories.map((s) => s.id).sort();
 
 async function openBrightcart() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'layered', check: true });
   // the harness has no layout engine: `render()` is the address and nothing else
   sandbox.render = () => {
     sandbox.syncHashFromState();

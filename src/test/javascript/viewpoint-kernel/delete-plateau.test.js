@@ -8,24 +8,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { plainText: text } = require('./library-page');
 
 // The layered Brightcart as the plateaus are deleted from it: without the views and the stories it ships in `shared/` (run 0110, #115), which name `saas` and `marketplace` and refuse
 // this very delete. That they do is tested on the shipped files in brightcart-views-and-stories.test.js; here the delete is the subject, so it starts from the elements and the plateaus.
@@ -39,18 +25,13 @@ const SAAS_FILES = [
   'saas/technology/sandbox.commerce-sandbox.yaml'
 ];
 
-async function open(files, options) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  if (options && options.drawn) sandbox.drawPlateau(options.drawn);
-  if (options && options.compared) sandbox.compareWithPlateau(options.compared);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files, options) {
+  const opened = await openLayered(createApp, memFolder, files, {
+    check: true,
+    drawn: options && options.drawn,
+    compared: options && options.compared
+  });
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 /** Saves the folder: the files whose text changed, the files that are new, and the files removed. */
@@ -79,14 +60,6 @@ const drawing = (state) => ({
   compare: state.layers.compare ? state.layers.compare.other : null
 });
 const dialogHtml = (sandbox) => sandbox.renderAppDialogHtml();
-const text = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
 const STORY = (id, steps) =>
   'header:\n  kind: "archicode.morin.io/story"\n  version: "1"\ncontent:\n  id: "' + id + '"\n  steps:\n' + steps;
 const VIEW = (id, element) =>
@@ -99,7 +72,7 @@ const VIEW = (id, element) =>
 // ---- what can be deleted ----
 
 test('a plateau that another plateau overrides is not refused for that alone (run 0132, #112): inhouse is refused by what marketplace would be without it, and nothing changes', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'inhouse' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'inhouse' });
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('inhouse'));
   assert.deepEqual(plan.overriding, ['marketplace']);
@@ -130,7 +103,7 @@ test('the plateaus that override it are all named, in the order of the band', as
     'inhouse2/plateau.yaml':
       'header:\n  kind: "archicode.morin.io/plateau"\n  version: "1"\ncontent:\n  id: "alt"\n  override: "inhouse"\n'
   });
-  const { sandbox } = await open(files);
+  const { sandbox } = await openFolder(files);
   const plan = plain(sandbox.plateauDeletion('inhouse'));
   assert.deepEqual(
     plan.overriding,
@@ -150,7 +123,7 @@ test('the plateaus that override it are all named, in the order of the band', as
 });
 
 test('the root cannot be deleted, and no button offers it', async () => {
-  const { sandbox } = await open(BRIGHTCART);
+  const { sandbox } = await openFolder(BRIGHTCART);
   assert.equal(
     sandbox.plateauDeletion('baseline').refusal,
     'The plateau `baseline` is the root of the plateaus: every other plateau stands on it, so it cannot be deleted.'
@@ -176,7 +149,7 @@ test('the root cannot be deleted, and no button offers it', async () => {
 });
 
 test('a workspace with no plateau has nothing to delete', async () => {
-  const { sandbox } = await open({
+  const { sandbox } = await openFolder({
     '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["./**"]\n',
     'app.ferry.yaml': 'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: ferry\n'
   });
@@ -190,7 +163,7 @@ test('the dialog lists exactly the files that go: the manifest of the plateau an
   const files = Object.assign({}, BRIGHTCART, {
     'shared/view.saas-header.yaml': VIEW('mono', 'shop').replace('header:\n', 'header:\n  plateau: saas\n')
   });
-  const { sandbox, state } = await open(files, { drawn: 'saas' });
+  const { sandbox, state } = await openFolder(files, { drawn: 'saas' });
   const plan = plain(sandbox.plateauDeletion('saas'));
   assert.equal(plan.refusal, null);
   assert.deepEqual(
@@ -241,7 +214,7 @@ test('the dialog lists exactly the files that go: the manifest of the plateau an
 // ---- the delete ----
 
 test('a leaf is deleted: its files are queued, then removed by the save; every other file is byte for byte what it was', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'saas' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'saas' });
   const { sandbox, state } = opened;
   sandbox.openPlateauDeleteDialog('saas');
   sandbox.submitAppDialog({ fields: {} });
@@ -265,12 +238,12 @@ test('a leaf is deleted: its files are queued, then removed by the save; every o
     else assert.equal(opened.mem.files.get(p).text, contents, p + ' is untouched');
   }
   // the folder opened again reads the same plateaus
-  const again = await open(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
   assert.deepEqual(plain(again.state.plateauTree.ids), ['baseline', 'inhouse', 'marketplace']);
 });
 
 test('a leaf over a plateau that is not the root is deleted, and the plateau it overrode is drawn', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'marketplace', compared: 'saas' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'marketplace', compared: 'saas' });
   const { sandbox, state } = opened;
   assert.deepEqual(drawing(state), { plateau: 'marketplace', compare: 'saas' });
   const result = plain(sandbox.commitPlateauDelete('marketplace'));
@@ -296,7 +269,7 @@ test('a leaf over a plateau that is not the root is deleted, and the plateau it 
 });
 
 test('the plateau compared with is deleted: the plateau drawn stays, and nothing is compared', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'inhouse', compared: 'saas' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'inhouse', compared: 'saas' });
   const { sandbox, state } = opened;
   assert.deepEqual(drawing(state), { plateau: 'inhouse', compare: 'saas' });
   assert.ok(state.baseline, 'a comparison is drawn');
@@ -304,7 +277,7 @@ test('the plateau compared with is deleted: the plateau drawn stays, and nothing
   assert.deepEqual(drawing(state), { plateau: 'inhouse', compare: null });
   assert.equal(state.baseline, null);
   // the future of a plateau that is deleted: inhouse compared with marketplace, its only future
-  const other = await open(BRIGHTCART, { drawn: 'inhouse' });
+  const other = await openFolder(BRIGHTCART, { drawn: 'inhouse' });
   other.sandbox.toggleCompareWithFuture();
   assert.deepEqual(drawing(other.state), { plateau: 'inhouse', compare: 'marketplace' });
   other.sandbox.commitPlateauDelete('marketplace');
@@ -313,7 +286,7 @@ test('the plateau compared with is deleted: the plateau drawn stays, and nothing
 
 test('settings.current that names the plateau is taken out of .archicode.yaml, and only that line', async () => {
   const files = withSettings(BRIGHTCART, '  current: "saas"');
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('saas'));
   assert.equal(plan.current, 'saas');
@@ -329,12 +302,12 @@ test('settings.current that names the plateau is taken out of .archicode.yaml, a
     BRIGHTCART['.archicode.yaml'],
     '.archicode.yaml is the file without the line of `current`'
   );
-  const again = await open(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
   assert.equal(again.state.fatalError, null);
 });
 
 test('a settings.current that names another plateau stays', async () => {
-  const opened = await open(withSettings(BRIGHTCART, '  current: "marketplace"'));
+  const opened = await openFolder(withSettings(BRIGHTCART, '  current: "marketplace"'));
   assert.equal(opened.sandbox.plateauDeletion('saas').current, null);
   opened.sandbox.commitPlateauDelete('saas');
   const out = await saved(opened);
@@ -351,7 +324,7 @@ test('a step of a story that names the plateau refuses the delete: the dialog li
       '    - viewpoint: overview\n      properties:\n        element: shop\n      at: saas\n    - viewpoint: overview\n      properties:\n        element: shop\n      at: inhouse\n      against: saas\n'
     )
   });
-  const opened = await open(files, { drawn: 'saas' });
+  const opened = await openFolder(files, { drawn: 'saas' });
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('saas'));
   assert.equal(plan.refusal, null);
@@ -386,7 +359,7 @@ test('a view that names an element only the plateau declares refuses the delete;
     'shared/view.saas.yaml': VIEW('platform', 'commerce-saas'),
     'shared/view.shop.yaml': VIEW('shop', 'shop')
   });
-  const { sandbox } = await open(files);
+  const { sandbox } = await openFolder(files);
   assert.deepEqual(plain(sandbox.plateauDeletion('saas').blocking), [
     'the view `platform` (`shared/view.saas.yaml`) names `commerce-saas`, which exists in no plateau'
   ]);
@@ -397,7 +370,10 @@ test('a view that names an element only the plateau declares refuses the delete;
 });
 
 test('a write the checks refuse puts everything back: the files, the queue of removals, the settings, the plateau drawn', async () => {
-  const opened = await open(withSettings(BRIGHTCART, '  current: "saas"'), { drawn: 'saas', compared: 'inhouse' });
+  const opened = await openFolder(withSettings(BRIGHTCART, '  current: "saas"'), {
+    drawn: 'saas',
+    compared: 'inhouse'
+  });
   const { sandbox, state } = opened;
   const before = {
     files: state.manifestFiles.map((mf) => [mf.relPath, mf.rawText, mf.dirty]),
@@ -431,7 +407,7 @@ test('a write the checks refuse puts everything back: the files, the queue of re
 });
 
 test('a write the checks say changes other plateaus asks first, and changes nothing until the author says yes', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'saas' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'saas' });
   const { sandbox, state } = opened;
   const real = run(sandbox, 'judgeLayerWrite');
   run(
@@ -467,7 +443,7 @@ test('a plateau declared by headers only (no manifest of kind plateau) is delete
     'later/app.port.yaml': SYSTEM('port', 'later'),
     'later/app.dock.yaml': SYSTEM('dock', 'later')
   };
-  const opened = await open(files, { drawn: 'later' });
+  const opened = await openFolder(files, { drawn: 'later' });
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('later'));
   assert.deepEqual(
@@ -501,13 +477,13 @@ test('the last plateau goes: `current: baseline` and a step told at baseline wou
     'app.ferry.yaml': SYSTEM('ferry'),
     'later/app.port.yaml': SYSTEM('port', 'later')
   };
-  const { sandbox } = await open(files);
+  const { sandbox } = await openFolder(files);
   assert.equal(
     sandbox.plateauDeletion('later').current,
     'baseline',
     'taken out: the command line refuses a `current` in a workspace with no plateau'
   );
-  const told = await open(
+  const told = await openFolder(
     Object.assign({}, files, {
       'story.tour.yaml': STORY(
         'tour',
@@ -521,7 +497,7 @@ test('the last plateau goes: `current: baseline` and a step told at baseline wou
 });
 
 test('a plateau created and not saved yet is deleted from memory: nothing is removed from the disk', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.commitPlateauCreate({ id: 'draft', parent: 'saas' });
   const created = state.manifestFiles.find((mf) => mf.content && mf.content.id === 'draft').relPath;
@@ -549,7 +525,7 @@ test('the files the editor does not read are said, and never deleted: a TOML man
     'inhouse/application/broken-too.yaml':
       'header:\n  kind: "archicode.morin.io/system"\n  plateau: inhouse\n---\ncontent: {}\n'
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox } = opened;
   const plan = plain(sandbox.plateauDeletion('saas'));
   assert.deepEqual(
@@ -576,7 +552,7 @@ test('the files the editor does not read are said, and never deleted: a TOML man
 });
 
 test('no plateau is deleted while the folder is being saved', async () => {
-  const { sandbox, state } = await open(BRIGHTCART);
+  const { sandbox, state } = await openFolder(BRIGHTCART);
   run(sandbox, 'saveInFlight = true;');
   assert.throws(() => sandbox.commitPlateauDelete('saas'), /being saved/);
   run(sandbox, 'saveInFlight = false;');
@@ -590,7 +566,7 @@ test("a step that already named no plateau is not the delete's: it neither refus
       '    - viewpoint: overview\n      properties:\n        element: shop\n      at: typo\n'
     )
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   assert.deepEqual(
     plain(sandbox.plateauDeletion('saas').blocking),
@@ -608,14 +584,14 @@ test("a step that already named no plateau is not the delete's: it neither refus
 });
 
 test('a settings.current that names another plateau that is gone is not taken out by the delete', async () => {
-  const opened = await open(withSettings(BRIGHTCART, '  current: "saas"'));
+  const opened = await openFolder(withSettings(BRIGHTCART, '  current: "saas"'));
   const { sandbox, state } = opened;
   state.workspace.settings.current = 'elsewhere'; // as if the plateau it named had been renamed in Files meanwhile
   assert.equal(sandbox.plateauDeletion('marketplace').current, null);
 });
 
 test('the marks of what is modified go with the files, and stay for a reference another plateau declares', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'saas' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'saas' });
   const { sandbox, state } = opened;
   sandbox.commitElementEdit(
     'commerce-saas',

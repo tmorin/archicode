@@ -19,13 +19,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const { createApp, fakeIndexedDB } = require('./harness');
+const { createApp, fakeIndexedDB, plain } = require('./harness');
 
 const DB = 'archicode-browser-workspaces';
 
 const sha = (bytes) => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 const shaOfText = (text) => sha(Buffer.from(text, 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value)); // for records and summaries without bytes; never for a file record
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A page of the editor with the host's File and a navigator.storage stub, on the given IndexedDB (its own when none). */

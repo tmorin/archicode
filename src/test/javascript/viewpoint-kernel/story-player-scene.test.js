@@ -16,21 +16,12 @@ const { createApp } = require('./harness');
 const { readPage } = require('./editor-files');
 const { memFolder } = require('./mem-folder');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const LAYERED = path.join(REPO, 'src/test/resources/brightcart/layered');
 const DOMAIN_PLATEAUS = path.join(REPO, 'src/doc/examples/domain_plateaus');
 
-/** Every file of a folder, as a path -> text object. */
-function filesOf(dir, prefix = '') {
-  const out = {};
-  for (const entry of fs.readdirSync(path.join(dir, prefix), { withFileTypes: true })) {
-    const rel = prefix ? prefix + '/' + entry.name : entry.name;
-    if (entry.isDirectory()) Object.assign(out, filesOf(dir, rel));
-    else out[rel] = fs.readFileSync(path.join(dir, rel), 'utf8');
-  }
-  return out;
-}
 const FILES = new Map();
 const shippedFiles = (dir) => {
   if (!FILES.has(dir)) FILES.set(dir, filesOf(dir));

@@ -8,14 +8,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { readPage } = require('./editor-files');
 
 const CHANGE_MARKS = fs.readFileSync(
   path.resolve(__dirname, '../../../main/java/io/morin/archicode/rendering/plantuml/ChangeMarks.java'),
   'utf8'
 );
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** The `LineStyle` of each state of the command line, from `ChangeMarks.style`. */
 function commandLineStyles() {

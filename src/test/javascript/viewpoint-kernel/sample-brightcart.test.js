@@ -18,11 +18,11 @@ const ADDRESS = '#/timeline/applications?plateau=marketplace&compare=past&sample
 
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 
-function filesOf(folder, relative, found) {
+function bytesOf(folder, relative, found) {
   const entries = fs.readdirSync(path.join(folder, relative), { withFileTypes: true });
   for (const e of entries) {
     const rel = relative === '' ? e.name : relative + '/' + e.name;
-    if (e.isDirectory()) filesOf(folder, rel, found);
+    if (e.isDirectory()) bytesOf(folder, rel, found);
     else if (e.isFile()) found.push({ path: rel, bytes: new Uint8Array(fs.readFileSync(path.join(folder, rel))) });
   }
   return found;
@@ -30,7 +30,7 @@ function filesOf(folder, relative, found) {
 
 test('the committed sample is the bundle of the fixture, and the bundle carries all 62 files and skips none', () => {
   const sandbox = createApp();
-  const files = filesOf(FIXTURE, '', []);
+  const files = bytesOf(FIXTURE, '', []);
   assert.equal(files.length, 62);
   const bundle = sandbox.bundleWorkspaceFiles(files);
   assert.equal(bundle.skipped.length, 0);
@@ -47,7 +47,7 @@ test('the unbundled sample equals the files of the fixture, one by one, by hash'
   const sandbox = createApp();
   const unbundled = sandbox.unbundleWorkspaceFiles(fs.readFileSync(SAMPLE, 'utf8'));
   assert.deepEqual(Array.from(unbundled.problems), []);
-  const expected = new Map(filesOf(FIXTURE, '', []).map((f) => [f.path, sha(f.bytes)]));
+  const expected = new Map(bytesOf(FIXTURE, '', []).map((f) => [f.path, sha(f.bytes)]));
   const got = new Map(Array.from(unbundled.files, (f) => [f.path, sha(Buffer.from(f.bytes))]));
   assert.equal(got.size, 62);
   assert.deepEqual(Array.from(got.keys()).sort(), Array.from(expected.keys()).sort());

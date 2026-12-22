@@ -9,29 +9,19 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'compose-replaces-cases.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const text = (html) =>
   html
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
-async function open(files, plateau, against) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, String(state.fatalError));
-  sandbox.drawPlateau(plateau);
-  sandbox.compareWithPlateau(against);
-  return { sandbox, state, mem };
+async function openFolder(files, plateau, against) {
+  return openLayered(createApp, memFolder, files, { check: true, drawn: plateau, compared: against });
 }
 
 // R07 with the name of n set to A: a is removed by p1 (which also has b, replacing a), p2 adds n named like a
@@ -44,7 +34,7 @@ const SENTENCE =
   'Compare “p2” with “p1”, or write the entry in the layer that still has “a” (a plateau that overrides one that holds it); nothing was written.';
 
 test('R07 with n named A: the pair (a, n) is listed, its button is off with the reason, and the writer refuses with the same sentence and writes nothing', async () => {
-  const { sandbox, state, mem } = await open(NAMED_A, 'p2', 'baseline');
+  const { sandbox, state, mem } = await openFolder(NAMED_A, 'p2', 'baseline');
   const view = sandbox.comparisonState();
   assert.deepEqual(
     plain(view.candidates).map((c) => [c.from, c.to]),
@@ -75,7 +65,7 @@ test('R07 compared with p1 (one layer): the pair the layer can hold has its butt
   const files = Object.assign({}, R07, {
     'manifests/p2/n.yaml': R07['manifests/p2/n.yaml'].replace('name: "N"', 'name: "B"')
   });
-  const { sandbox, state } = await open(files, 'p2', 'p1');
+  const { sandbox, state } = await openFolder(files, 'p2', 'p1');
   const view = sandbox.comparisonState();
   assert.deepEqual(
     plain(view.candidates).map((c) => [c.from, c.to]),
@@ -92,7 +82,7 @@ test('several layers apart, a from the plateau below still has is written (the c
   const c = DOCUMENT.cases.find((k) => k.id === 'R06');
   const files = Object.assign({}, c.files);
   files['manifests/p2/z.yaml'] = files['manifests/p2/z.yaml'].replace('  replaces: ["y"]\n', '');
-  const { sandbox } = await open(files, 'p2', 'p1');
+  const { sandbox } = await openFolder(files, 'p2', 'p1');
   assert.equal(sandbox.replacesLayerProblem('application', 'y', sandbox.comparisonState()), null);
 });
 
@@ -101,7 +91,7 @@ test('a split and a merge are written one pair at a time and each from is checke
   const files = Object.assign({}, NAMED_A, {
     'manifests/p2/m.yaml': R07['manifests/p2/n.yaml'].replace('id: "n"', 'id: "m"').replace('name: "N"', 'name: "B"')
   });
-  const { sandbox, state } = await open(files, 'p2', 'baseline');
+  const { sandbox, state } = await openFolder(files, 'p2', 'baseline');
   const view = sandbox.comparisonState();
   assert.equal(
     sandbox.replacesLayerProblem('application', 'a', view) !== null,
@@ -119,12 +109,7 @@ test('a workspace without plateaus is not affected: the check finds nothing to b
     'manifests/a.yaml':
       'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "a"\n  name: "A"\n'
   };
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+  const { sandbox } = await openLayered(createApp, memFolder, files, { kernel: false });
   assert.equal(
     sandbox.replacesLayerProblem('application', 'a', {
       target: { id: 'baseline', name: '' },
@@ -137,19 +122,9 @@ test('a workspace without plateaus is not affected: the check finds nothing to b
 
 // ---- the layered Brightcart: the pairs its layers can hold are written, one line added to the manifest of the new element ----
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
-
 test('Brightcart, saas compared with baseline: both pairs are on, and writing one changes the one manifest of the new element and nothing else', async () => {
   const files = walk(LAYERED, LAYERED, {});
-  const { sandbox, state, mem } = await open(files, 'saas', 'baseline');
+  const { sandbox, state, mem } = await openFolder(files, 'saas', 'baseline');
   const view = sandbox.comparisonState();
   const pairs = plain(view.candidates).map((c) => [c.from, c.to]);
   assert.deepEqual(pairs, [
@@ -169,6 +144,6 @@ test('Brightcart, saas compared with baseline: both pairs are on, and writing on
 });
 
 test('Brightcart, marketplace compared with baseline (two layers apart): no pair is listed, so none is off', async () => {
-  const { sandbox } = await open(walk(LAYERED, LAYERED, {}), 'marketplace', 'baseline');
+  const { sandbox } = await openFolder(walk(LAYERED, LAYERED, {}), 'marketplace', 'baseline');
   assert.doesNotMatch(sandbox.renderChangesPanelHtml(sandbox.comparisonState()), /disabled title/);
 });

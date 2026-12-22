@@ -7,23 +7,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'dangling-reference-cases.json'), 'utf8'));
 const SETTINGS = 'settings:\n  manifests:\n    paths: ["manifests/**"]\n';
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const mem = memFolder(Object.assign({ '.archicode.yaml': SETTINGS }, c.files));
-    const sandbox = createApp({});
-    const state = sandbox.__state();
-    state.folder = { handle: mem.handle, name: 'ws' };
-    state.permissionState = 'granted';
-    await sandbox.loadWorkspace(mem.handle);
-    await sandbox.loadViewpointKernel();
-    assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+    const { sandbox, state } = await openLayered(
+      createApp,
+      memFolder,
+      Object.assign({ '.archicode.yaml': SETTINGS }, c.files),
+      { check: true }
+    );
     const model = sandbox.layerModelOf(c.plateau === null ? 'baseline' : c.plateau, state.workspace.settings);
     assert.deepEqual(plain(model.problems), c.editor.problems, 'the sentences');
     // the command line tells the same sentences, whichever command it fails on (and one it does not fail on is not a mistake of the page either)

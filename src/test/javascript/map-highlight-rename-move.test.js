@@ -10,91 +10,28 @@ const assert = require('node:assert/strict');
 const { createApp } = require('./viewpoint-kernel/harness');
 const { memFolder } = require('./viewpoint-kernel/mem-folder');
 const { openLayered } = require('./viewpoint-kernel/layered-folders');
-const { BRIGHTCART, entry, run, plain, openWorkspace } = require('./map-links-support');
+const {
+  BRIGHTCART,
+  entry,
+  run,
+  plain,
+  openWorkspace,
+  manifest,
+  BAKERY,
+  SHOP,
+  TILL,
+  DELIVERY,
+  VAN,
+  CORP,
+  GAUGE,
+  TIMER,
+  HQ,
+  OVEN,
+  yamlEntries,
+  retargeted,
+  rename
+} = require('./map-links-support');
 
-const manifest = (kind, parent, body) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n' +
-  body;
-
-const BAKERY = manifest(
-  'system',
-  null,
-  [
-    '  id: "bakery"',
-    '  name: "Bakery"',
-    '  elements:',
-    '    - kind: container',
-    '      id: "oven"',
-    '      name: "Oven"',
-    '      elements:',
-    '        - kind: component',
-    '          id: "gauge"',
-    '          name: "Gauge"',
-    '        - kind: component',
-    '          id: "timer"',
-    '          name: "Timer"',
-    '    - kind: container',
-    '      id: "mixer"',
-    '      name: "Mixer"',
-    '      relationships:',
-    '        - destination: "bakery.oven.gauge"',
-    '          label: "checks"',
-    ''
-  ].join('\n')
-);
-const SHOP = manifest('system', null, '  id: "shop"\n  name: "Shop"\n');
-const TILL = manifest(
-  'container',
-  'shop',
-  '  id: "till"\n  name: "Till"\n  relationships:\n    - destination: "bakery.oven.timer"\n      label: "asks"\n'
-);
-const DELIVERY = manifest('system', null, '  id: "delivery"\n  name: "Delivery"\n');
-const VAN = manifest(
-  'container',
-  'delivery',
-  '  id: "van"\n  name: "Van"\n  relationships:\n    - destination: "bakery.oven"\n      label: "collects from"\n'
-);
-const CORP = manifest(
-  'solution',
-  null,
-  [
-    '  id: "corp"',
-    '  name: "Corp"',
-    '  elements:',
-    '    - kind: system',
-    '      id: "hq"',
-    '      name: "Head office"',
-    '      relationships:',
-    '        - destination: "bakery.mixer"',
-    '          label: "feeds"',
-    ''
-  ].join('\n')
-);
-
-const GAUGE = entry('bakery.mixer', 'bakery.oven.gauge', 'checks');
-const TIMER = entry('shop.till', 'bakery.oven.timer', 'asks');
-const HQ = entry('corp.hq', 'bakery.mixer', 'feeds');
-const OVEN = entry('delivery.van', 'bakery.oven', 'collects from');
-
-const yamlEntries = (list, indent) =>
-  list
-    .map(
-      (e) =>
-        ' '.repeat(indent) +
-        '- {source: "' +
-        e.source +
-        '", destination: "' +
-        e.destination +
-        '", label: "' +
-        e.label +
-        '"}'
-    )
-    .join('\n');
-// a view with a highlight of its own (run 0199's case), and the story of this run: two steps, one with a view, one with its own recipe, each with the step key
 const VIEW = manifest(
   'view',
   null,
@@ -142,41 +79,14 @@ const FILES = {
   'manifests/story.flow.yaml': FLOW
 };
 
-async function open() {
-  const opened = await openLayered(createApp, memFolder, FILES, {});
-  assert.equal(opened.state.fatalError, null);
-  return opened;
+async function openFolder() {
+  return openLayered(createApp, memFolder, FILES, { check: true });
 }
 const keys = (list) => list.map((e) => JSON.stringify([e.source, e.destination, (e.label || '').trim()])).sort();
 const stepKey = (sandbox, i) => plain(run(sandbox, 'findStory("flow").steps[' + i + '].highlight'));
 const stepLinks = (sandbox) => plain(run(sandbox, 'findStory("flow").steps[1].properties.links'));
-const retargeted = (list, from, to) =>
-  list.map((e) => {
-    const move = (ref) => (ref === from || ref.startsWith(from + '.') ? to + ref.slice(from.length) : ref);
-    return { source: move(e.source), destination: move(e.destination), label: e.label };
-  });
-
-function rename(sandbox, reference, id) {
-  const record = sandbox.findElementRecord(reference, 'application');
-  const byId = {
-    'edit-id-input': { value: id },
-    'edit-name-input': { value: record.name === null ? '' : String(record.name) },
-    'edit-description-input': { value: record.description === null ? '' : String(record.description) }
-  };
-  const doc = sandbox.document;
-  const original = { getElementById: doc.getElementById, querySelectorAll: doc.querySelectorAll };
-  doc.getElementById = (name) => byId[name] || original.getElementById.call(doc, name);
-  doc.querySelectorAll = (selector) =>
-    selector.includes('relationship-edit-row') ? [] : original.querySelectorAll.call(doc, selector);
-  try {
-    return sandbox.commitElementWithDraft(reference, null);
-  } finally {
-    Object.assign(doc, original);
-  }
-}
-
 test('the story opens, and every key of a step names a relationship before anything moves', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.equal(stepKey(sandbox, 0).length, 3);
   assert.equal(stepKey(sandbox, 1).length, 1);
   assert.equal(run(sandbox, 'stepProblem(findStory("flow").steps[0])'), null);
@@ -184,7 +94,7 @@ test('the story opens, and every key of a step names a relationship before anyth
 });
 
 test('a rename rewrites the key of a step with a view and of a step with its own recipe, the label never changes', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   rename(sandbox, 'bakery', 'boulangerie');
   assert.deepEqual(keys(stepKey(sandbox, 0)), keys(retargeted([OVEN, GAUGE, HQ], 'bakery', 'boulangerie')));
   assert.deepEqual(keys(stepKey(sandbox, 1)), keys(retargeted([TIMER], 'bakery', 'boulangerie')));
@@ -194,7 +104,7 @@ test('a rename rewrites the key of a step with a view and of a step with its own
 });
 
 test('the story is marked modified by a rename that only its key names', async () => {
-  const { sandbox, mem } = await open();
+  const { sandbox, mem } = await openFolder();
   rename(sandbox, 'corp.hq', 'board'); // only the second step names it, and only in `links`; the key of the first step names the oven
   rename(sandbox, 'delivery.van', 'truck'); // names the key of both steps and the links of the second
   await sandbox.saveAllChanges();
@@ -211,7 +121,7 @@ const MOVES = [
 ];
 for (const [way, reference, parent, moved] of MOVES) {
   test('a move written ' + way + ' rewrites the key of the steps, for a view step and an own-recipe step', async () => {
-    const { sandbox } = await open();
+    const { sandbox } = await openFolder();
     const target = parent === null ? run(sandbox, 'MOVE_TOP_LEVEL') : parent;
     const plan = run(
       sandbox,
@@ -233,7 +143,7 @@ for (const [way, reference, parent, moved] of MOVES) {
 }
 
 test('the preview of a move counts a step whose key alone names the element', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   // a story whose only mention of the till is the key of a step that points at a view which does not name it
   sandbox.createManifestEntry('story', {
     id: 'solo',
@@ -272,7 +182,7 @@ test('the dialog of the plateaus beside lists a view step and an own-recipe step
 });
 
 test('the story editor field of a step edits the key that Add to story wrote, never a second place', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   run(sandbox, 'mapLinks = ' + JSON.stringify([GAUGE, TIMER]) + '; mapHighlight = ' + JSON.stringify([GAUGE]) + ';');
   sandbox.addCurrentViewToStoryChoice({ newName: 'Fresh' });
   const story = plain(run(sandbox, "storiesList().find((s) => s.name === 'Fresh')"));

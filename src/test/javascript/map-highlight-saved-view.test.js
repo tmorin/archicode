@@ -62,7 +62,7 @@ content:
       highlight: []
 `;
 
-async function open() {
+async function openPage() {
   const page = await startPage({
     mem: true,
     files: {
@@ -104,7 +104,7 @@ const heavy = (html) =>
 // ============================================================ read
 
 test('the page of a view with a highlight draws that link heavy and the other one calm', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   assert.deepEqual(heavy(page.scene().html), ['shop.web.api -> shop.catalog.service']);
   assert.match(page.scene().html, /dg-calm/);
@@ -115,7 +115,7 @@ test('the page of a view with a highlight draws that link heavy and the other on
 });
 
 test('Apply sets mapHighlight from the view, a view without one clears it, and the screen is then the view', async () => {
-  const page = await open();
+  const page = await openPage();
   assert.equal(page.sandbox.applySavedView(view(page, 'web_links')), null);
   assert.deepEqual(keys(page, call(page, 'mapHighlight')), keys(page, [QUERIES]));
   await page.show();
@@ -128,7 +128,7 @@ test('Apply sets mapHighlight from the view, a view without one clears it, and t
 });
 
 test('the screen is a view: the highlight is in the definition sorted, and absent when there is none', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(
     page.sandbox,
@@ -149,7 +149,7 @@ test('the screen is a view: the highlight is in the definition sorted, and absen
 });
 
 test('canonicalViewProperties writes the highlight sorted and without repeats after links, and not in another viewpoint or layer', async () => {
-  const page = await open();
+  const page = await openPage();
   const properties = call(
     page,
     `canonicalViewProperties({ highlight: [${JSON.stringify(QUERIES)}, ${JSON.stringify(FRONTEND)}, ${JSON.stringify(entry('customer', 'shop.web.frontend', ' browses with '))}], links: [${JSON.stringify(QUERIES)}], opened: ['shop'] })`
@@ -171,7 +171,7 @@ test('canonicalViewProperties writes the highlight sorted and without repeats af
 });
 
 test('Keep as named view writes the highlight of the screen and finds the view again when the screen is the same', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(
     page.sandbox,
@@ -191,7 +191,7 @@ test('Keep as named view writes the highlight of the screen and finds the view a
 // ============================================================ the form
 
 test('the form of a Map view has a Highlight field: a pill per entry, missing ones marked, a remove button, a select', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   const right = page.right();
   assert.match(right, /id="view-edit-add-highlight"/);
@@ -208,7 +208,7 @@ test('the form of a Map view has a Highlight field: a pill per entry, missing on
 });
 
 test('adding from the select writes the entry; one that is no relationship, or is already there, writes nothing', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   await change(page, { id: 'view-edit-add-highlight', 'data-view-highlight': 'add' }, { value: keyOf(page, PAYMENTS) });
   assert.deepEqual(keys(page, plain(view(page, 'web_links').properties.highlight)), keys(page, [QUERIES, PAYMENTS]));
@@ -221,7 +221,7 @@ test('adding from the select writes the entry; one that is no relationship, or i
 });
 
 test('removing takes the entry out and the last one takes the key out; links are never touched', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   const links = JSON.stringify(plain(view(page, 'web_links').properties.links));
   click(page.sandbox, { 'data-action': 'view-highlight-remove', 'data-key': keyOf(page, QUERIES) });
@@ -236,7 +236,7 @@ test('removing takes the entry out and the last one takes the key out; links are
 });
 
 test('the save writes the highlight and keeps the comments, and a view without a highlight is written as before', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   await change(page, { id: 'view-edit-add-highlight', 'data-view-highlight': 'add' }, { value: keyOf(page, PAYMENTS) });
   await page.sandbox.saveAllChanges();
@@ -252,7 +252,7 @@ test('the save writes the highlight and keeps the comments, and a view without a
 // ============================================================ the address
 
 test('the address carries the highlight as one hl= per entry with the codec of rel=, and reads it back', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(
     page.sandbox,
@@ -275,7 +275,7 @@ test('the address carries the highlight as one hl= per entry with the codec of r
 });
 
 test('an address with an hl= that names no relationship drops it; an address with no hl= clears the choice', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   const bad = encodeURIComponent(JSON.stringify(['customer', 'shop.web.frontend', 'no such label']));
   const good = encodeURIComponent(JSON.stringify(['customer', 'shop.web.frontend', 'browses with']));
@@ -289,7 +289,7 @@ test('an address with an hl= that names no relationship drops it; an address wit
 });
 
 test('a map without a highlight has an address with no hl=, as before', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(page.sandbox, 'mapLinks = ' + JSON.stringify([QUERIES]) + ';');
   assert.doesNotMatch(page.sandbox.currentRouteHash(), /hl=/);
@@ -298,7 +298,7 @@ test('a map without a highlight has an address with no hl=, as before', async ()
 // ============================================================ the Applications page
 
 test('the panel of a selected link has a Highlight box beside the relationship boxes, and a chip with a Clear', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(
     page.sandbox,
@@ -331,7 +331,7 @@ test('the panel of a selected link has a Highlight box beside the relationship b
 });
 
 test('the highlight is view state: no model changed, and a folder reset forgets it', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   const version = run(page.sandbox, 'modelVersion');
   click(page.sandbox, { 'data-action': 'map-link-highlight', 'data-key': keyOf(page, QUERIES) });
@@ -343,7 +343,7 @@ test('the highlight is view state: no model changed, and a folder reset forgets 
 // ============================================================ the stories
 
 test('Add to story writes the live highlight as the key of the step and the links in properties; the view the step names is found without it', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(
     page.sandbox,
@@ -373,7 +373,7 @@ test('Add to story writes the live highlight as the key of the step and the link
 });
 
 test('the walk draws the key of the step: it replaces the view’s, an empty list switches it off, no key is the view’s', async () => {
-  const page = await open();
+  const page = await openPage();
   const at = async (i) => {
     page.sandbox.goToStoryStep('tour', i);
     await page.drawn();
@@ -391,7 +391,7 @@ test('the walk draws the key of the step: it replaces the view’s, an empty lis
 });
 
 test('leaving a story keeps the last step’s live highlight and links, restoring the plateau only', async () => {
-  const page = await open();
+  const page = await openPage();
   page.sandbox.goToStoryStep('tour', 1);
   await page.drawn();
   assert.deepEqual(keys(page, call(page, 'mapHighlight')), keys(page, [FRONTEND]));
@@ -400,7 +400,7 @@ test('leaving a story keeps the last step’s live highlight and links, restorin
 });
 
 test('the story editor has a field for the key of a step, a note that it replaces the view’s, and removes the last entry as the view needs', async () => {
-  const page = await open();
+  const page = await openPage();
   const html = page.sandbox.renderStoryStepHtml(
     page.sandbox.findStory('tour'),
     page.sandbox.findStory('tour').steps[1],

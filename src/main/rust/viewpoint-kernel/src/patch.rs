@@ -602,6 +602,9 @@ fn apply_one(
     }
     // a patch with a `field` sets, appends to or merges into that field of an object, and `check` refuses `id`, `parent` and `elements`: the references of the two layers
     // cannot change, and are not read. Without a `field` the selected nodes themselves are replaced, and may be elements, or lists of them.
+    if let Some(counts) = known.as_mut() {
+        counts.forget_mentions(); // the patch may write entries that point at an element
+    }
     let reads_references = patch.field.is_none();
     let before = reads_references.then(|| References::of(doc));
     for steps in found.iter().rev() {

@@ -9,91 +9,27 @@ const assert = require('node:assert/strict');
 const { createApp } = require('./viewpoint-kernel/harness');
 const { memFolder } = require('./viewpoint-kernel/mem-folder');
 const { openLayered } = require('./viewpoint-kernel/layered-folders');
-const { BRIGHTCART, entry, run, plain, openWorkspace } = require('./map-links-support');
+const {
+  BRIGHTCART,
+  entry,
+  run,
+  plain,
+  openWorkspace,
+  manifest,
+  BAKERY,
+  SHOP,
+  TILL,
+  DELIVERY,
+  VAN,
+  CORP,
+  GAUGE,
+  OVEN,
+  ALL,
+  yamlEntries,
+  retargeted,
+  rename
+} = require('./map-links-support');
 
-const manifest = (kind, parent, body) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n' +
-  body;
-
-const BAKERY = manifest(
-  'system',
-  null,
-  [
-    '  id: "bakery"',
-    '  name: "Bakery"',
-    '  elements:',
-    '    - kind: container',
-    '      id: "oven"',
-    '      name: "Oven"',
-    '      elements:',
-    '        - kind: component',
-    '          id: "gauge"',
-    '          name: "Gauge"',
-    '        - kind: component',
-    '          id: "timer"',
-    '          name: "Timer"',
-    '    - kind: container',
-    '      id: "mixer"',
-    '      name: "Mixer"',
-    '      relationships:',
-    '        - destination: "bakery.oven.gauge"',
-    '          label: "checks"',
-    ''
-  ].join('\n')
-);
-const SHOP = manifest('system', null, '  id: "shop"\n  name: "Shop"\n');
-const TILL = manifest(
-  'container',
-  'shop',
-  '  id: "till"\n  name: "Till"\n  relationships:\n    - destination: "bakery.oven.timer"\n      label: "asks"\n'
-);
-const DELIVERY = manifest('system', null, '  id: "delivery"\n  name: "Delivery"\n');
-const VAN = manifest(
-  'container',
-  'delivery',
-  '  id: "van"\n  name: "Van"\n  relationships:\n    - destination: "bakery.oven"\n      label: "collects from"\n'
-);
-const CORP = manifest(
-  'solution',
-  null,
-  [
-    '  id: "corp"',
-    '  name: "Corp"',
-    '  elements:',
-    '    - kind: system',
-    '      id: "hq"',
-    '      name: "Head office"',
-    '      relationships:',
-    '        - destination: "bakery.mixer"',
-    '          label: "feeds"',
-    ''
-  ].join('\n')
-);
-
-const GAUGE = entry('bakery.mixer', 'bakery.oven.gauge', 'checks');
-const TIMER = entry('shop.till', 'bakery.oven.timer', 'asks');
-const HQ = entry('corp.hq', 'bakery.mixer', 'feeds');
-const OVEN = entry('delivery.van', 'bakery.oven', 'collects from');
-const ALL = [GAUGE, TIMER, HQ, OVEN];
-
-const yamlEntries = (list, indent = 6) =>
-  list
-    .map(
-      (e) =>
-        ' '.repeat(indent) +
-        '- {source: "' +
-        e.source +
-        '", destination: "' +
-        e.destination +
-        '", label: "' +
-        e.label +
-        '"}'
-    )
-    .join('\n');
 const VIEW = manifest(
   'view',
   null,
@@ -156,10 +92,8 @@ const FILES = {
   'manifests/story.tour.yaml': STORY
 };
 
-async function open() {
-  const opened = await openLayered(createApp, memFolder, FILES, {});
-  assert.equal(opened.state.fatalError, null);
-  return opened;
+async function openFolder() {
+  return openLayered(createApp, memFolder, FILES, { check: true });
 }
 
 const keys = (_sandbox, list) =>
@@ -167,38 +101,8 @@ const keys = (_sandbox, list) =>
 const links = (sandbox, id) => plain(sandbox.findSavedView(id).properties.links);
 const highlight = (sandbox, id) => plain(sandbox.findSavedView(id).properties.highlight);
 const stepProperties = (sandbox) => plain(run(sandbox, "findStory('tour').steps[0].properties"));
-const retargeted = (list, from, to) =>
-  list.map((e) => ({
-    source: e.source === from || e.source.startsWith(from + '.') ? to + e.source.slice(from.length) : e.source,
-    destination:
-      e.destination === from || e.destination.startsWith(from + '.')
-        ? to + e.destination.slice(from.length)
-        : e.destination,
-    label: e.label
-  }));
-
-/** The form of the element as the page reads it, with the id typed, then the save the form does (`commitElementWithDraft`), as the rename-siblings tests do. */
-function rename(sandbox, reference, id) {
-  const record = sandbox.findElementRecord(reference, 'application');
-  const byId = {
-    'edit-id-input': { value: id },
-    'edit-name-input': { value: record.name === null ? '' : String(record.name) },
-    'edit-description-input': { value: record.description === null ? '' : String(record.description) }
-  };
-  const doc = sandbox.document;
-  const original = { getElementById: doc.getElementById, querySelectorAll: doc.querySelectorAll };
-  doc.getElementById = (name) => byId[name] || original.getElementById.call(doc, name);
-  doc.querySelectorAll = (selector) =>
-    selector.includes('relationship-edit-row') ? [] : original.querySelectorAll.call(doc, selector);
-  try {
-    return sandbox.commitElementWithDraft(reference, null);
-  } finally {
-    Object.assign(doc, original);
-  }
-}
-
 test('the fixture opens, and every entry names a relationship before anything moves', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.equal(sandbox.viewProblem(sandbox.findSavedView('bakery_links')), null);
   assert.equal(sandbox.viewProblem(sandbox.findSavedView('only_links')), null);
   assert.deepEqual(links(sandbox, 'bakery_links').length, 4);
@@ -207,7 +111,7 @@ test('the fixture opens, and every entry names a relationship before anything mo
 // ============================================================ rename
 
 test('a rename of a destination rewrites the entries that name it, in links and in highlight, in a view and in a step', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   rename(sandbox, 'bakery.oven.timer', 'clock');
   assert.ok(sandbox.__state().index.application.has('bakery.oven.clock'), 'the element was renamed');
   const expected = retargeted(ALL, 'bakery.oven.timer', 'bakery.oven.clock');
@@ -221,7 +125,7 @@ test('a rename of a destination rewrites the entries that name it, in links and 
 });
 
 test('a rename of a parent rewrites every entry below it, the label never changes, and the view and the step keep drawing', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   rename(sandbox, 'bakery', 'boulangerie');
   assert.deepEqual(
     keys(sandbox, links(sandbox, 'bakery_links')),
@@ -244,7 +148,7 @@ test('a rename of a parent rewrites every entry below it, the label never change
 });
 
 test('a rename marks the views and the story it rewrote as modified, and the save writes their files only for what changed', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   rename(sandbox, 'shop.till', 'counter');
   const dirty = state.manifestFiles.filter((f) => f.dirty).map((f) => f.relPath);
   assert.ok(dirty.includes('manifests/view.bakery_links.yaml'), 'a view that names the till in links');
@@ -261,7 +165,7 @@ test('a rename marks the views and the story it rewrote as modified, and the sav
 });
 
 test('the live choice of the page follows a rename like a pin does', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   run(sandbox, 'mapLinks = ' + JSON.stringify([GAUGE, OVEN]) + '; mapPinned = ["bakery.oven"];');
   rename(sandbox, 'bakery.oven', 'furnace');
   assert.deepEqual(plain(run(sandbox, 'mapPinned')), ['bakery.furnace']);
@@ -272,7 +176,7 @@ test('the live choice of the page follows a rename like a pin does', async () =>
 });
 
 test('a rename in the other layer leaves the entries of a Map of the application layer alone', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const recipe = {
     viewpoint: 'map',
     layer: 'application',
@@ -291,7 +195,7 @@ test('a rename in the other layer leaves the entries of a Map of the application
 });
 
 test('a recipe without links or highlight is rewritten exactly as before', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   sandbox.__recipe = {
     viewpoint: 'map',
     layer: 'application',
@@ -319,7 +223,7 @@ for (const [way, reference, parent, moved] of MOVES) {
       way +
       ' rewrites links and highlight in the views and the steps, and the entries still name relationships',
     async () => {
-      const { sandbox } = await open();
+      const { sandbox } = await openFolder();
       const plan = run(
         sandbox,
         'validateMove(' +
@@ -353,7 +257,7 @@ for (const [way, reference, parent, moved] of MOVES) {
 }
 
 test('after a move and a save, the files hold the new references in links and highlight and the editor reads them again', async () => {
-  const { sandbox, mem } = await open();
+  const { sandbox, mem } = await openFolder();
   assert.equal(sandbox.commitMoveElement('bakery.oven', 'application', 'delivery').ok, true);
   await sandbox.saveAllChanges();
   const text = mem.files.get('manifests/view.bakery_links.yaml').text;
@@ -370,7 +274,7 @@ test('after a move and a save, the files hold the new references in links and hi
 });
 
 test('the preview of a move counts the views and the steps that carry an entry, which only links and highlight name', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const plan = run(sandbox, "validateMove('delivery.van', 'application', 'shop')");
   assert.equal(plan.valid, true, plan.error);
   // `bakery_links` (links and highlight), `only_links` and the step of the story all name delivery.van, and none of them pins, hides or opens it
@@ -380,7 +284,7 @@ test('the preview of a move counts the views and the steps that carry an entry, 
 });
 
 test('what a recipe names, for the dialog of the plateaus beside, includes the ends of links and highlight', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   sandbox.__recipe = {
     viewpoint: 'map',
     layer: 'application',

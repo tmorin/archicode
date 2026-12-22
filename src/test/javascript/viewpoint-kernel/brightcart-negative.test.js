@@ -11,6 +11,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp, makeDirHandle } = require('./harness');
+const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const ROOT = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(ROOT, 'layered');
@@ -40,14 +42,11 @@ function altered(ops) {
   return dir;
 }
 
-async function open(dir) {
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  const handle = makeDirHandle(dir);
-  state.folder = { handle, name: path.basename(dir) };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
+async function openFolder(dir) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, null, {
+    handle: makeDirHandle(dir),
+    name: path.basename(dir)
+  });
   return { sandbox, state };
 }
 
@@ -114,7 +113,7 @@ for (const c of CASES) {
   test(c.id + ' ' + c.title, async () => {
     const dir = altered(c.ops);
     try {
-      const { sandbox, state } = await open(dir);
+      const { sandbox, state } = await openFolder(dir);
       for (const step of c.editor) {
         const label = c.id + ' plateau ' + step.plateau + ' compare ' + step.compareTo;
         if (!state.fatalError) {
@@ -162,7 +161,7 @@ test('the editor sentences are the command line sentences, up to the capital, th
 });
 
 test('a plateau id the editor does not know changes nothing: it stays on the plateau it draws', async () => {
-  const { sandbox, state } = await open(LAYERED);
+  const { sandbox, state } = await openFolder(LAYERED);
   const before = state.layers.current;
   sandbox.drawPlateau('saaz');
   assert.equal(state.layers.current, before);

@@ -8,50 +8,24 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { plainText: text } = require('./library-page');
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 const BRIGHTCART = walk(LAYERED, LAYERED, {});
 const WITHOUT_SHARED = Object.fromEntries(Object.entries(BRIGHTCART).filter(([file]) => !file.startsWith('shared/')));
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  sandbox.render = () => {
-    sandbox.syncHashFromState();
+async function openFolder(files) {
+  const opened = await openLayered(createApp, memFolder, files, {});
+  // the harness has no layout engine: `render()` is the address and nothing else (the dialog is read through `renderAppDialogHtml`)
+  opened.sandbox.render = () => {
+    opened.sandbox.syncHashFromState();
   };
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 const WORKSPACE = BRIGHTCART['.archicode.yaml'];
-const text = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
 const field = (sandbox, state) => sandbox.renderCurrentPlateauSettingsHtml(state.workspace.settings);
 const drawing = (state) => ({
   plateau: state.layers.current,
@@ -77,7 +51,7 @@ const FERRY = {
 // ---- the field ----
 
 test('the field lists the plateaus in the order of the band and "None", with the current one selected, and says what it does', async () => {
-  const { sandbox, state } = await open(BRIGHTCART);
+  const { sandbox, state } = await openFolder(BRIGHTCART);
   const html = field(sandbox, state);
   assert.match(html, /<label class="field-label" for="settings-current-select">Current plateau<\/label>/);
   assert.match(
@@ -100,7 +74,7 @@ test('the field lists the plateaus in the order of the band and "None", with the
   assert.ok(page.indexOf('settings-current-select') < page.indexOf('<h3>Manifests</h3>'));
   assert.doesNotMatch(page, /<h3>Plateaus<\/h3>/);
   // a `current` the file has is the one selected
-  const named = await open(
+  const named = await openFolder(
     Object.assign({}, BRIGHTCART, {
       '.archicode.yaml': WORKSPACE.replace(/^settings:\n/, 'settings:\n  current: "saas"\n')
     })
@@ -110,14 +84,14 @@ test('the field lists the plateaus in the order of the band and "None", with the
 });
 
 test('a workspace with no plateau shows no field; one plateau alone shows none either (nothing to choose), unless the file already has a `current`', async () => {
-  const flat = await open({
+  const flat = await openFolder({
     '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["./**"]\n',
     'app.ferry.yaml': SYSTEM('ferry')
   });
   assert.equal(flat.state.plateauTree.layered, false);
   assert.equal(field(flat.sandbox, flat.state), '');
   assert.equal(flat.sandbox.renderSettingsViewHtml().includes('settings-current-select'), false);
-  const one = await open({
+  const one = await openFolder({
     '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["./**"]\n',
     'app.ferry.yaml': SYSTEM('ferry'),
     'plateau.baseline.yaml': PLATEAU('baseline', null)
@@ -125,7 +99,7 @@ test('a workspace with no plateau shows no field; one plateau alone shows none e
   assert.equal(one.state.plateauTree.layered, true);
   assert.deepEqual(plain(one.state.plateauTree.ids), ['baseline']);
   assert.equal(field(one.sandbox, one.state), '', 'one plateau: the command line draws it, there is nothing to choose');
-  const keeps = await open({
+  const keeps = await openFolder({
     '.archicode.yaml': 'settings:\n  current: baseline\n  manifests:\n    paths: ["./**"]\n',
     'app.ferry.yaml': SYSTEM('ferry'),
     'plateau.baseline.yaml': PLATEAU('baseline', null)
@@ -141,7 +115,7 @@ test('a workspace with no plateau shows no field; one plateau alone shows none e
 
 test('while the plateaus have mistakes no plateau is offered, the field says why, and a `current` the file has can still be taken out', async () => {
   const lost = Object.assign({}, FERRY, { 'manifests/plateau.lost.yaml': PLATEAU('lost', 'nowhere') });
-  const { sandbox, state } = await open(lost);
+  const { sandbox, state } = await openFolder(lost);
   assert.ok(state.plateauTree.problems.length > 0);
   const html = field(sandbox, state);
   assert.match(html, /<option value="" selected>None<\/option>/);
@@ -156,7 +130,7 @@ test('while the plateaus have mistakes no plateau is offered, the field says why
     (e) => /^The plateaus have mistakes/.test(e.message)
   );
   // a file that names a plateau: it is the one selected, and *None* takes it out
-  const named = await open(
+  const named = await openFolder(
     Object.assign({}, lost, {
       '.archicode.yaml': 'settings:\n  current: later\n  manifests:\n    paths: ["manifests"]\n'
     })
@@ -169,7 +143,7 @@ test('while the plateaus have mistakes no plateau is offered, the field says why
 // ---- the write ----
 
 test('choosing a plateau writes that one line in .archicode.yaml and nothing else; none takes it out and the file is as it was', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state, mem } = opened;
   assert.equal(state.workspace.settingsDirty, false);
   assert.equal(sandbox.commitCurrentPlateau('saas'), true);
@@ -202,7 +176,7 @@ test('choosing a plateau writes that one line in .archicode.yaml and nothing els
 });
 
 test('a .archicode.yaml with no `settings` block yet gets one with that key alone, not the defaults', async () => {
-  const opened = await open(FERRY);
+  const opened = await openFolder(FERRY);
   const { sandbox, state, mem } = opened;
   assert.equal(state.plateauTree.layered, true);
   sandbox.commitCurrentPlateau('latest');
@@ -210,20 +184,20 @@ test('a .archicode.yaml with no `settings` block yet gets one with that key alon
   assert.deepEqual(mem.writes, ['.archicode.yaml']);
   assert.equal(mem.files.get('.archicode.yaml').text, FERRY['.archicode.yaml'] + 'settings:\n  current: "latest"\n');
   // read again: the plateau is the current one
-  const again = await open(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
   assert.equal(again.state.fatalError, null);
   assert.equal(again.state.workspace.settings.current, 'latest');
   // and none takes the line out: the block is left empty (`settings: {}`, as the delete of a plateau leaves it), which both tools read as the defaults
   again.sandbox.commitCurrentPlateau('');
   await again.sandbox.saveAllChanges();
   assert.equal(again.mem.files.get('.archicode.yaml').text, FERRY['.archicode.yaml'] + 'settings: {}\n');
-  const empty = await open(Object.fromEntries(Array.from(again.mem.files).map(([p, f]) => [p, f.text])));
+  const empty = await openFolder(Object.fromEntries(Array.from(again.mem.files).map(([p, f]) => [p, f.text])));
   assert.equal(empty.state.fatalError, null);
   assert.equal(empty.state.workspace.settings.current, '');
 });
 
 test('a plateau that is none is refused with the sentence of the tools, and nothing is written', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   const sentence =
     '`settings.current` names the plateau `gone`, which is not a plateau of this workspace (the plateaus are `baseline`, `inhouse`, `marketplace`, `saas`)';
@@ -234,14 +208,14 @@ test('a plateau that is none is refused with the sentence of the tools, and noth
   assert.equal(state.workspace.settingsDirty, false);
   assert.equal(state.workspace.settings.current, '');
   // it is the very sentence a file that says so gets when it is opened (and the one of WorkspaceFactory.chosen, pinned by layer-checks-cases.json)
-  const bad = await open(
+  const bad = await openFolder(
     Object.assign({}, BRIGHTCART, {
       '.archicode.yaml': WORKSPACE.replace(/^settings:\n/, 'settings:\n  current: "gone"\n')
     })
   );
   assert.equal(bad.state.fatalError, 'Could not read the plateaus of .archicode.yaml:\n' + sentence);
   // a workspace with no plateau: the sentence for that
-  const flat = await open({
+  const flat = await openFolder({
     '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["./**"]\n',
     'app.ferry.yaml': SYSTEM('ferry')
   });
@@ -250,7 +224,9 @@ test('a plateau that is none is refused with the sentence of the tools, and noth
     (e) => /^`settings.current` is `later` but the workspace declares no plateau \(/.test(e.message)
   );
   // a tree with mistakes
-  const broken = await open(Object.assign({}, FERRY, { 'manifests/plateau.lost.yaml': PLATEAU('lost', 'nowhere') }));
+  const broken = await openFolder(
+    Object.assign({}, FERRY, { 'manifests/plateau.lost.yaml': PLATEAU('lost', 'nowhere') })
+  );
   assert.throws(
     () => broken.sandbox.commitCurrentPlateau('gone'),
     (e) => /^The plateaus have mistakes/.test(e.message),
@@ -259,7 +235,7 @@ test('a plateau that is none is refused with the sentence of the tools, and noth
 });
 
 test('the list of the page: a choice is written, a refusal is told in the top bar and the list shows the file again', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   const select = { value: 'marketplace' };
   sandbox.chooseCurrentPlateau(select);
@@ -274,7 +250,7 @@ test('the list of the page: a choice is written, a refusal is told in the top ba
 });
 
 test('what was typed in the form is kept: the draft is applied in the same step, and an invalid draft stops the choice', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.commitCurrentPlateau('saas', {
     apply: (settings) => {
@@ -292,7 +268,7 @@ test('what was typed in the form is kept: the draft is applied in the same step,
     'the key the settings do not manage survives the rewrite of the ones they do'
   );
   assert.match(written, /customs:/, 'the rest of the settings is kept');
-  const again = await open(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
   assert.equal(again.state.fatalError, null);
   assert.equal(again.state.workspace.settings.current, 'saas');
 });
@@ -318,7 +294,7 @@ function typeIntoForm(sandbox, typed) {
 }
 
 test('choosing in the list is not typing: the input event leaves the draft alone, the change event writes', async () => {
-  const { sandbox, state } = await open(BRIGHTCART);
+  const { sandbox, state } = await openFolder(BRIGHTCART);
   const select = { value: 'saas', matches: (selector) => selector === '[data-settings-current]', closest: () => ({}) };
   sandbox.handleAppInput({ target: select });
   assert.equal(
@@ -333,7 +309,7 @@ test('choosing in the list is not typing: the input event leaves the draft alone
 });
 
 test('what was typed in the form goes in the same step as the choice; a form that is wrong stops the choice; a refused choice keeps what was typed', async () => {
-  const { sandbox, state } = await open(BRIGHTCART);
+  const { sandbox, state } = await openFolder(BRIGHTCART);
   // valid: both are written
   let done = typeIntoForm(sandbox, { name: 'Typed name', viewsPath: 'views' });
   sandbox.chooseCurrentPlateau({ value: 'saas' });
@@ -360,7 +336,7 @@ test('what was typed in the form goes in the same step as the choice; a form tha
 // ---- the plateau drawn ----
 
 test('the plateau on screen is not redrawn by the setting; the folder opened again is drawn at the plateau it names', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state, mem } = opened;
   sandbox.drawPlateau('marketplace');
   sandbox.compareWithPlateau('inhouse');
@@ -377,17 +353,17 @@ test('the plateau on screen is not redrawn by the setting; the folder opened aga
   sandbox.commitCurrentPlateau('saas');
   await sandbox.saveAllChanges();
   // opened with nothing else to go by (no address, no plateau remembered by this browser): the plateau of `settings.current`
-  const again = await open(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
   assert.equal(again.state.layers.current, 'saas');
   // without it: the root, as before (the editor starts where it can edit)
-  const none = await open(BRIGHTCART);
+  const none = await openFolder(BRIGHTCART);
   assert.equal(none.state.layers.current, 'baseline');
 });
 
 // ---- with the delete of a plateau (run 0102) ----
 
 test('the delete of the plateau the setting names takes the key out again: the file is what it was', async () => {
-  const opened = await open(WITHOUT_SHARED);
+  const opened = await openFolder(WITHOUT_SHARED);
   const { sandbox, state, mem } = opened;
   sandbox.commitCurrentPlateau('saas');
   await sandbox.saveAllChanges();

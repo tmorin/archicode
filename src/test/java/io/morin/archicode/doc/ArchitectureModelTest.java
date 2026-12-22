@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.morin.archicode.cli.CliHarness;
 import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
@@ -40,8 +41,8 @@ class ArchitectureModelTest {
     @Inject
     io.morin.archicode.cli.ErrorOutput errorOutput;
 
-    private ArchitectureGraph.Result run(String... args) {
-        return ArchitectureGraph.run(factory, errorOutput, args);
+    private CliHarness.Result run(String... args) {
+        return CliHarness.run(factory, errorOutput, args);
     }
 
     @Test

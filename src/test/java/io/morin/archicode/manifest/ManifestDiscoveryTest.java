@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.ArchiCodeException;
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
 import io.morin.archicode.cli.ErrorOutput;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
@@ -311,9 +311,7 @@ class ManifestDiscoveryTest {
     }
 
     private int run(String... args) {
-        val commandLine = new CommandLine(ArchiCode.class, factory);
-        errorOutput.install(commandLine);
-        return commandLine.execute(args);
+        return CliHarness.run(factory, errorOutput, args).exit();
     }
 
     @Test
@@ -338,12 +336,16 @@ class ManifestDiscoveryTest {
             dir.resolve(".archicode.yaml"),
             "settings:\n  manifests:\n    paths: [\"manifests/**/sub\"]\n"
         );
-        val err = new java.io.ByteArrayOutputStream();
-        val commandLine = new CommandLine(ArchiCode.class, factory);
-        commandLine.setErr(new java.io.PrintWriter(err, true, java.nio.charset.StandardCharsets.UTF_8));
-        errorOutput.install(commandLine);
-        assertEquals(1, commandLine.execute("-w", dir.resolve(".archicode.yaml").toString(), "views", "generate"));
-        val lines = err.toString(java.nio.charset.StandardCharsets.UTF_8).strip().lines().toList();
+        val result = CliHarness.run(
+            factory,
+            errorOutput,
+            "-w",
+            dir.resolve(".archicode.yaml").toString(),
+            "views",
+            "generate"
+        );
+        assertEquals(1, result.exit());
+        val lines = result.err().strip().lines().toList();
         assertEquals(1, lines.size(), lines.toString());
         assertTrue(
             lines.get(0).startsWith("error: the path `manifests/**/sub` of `settings.manifests.paths` uses `**`"),

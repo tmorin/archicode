@@ -10,44 +10,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { fakeLayout, nodeOf } = require('./library-page');
 
 const FIXTURE = path.resolve(__dirname, '../../resources/plateau-state-tags');
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 /** The editor on the invented ticket office, `after` drawn, compared with `before` when `compare` is true. */
-async function open(compare) {
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  const handle = makeDirHandle(FIXTURE);
-  state.folder = { handle, name: 'plateau-state-tags' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
-  await sandbox.drawPlateau('after');
-  if (compare) await sandbox.compareWithPlateau('before');
+async function openFolder(compare) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, null, {
+    handle: makeDirHandle(FIXTURE),
+    name: 'plateau-state-tags',
+    check: true,
+    drawn: 'after',
+    compared: compare ? 'before' : undefined
+  });
   return { sandbox, state };
 }
 
@@ -65,22 +43,6 @@ async function draw(sandbox) {
   return { result, svg };
 }
 
-function nodeOf(svg, id) {
-  const at = svg.indexOf('data-id="' + id + '"');
-  assert.ok(at > 0, id + ' is drawn');
-  const start = svg.lastIndexOf('<g class="dg-node', at);
-  const ends = [
-    '<g class="dg-node',
-    '<g class="dg-links"',
-    '<g class="dg-link"',
-    '<g class="dg-fold"',
-    '<text class="dg-label"',
-    '</svg>'
-  ]
-    .map((m) => svg.indexOf(m, start + 10))
-    .filter((i) => i > 0);
-  return svg.slice(start, Math.min(...ends));
-}
 const styleOf = (node) => {
   const m = /^<g [^>]*? style="([^"]*)"/.exec(node);
   return m ? m[1] : '';
@@ -99,7 +61,7 @@ const varsOf = (node) =>
 const AUTHOR_LINE = '#7b3fa0';
 
 test("an unchanged element with a hand-written `new` keeps the author's own look, in a view where something else is new", async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   const { result, svg } = await draw(sandbox);
   const item = (id) => result.items.find((i) => i.id === id);
 
@@ -124,7 +86,7 @@ test("an unchanged element with a hand-written `new` keeps the author's own look
 });
 
 test('the same for `changed` on an unchanged element, and for `new` on an element that changed', async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   const { result, svg } = await draw(sandbox);
   const item = (id) => result.items.find((i) => i.id === id);
 
@@ -148,7 +110,7 @@ test('the same for `changed` on an unchanged element, and for `new` on an elemen
 });
 
 test("without a comparison the hand-written word has the author's style and nothing else, and the drawing is the one it always was", async () => {
-  const { sandbox } = await open(false);
+  const { sandbox } = await openFolder(false);
   const { svg } = await draw(sandbox);
   for (const id of ['office.counter', 'office.printer', 'office.window']) {
     const vars = varsOf(nodeOf(svg, id));

@@ -4,11 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.cli.CliHarness.Result;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.SneakyThrows;
@@ -72,22 +70,8 @@ class PlateauCliTest {
         return dir.resolve(".archicode.yaml");
     }
 
-    private record Result(int exit, String out, String err) {}
-
     private Result run(String... args) {
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new java.io.PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(args);
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
+        return CliHarness.run(factory, errorOutput, args);
     }
 
     @Test
@@ -96,9 +80,9 @@ class PlateauCliTest {
         // `--plateau` is accepted by the commands that load a workspace; without it the last plateau is read. Each plateau
         // has its own folder, named after it: `-o out` is the beginning of the name (`out-as-is`)
         val as = run("-w", workspace.toString(), "views", "generate", "--plateau", "as-is", "-o", "out");
-        assertEquals(0, as.exit, as.err);
+        assertEquals(0, as.exit(), as.err());
         val last = run("-w", workspace.toString(), "views", "generate", "-o", "out");
-        assertEquals(0, last.exit, last.err);
+        assertEquals(0, last.exit(), last.err());
         assertFalse(Files.exists(dir.resolve("out-as-is/plantuml/application/crm-overview.puml")));
         assertTrue(Files.exists(dir.resolve("out-to-be/plantuml/application/crm-overview.puml")));
         assertTrue(Files.exists(dir.resolve("out-as-is/plantuml/application/shop-overview.puml")));
@@ -110,24 +94,24 @@ class PlateauCliTest {
     void theQueriesTakeThePlateauToo() {
         val workspace = workspace();
         val as = run("-w", workspace.toString(), "query", "graph", "--plateau", "as-is");
-        assertEquals(0, as.exit, as.err);
-        assertFalse(as.out.contains("crm"), as.out);
+        assertEquals(0, as.exit(), as.err());
+        assertFalse(as.out().contains("crm"), as.out());
         val last = run("-w", workspace.toString(), "query", "graph");
-        assertTrue(last.out.contains("crm"), last.out);
+        assertTrue(last.out().contains("crm"), last.out());
         val views = run("-w", workspace.toString(), "query", "views", "--plateau", "as-is", "-f", "json");
-        assertEquals(0, views.exit, views.err);
-        assertFalse(views.out.contains("crm"), views.out);
+        assertEquals(0, views.exit(), views.err());
+        assertFalse(views.out().contains("crm"), views.out());
     }
 
     @Test
     void anUnknownPlateauFailsWithTheListOfThePlateaus() {
         val result = run("-w", workspace().toString(), "views", "generate", "--plateau", "nope");
-        assertEquals(1, result.exit);
+        assertEquals(1, result.exit());
         assertTrue(
-            result.err.contains(
-                "unknown plateau `nope`: the plateaus of this workspace are `baseline`, `as-is` and `to-be`"
-            ),
-            result.err
+            result
+                .err()
+                .contains("unknown plateau `nope`: the plateaus of this workspace are `baseline`, `as-is` and `to-be`"),
+            result.err()
         );
     }
 }

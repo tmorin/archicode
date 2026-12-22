@@ -67,6 +67,10 @@ fn requests() -> Vec<Request> {
         ],
         "focals": [{ "reference": "sys.a" }, { "reference": "sys.lonely" }]
     });
+    let mut many_input = quiet_input.clone();
+    many_input["focal"] = json!("sys.a");
+    many_input["requests"] = json!([{}, { "focal": "sys.lonely" }, { "viewpoint": "deep" }]);
+    many_input.as_object_mut().unwrap().remove("focals");
     let patches = json!({
         "workspace": { "application": { "elements": [{ "id": "shop", "name": "Shop" }] }, "technology": { "elements": [] } },
         "plateau": "saas",
@@ -96,6 +100,12 @@ fn requests() -> Vec<Request> {
             entry: quiet,
             wrapped: quiet_json,
             input: quiet_input,
+        },
+        Request {
+            name: "compute_many",
+            entry: compute_many,
+            wrapped: compute_many_json,
+            input: many_input,
         },
         Request {
             name: "apply_patches",

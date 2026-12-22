@@ -1,0 +1,14 @@
+{
+  "command": "export JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) && (cd src/main/rust/viewpoint-kernel && cargo test && cargo clippy --all-targets -- -D warnings) && ./mvnw test-compile pmd:check && ./mvnw verify -DskipITs=false && npm run test:unit && npm run test:coverage && npm run editor:check && npm run format:check && npm run lint",
+  "cwd": ".",
+  "duration_s": 1169,
+  "exit_code": 0,
+  "finished": "2026-12-21T04:41:03Z",
+  "log": "/tmp/run-management-suite-suite-result-b37b08d3.log",
+  "pid": 1640489,
+  "started": "2026-12-21T04:21:34Z",
+  "started_epoch": 1797826894.7319841,
+  "state": "finished",
+  "tree": "769a42de55f8e3288ff59beb2bd5466ed9eeed96",
+  "tree_before": "769a42de55f8e3288ff59beb2bd5466ed9eeed96"
+}

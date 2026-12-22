@@ -1701,60 +1701,6 @@
     "allPublicFields": true
   },
   {
-    "name": "io.morin.archicode.viewpoint.deep.DeepViewProperties",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.deep.DeepViewProperties$DeepViewPropertiesBuilder",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.deep.DeepViewpointService",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.detailed.DetailedViewProperties",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.detailed.DetailedViewProperties$DetailedViewPropertiesBuilder",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.detailed.DetailedViewpointService",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
     "name": "io.morin.archicode.viewpoint.kernel.KernelStates",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
@@ -1863,7 +1809,7 @@
     "allPublicFields": true
   },
   {
-    "name": "io.morin.archicode.viewpoint.map.MapViewpointService",
+    "name": "io.morin.archicode.viewpoint.TableViewpointService",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
     "allDeclaredMethods": true,
@@ -1872,25 +1818,7 @@
     "allPublicFields": true
   },
   {
-    "name": "io.morin.archicode.viewpoint.overview.OverviewViewProperties",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.overview.OverviewViewProperties$OverviewViewPropertiesBuilder",
-    "allDeclaredConstructors": true,
-    "allPublicConstructors": true,
-    "allDeclaredMethods": true,
-    "allPublicMethods": true,
-    "allDeclaredFields": true,
-    "allPublicFields": true
-  },
-  {
-    "name": "io.morin.archicode.viewpoint.overview.OverviewViewpointService",
+    "name": "io.morin.archicode.viewpoint.TableViewpointService$Row",
     "allDeclaredConstructors": true,
     "allPublicConstructors": true,
     "allDeclaredMethods": true,

@@ -168,12 +168,12 @@ test('the kernel is given links only when the choice is not empty, and only for 
   assert.equal('links' in input({ layer: 'technology', links: [ORDERS] }), false);
 });
 
-test('an entry the plateau lacks is dropped from what the kernel is given, and kept in the choice', async () => {
+test('an entry the plateau lacks is given to the kernel, which drops it, and kept in the choice', async () => {
   const page = await mapPage(BOOKSHOP, 'to-be');
   const lacking = entry('shop.web', 'shop.mailer', 'sends mails with'); // the baseline has it, the to-be removes it
   const payments = entry('shop.web', 'shop.payments', 'pays with');
   run(page.sandbox, 'mapLinks = ' + JSON.stringify([lacking, payments]) + ';');
-  assert.deepEqual(plain(run(page.sandbox, 'currentMapState().links')), [payments]);
+  assert.deepEqual(plain(run(page.sandbox, 'currentMapState().links')), [lacking, payments]);
   assert.deepEqual(
     plain(run(page.sandbox, 'mapLinks')),
     [lacking, payments],
@@ -278,7 +278,7 @@ test('the diagram cache key holds the choice only when there is one, so a map wi
   );
 });
 
-test('the recipe of a saved view carries its entries, filtered by the model drawn', async () => {
+test('the recipe of a saved view carries its entries, as asked', async () => {
   const page = await openWorkspace(BOOKSHOP, 'to-be');
   const payments = entry('shop.web', 'shop.payments', 'pays with');
   const lacking = entry('shop.web', 'shop.mailer', 'sends mails with');
@@ -286,5 +286,40 @@ test('the recipe of a saved view carries its entries, filtered by the model draw
   const recipe = plain(
     run(page.sandbox, `viewDiagramRecipe(findSavedView(${JSON.stringify(view.id)}), AppState.index, 'library')`)
   );
-  assert.deepEqual(recipe.mapState.links, [payments]);
+  assert.deepEqual(recipe.mapState.links, [lacking, payments]);
 });
+
+for (const key of ['links', 'highlight']) {
+  test(`through a facet, an entry of ${key} the model lacks is left out and one whose end the facet removes is refused by name`, async () => {
+    const page = await openWorkspace(BRIGHTCART, 'baseline');
+    const compute = (entries) => {
+      page.sandbox.__entries = entries;
+      const { input } = run(
+        page.sandbox,
+        `buildKernelInput('map', '', { layer: 'application', ${key}: __entries, facet: AppState.workspace.settings.facets.customs.find((f) => f.name === 'journey') })`
+      );
+      return { input: plain(input), result: plain(page.kernel.compute(input)) };
+    };
+    // a relationship of the model from an element the facet `journey` removes, and one it keeps
+    const declared = plain(
+      run(
+        page.sandbox,
+        '[...AppState.index.application.values()].flatMap((r) => (r.relationships || []).map((l) => linkEntryOf(l, r.reference)))'
+      )
+    );
+    const removed = /^(agent|merchandiser|backoffice|fulfilment)(\.|$)/;
+    const gone = declared.find((e) => removed.test(e.source));
+    const kept = declared.find((e) => !removed.test(e.source) && !removed.test(e.destination));
+    assert.ok(gone && kept, 'the workspace has both');
+
+    const absent = Object.assign({}, kept, { label: 'no such label' });
+    const lacking = compute([kept, absent]);
+    assert.equal(lacking.result.error, undefined, 'the entry the model lacks does not stop the Map');
+    assert.deepEqual(lacking.input[key], [kept]);
+    assert.equal(key in compute([absent]).input, false, 'none left: the key is absent');
+
+    const refused = compute([kept, gone]);
+    assert.deepEqual(refused.input[key], [kept, gone]);
+    assert.ok(String(refused.result.error).includes(gone.source), 'the refusal names the end: ' + refused.result.error);
+  });
+}

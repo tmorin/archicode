@@ -11,10 +11,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { click } = require('./library-page');
 
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const text = (html) =>
   html
     .replace(/<[^>]+>/g, ' ')
@@ -23,30 +24,10 @@ const text = (html) =>
     .replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ')
     .trim();
-const filesOf = (mem) => Object.fromEntries(Array.from(mem.files, ([p, f]) => [p, f.text]));
+const textsOf = (mem) => Object.fromEntries(Array.from(mem.files, ([p, f]) => [p, f.text]));
 
-async function open(files, plateau, against) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, String(state.fatalError));
-  if (plateau) sandbox.drawPlateau(plateau);
-  if (against) sandbox.compareWithPlateau(against);
-  return { sandbox, state, mem };
-}
-
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
+async function openFolder(files, plateau, against) {
+  return openLayered(createApp, memFolder, files, { check: true, drawn: plateau, compared: against });
 }
 
 /** The fields of the edit form of `reference`, as the page reads them, with `adding` typed in the field of Add replaces; the inline errors are collected. */
@@ -100,8 +81,8 @@ const SENTENCE =
   'Compare “p2” with “p1”, or write the entry in the layer that still has “a” (a plateau that overrides one that holds it); nothing was written.';
 
 test('(a) Add replaces refuses a reference the layer cannot hold, with the sentence of Write replaces, and writes nothing', async () => {
-  const { sandbox, state, mem } = await open(R07, 'p2', 'baseline');
-  const before = filesOf(mem);
+  const { sandbox, state, mem } = await openFolder(R07, 'p2', 'baseline');
+  const before = textsOf(mem);
   const { errors, fields } = formFields(sandbox, 'n', 'a');
   click(sandbox, { 'data-action': 'add-replaces', 'data-ref': 'n' });
   assert.equal(errors['add-replaces-error'], SENTENCE);
@@ -111,31 +92,31 @@ test('(a) Add replaces refuses a reference the layer cannot hold, with the sente
   assert.deepEqual(plain(state.manifestFiles.filter((f) => f.dirty)), [], 'no file is marked modified');
   await sandbox.saveAllChanges();
   assert.deepEqual(plain(mem.writes), []);
-  assert.deepEqual(filesOf(mem), before);
+  assert.deepEqual(textsOf(mem), before);
 });
 
 test('(a) Add replaces writes what the layer can hold, as before: a reference the plateau below has, one layer apart, no comparison', async () => {
   // k is an element of p1, the plateau p2 builds on
-  const held = await open(R07, 'p2', 'baseline');
+  const held = await openFolder(R07, 'p2', 'baseline');
   formFields(held.sandbox, 'n', 'k');
   click(held.sandbox, { 'data-action': 'add-replaces', 'data-ref': 'n' });
   assert.deepEqual(plain(held.state.index.application.get('n').replaces), ['k']);
   // compared with p1 (one layer apart): the reference is flagged and the kernel warns, as in wave 009; nothing refuses it
-  const near = await open(R07, 'p2', 'p1');
+  const near = await openFolder(R07, 'p2', 'p1');
   const { errors } = formFields(near.sandbox, 'n', 'a');
   click(near.sandbox, { 'data-action': 'add-replaces', 'data-ref': 'n' });
   assert.equal(errors['add-replaces-error'] === undefined || errors['add-replaces-error'] === '', true);
   assert.deepEqual(plain(near.state.index.application.get('n').replaces), ['a']);
   assert.match(text(near.sandbox.renderElementEditionFormHtml('n')), /a not in “p1” ×/);
   // nothing compared: nothing to check against
-  const alone = await open(R07, 'p2', null);
+  const alone = await openFolder(R07, 'p2', null);
   formFields(alone.sandbox, 'n', 'a');
   click(alone.sandbox, { 'data-action': 'add-replaces', 'data-ref': 'n' });
   assert.deepEqual(plain(alone.state.index.application.get('n').replaces), ['a']);
 });
 
 test('(a) with the future the plateau drawn is the base of the comparison: its own entries are not checked against it', async () => {
-  const { sandbox, state } = await open(R07, 'p1', null);
+  const { sandbox, state } = await openFolder(R07, 'p1', null);
   sandbox.toggleCompareWithFuture();
   assert.equal(sandbox.comparisonState().future, true);
   assert.equal(sandbox.addReplacesLayerProblem(state.index.application.get('b'), 'zzz'), null);
@@ -163,7 +144,7 @@ const MERGE_SENTENCE =
   'Compare “p2” with “p1”, or write the entry in the layer that still has “a” (a plateau that overrides one that holds it). If a pair is no part of the merge, set it aside with “Not related”; nothing was written.';
 
 test('(b) a merge one of whose pairs the layer cannot hold is refused as a whole: both buttons are off, and the pair the layer could hold is not written', async () => {
-  const { sandbox, state, mem } = await open(MERGE, 'p2', 'baseline');
+  const { sandbox, state, mem } = await openFolder(MERGE, 'p2', 'baseline');
   const view = sandbox.comparisonState();
   assert.deepEqual(
     plain(view.candidates).map((c) => [c.from, c.to]),
@@ -186,7 +167,7 @@ test('(b) a merge one of whose pairs the layer cannot hold is refused as a whole
     'the pair whose own from is refused keeps its own sentence (#130)'
   );
   assert.ok(text(panel).includes(MERGE_SENTENCE), 'the other pair says why the merge is refused');
-  const before = filesOf(mem);
+  const before = textsOf(mem);
   assert.deepEqual(plain(sandbox.acceptCandidate({ layer: 'application', from: 'b', to: 'n' })), {
     ok: false,
     message: MERGE_SENTENCE
@@ -194,11 +175,11 @@ test('(b) a merge one of whose pairs the layer cannot hold is refused as a whole
   assert.deepEqual(plain(state.index.application.get('n').replaces), [], 'no half-written merge');
   assert.equal(state.dirtyReferences.size, 0);
   assert.deepEqual(plain(state.manifestFiles.filter((f) => f.dirty)), []);
-  assert.deepEqual(filesOf(mem), before);
+  assert.deepEqual(textsOf(mem), before);
 });
 
 test('(b) a pair set aside with Not related is no part of the merge: the other pair is written, as a lone pair is', async () => {
-  const { sandbox, state } = await open(MERGE, 'p2', 'baseline');
+  const { sandbox, state } = await openFolder(MERGE, 'p2', 'baseline');
   sandbox.dismissCandidate({ layer: 'application', from: 'a', to: 'n' });
   assert.doesNotMatch(sandbox.renderChangesPanelHtml(sandbox.comparisonState()), / disabled/);
   assert.deepEqual(plain(sandbox.acceptCandidate({ layer: 'application', from: 'b', to: 'n' })), { ok: true });
@@ -216,7 +197,7 @@ test('(b) a merge whose every pair the layer holds is written as before, one pai
     )
   });
   delete files['manifests/base/b.yaml'];
-  const { sandbox, state } = await open(files, 'p2', 'baseline');
+  const { sandbox, state } = await openFolder(files, 'p2', 'baseline');
   const view = sandbox.comparisonState();
   assert.deepEqual(
     plain(view.candidates).map((c) => [c.from, c.to]),
@@ -232,15 +213,6 @@ test('(b) a merge whose every pair the layer holds is written as before, one pai
 
 // ---- (c) the delete of a plateau ----
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 const BRIGHTCART = Object.fromEntries(
   Object.entries(walk(LAYERED, LAYERED, {})).filter(([file]) => !file.startsWith('shared/'))
 );
@@ -277,7 +249,7 @@ const snapshot = (state) => ({
 
 /** Asserts that the delete of `id` is refused with `blocking`, in the dialog and by the writer, and that nothing changes. */
 async function refused(files, id, blocking) {
-  const { sandbox, state, mem } = await open(files);
+  const { sandbox, state, mem } = await openFolder(files);
   const before = snapshot(state);
   const plan = plain(sandbox.plateauDeletion(id));
   assert.equal(plan.refusal, null);
@@ -382,7 +354,7 @@ test('(c) a leaf has no plateau above it: a view or a step of what it declares i
       '    - viewpoint: overview\n      properties:\n        element: loyalty\n      against: twin\n'
     )
   });
-  const { sandbox } = await open(files);
+  const { sandbox } = await openFolder(files);
   assert.deepEqual(plain(sandbox.plateauDeletion('twin').blocking), [
     'the story `tour` (`stories/story.tour.yaml`) step 1 says `against: twin`, which is not a plateau of this workspace (the plateaus are `baseline`, `inhouse`, `pilot`, `marketplace`, `saas`)'
   ]);

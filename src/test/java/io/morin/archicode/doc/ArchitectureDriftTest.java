@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.morin.archicode.TestFolders;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.file.Files;
@@ -15,7 +16,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import lombok.val;
 import org.junit.jupiter.api.Test;
@@ -229,16 +229,7 @@ class ArchitectureDriftTest {
     @SneakyThrows
     void shouldFailRule4WhenATagsPathDoesNotExist(@TempDir Path temp) {
         val source = Path.of("docs/architecture");
-        try (Stream<Path> files = Files.walk(source)) {
-            for (val file : files.toList()) {
-                val target = temp.resolve(source.relativize(file).toString());
-                if (Files.isDirectory(file)) {
-                    Files.createDirectories(target);
-                } else {
-                    Files.copy(file, target);
-                }
-            }
-        }
+        TestFolders.copyTree(source, temp);
         val manifest = temp.resolve("manifests/archicode.yaml");
         val text = Files.readString(manifest);
         val real = "src/main/editor/core/read-schema.js";

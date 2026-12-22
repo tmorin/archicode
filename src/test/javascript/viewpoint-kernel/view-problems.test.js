@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'view-problem-cases.json'), 'utf8'));
@@ -14,14 +15,12 @@ const SETTINGS = 'settings:\n  manifests:\n    paths: ["manifests/**"]\n';
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const mem = memFolder(Object.assign({ '.archicode.yaml': SETTINGS }, c.files));
-    const sandbox = createApp({});
-    const state = sandbox.__state();
-    state.folder = { handle: mem.handle, name: 'ws' };
-    state.permissionState = 'granted';
-    await sandbox.loadWorkspace(mem.handle);
-    await sandbox.loadViewpointKernel();
-    assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+    const { sandbox } = await openLayered(
+      createApp,
+      memFolder,
+      Object.assign({ '.archicode.yaml': SETTINGS }, c.files),
+      { check: true }
+    );
     let problem;
     if (c.step === undefined) {
       const view = sandbox.findSavedView(c.view);

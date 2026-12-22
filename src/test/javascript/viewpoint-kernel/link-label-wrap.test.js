@@ -6,34 +6,12 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, plain, run } = require('./harness');
 const { readPage } = require('./editor-files');
-
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
+const { fakeLayout } = require('./library-page');
 
 /** A layout shaped like ELK's answer, without ELK: the labels keep the size the graph asked for. */
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 30, y: 7 }, label))
-      })
-    )
-  });
-}
+const layoutOf = (graph) => fakeLayout(graph, { x: 30, y: 7 });
 
 /** 108 characters of invented words: the length of the reference label, none of its text. */
 const LABEL_108 =
@@ -49,7 +27,7 @@ async function drawn(label, qualifiers, options = {}, show = {}) {
   link.label = label;
   link.qualifiers = qualifiers;
   const graph = sandbox.buildElkGraph(result, options);
-  const layout = fakeLayout(graph);
+  const layout = layoutOf(graph);
   const svg = sandbox.renderDiagramSvg(layout, result, 'shop.web.api', { show }).html;
   const edge = graph.edges[graph.edges.findIndex((e) => e.id === 'e' + index)];
   const text = (/<text class="dg-label"[^>]*>[\s\S]*?<\/text>/.exec(svg) || [''])[0];
@@ -218,7 +196,7 @@ test('the captions are drawn where Labels is lit, and only there: without Labels
   });
   const without = sandbox.buildElkGraph(result, { captions: false });
   assert.ok(without.edges.length > 0 && without.edges.every((edge) => !edge.labels));
-  const svg = sandbox.renderDiagramSvg(fakeLayout(without), result, 'shop.web.api', {}).html;
+  const svg = sandbox.renderDiagramSvg(layoutOf(without), result, 'shop.web.api', {}).html;
   assert.doesNotMatch(svg, /dg-label/);
   assert.ok(
     sandbox.buildElkGraph(result).edges.some((edge) => edge.labels && edge.labels[0].height > 15),

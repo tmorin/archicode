@@ -12,34 +12,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { inPlateau, layeredFiles, compareWith } = require('./layered-folders');
+const { inPlateau, layeredFiles, compareWith, openLayered, element, rel } = require('./layered-folders');
 const { loadStylesheet } = require('./stylesheet');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
 const SHEET = loadStylesheet(HTML);
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 // ---- an invented ferry company in three plateaus, with two facets ----
 
-const element = (kind, parent, id, name, extra) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n  id: "' +
-  id +
-  '"\n  name: "' +
-  name +
-  '"\n' +
-  (extra || '');
-const rel = (destination, label) =>
-  '  relationships:\n    - destination: "' + destination + '"\n      label: "' + label + '"\n';
 const FLEET_NOW = {
   'app.fleet.yaml': element('system', null, 'fleet', 'Fleet'),
   'app.fleet.dock.yaml': element(
@@ -76,7 +60,7 @@ const SETTINGS =
  * with the counters: `kernelInputs` (the walks of a model that make a kernel input), `computes` (the kernel's `compute`), `quiets` (its `quiet`) and `models`
  * (the serialisations of a model by `JSON.stringify`), a canvas and a recipe the test moves, and `showDiagramScene` collecting what the page shows.
  */
-async function open({ compareTo = null, files = FILES, folderHandle = null } = {}) {
+async function openCounted({ compareTo = null, files = FILES, folderHandle = null } = {}) {
   const mem = memFolder(layeredFiles(PLATEAU_LIST, files, SETTINGS));
   const sandbox = createApp();
   const state = sandbox.__state();
@@ -157,7 +141,7 @@ async function draw(ctx, recipe) {
 
 /** What a page that has no cache draws for the same recipe. */
 async function drawWithoutCache(ctx, recipe) {
-  run(ctx.sandbox, 'diagramCache = null;');
+  run(ctx.sandbox, 'diagramCache = [];');
   return draw(ctx, recipe);
 }
 
@@ -165,7 +149,7 @@ async function drawWithoutCache(ctx, recipe) {
 
 test('#37: two renders of an unchanged model, with or without a comparison, build no kernel input, compute nothing and serialise no model', async () => {
   for (const compareTo of [null, 'now']) {
-    const ctx = await open({ compareTo });
+    const ctx = await openCounted({ compareTo });
     for (const recipe of [
       recipeOf(null, ctx.state, {}),
       recipeOf(null, ctx.state, { facet: ctx.facet('no-ferry') }),
@@ -174,7 +158,7 @@ test('#37: two renders of an unchanged model, with or without a comparison, buil
     ]) {
       const first = await draw(ctx, recipe);
       assert.ok(
-        run(ctx.sandbox, 'diagramCache') && !first.html.includes('error-panel'),
+        run(ctx.sandbox, 'diagramCache.length') && !first.html.includes('error-panel'),
         'the drawing is one, and it is kept'
       );
       const before = ctx.count();
@@ -198,7 +182,7 @@ test('#37: two renders of an unchanged model, with or without a comparison, buil
 });
 
 test('#37: the counters are real: a render that has to compute is seen by them', async () => {
-  const ctx = await open({ compareTo: 'now' });
+  const ctx = await openCounted({ compareTo: 'now' });
   await draw(ctx, recipeOf(null, ctx.state, {}));
   const before = ctx.count();
   run(ctx.sandbox, 'JSON.stringify(buildKernelInput("overview", "fleet.dock", {}).input);');
@@ -233,7 +217,7 @@ test('#37: the key of the drawing is not the kernel input and no walk of the ind
 // ---- 2. ... and a change of the model, the facet or the viewpoint still gives a fresh render ----
 
 test('#37: a change of the model gives a fresh drawing, the one a page without a cache draws', async () => {
-  const ctx = await open({ compareTo: 'now' });
+  const ctx = await openCounted({ compareTo: 'now' });
   const recipe = () => recipeOf(null, ctx.state, {});
   const first = await draw(ctx, recipe());
   assert.ok(first.html.includes('Ferry log') && !first.html.includes('Ferry journal'));
@@ -287,7 +271,7 @@ test('#37: a change of the model gives a fresh drawing, the one a page without a
 });
 
 test('#37: a change of the facet (another one, none, or the same one edited) gives a fresh drawing', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const recipe = (facet) => recipeOf(null, ctx.state, { facet });
   const plainDrawing = await draw(ctx, recipe(null));
   assert.ok(plainDrawing.html.includes('Ferry log'));
@@ -311,7 +295,7 @@ test('#37: a change of the facet (another one, none, or the same one edited) giv
 });
 
 test('#37: a change of the viewpoint, of the element, of the layer of the drawing and of what is shown gives a fresh drawing', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const seen = new Map();
   const step = async (label, recipe) => {
     const before = ctx.count().computes;
@@ -358,7 +342,7 @@ test('#37: a change of the viewpoint, of the element, of the layer of the drawin
 });
 
 test('#37: a change of what the map has opened, pinned or hidden gives a fresh drawing', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   for (const [label, mapState] of [
     ['opened', { opened: ['fleet'], pinned: [], hidden: [] }],
     ['closed', { opened: [], pinned: [], hidden: [] }],
@@ -374,7 +358,7 @@ test('#37: a change of what the map has opened, pinned or hidden gives a fresh d
 });
 
 test('#37: a change of the plateau compared with, of Changes only, of the wording and of the styles gives a fresh drawing', async () => {
-  const ctx = await open({ compareTo: 'now' });
+  const ctx = await openCounted({ compareTo: 'now' });
   const recipe = () =>
     recipeOf(null, ctx.state, {
       reference: 'fleet',
@@ -410,7 +394,7 @@ test('#37: a change of the plateau compared with, of Changes only, of the wordin
 });
 
 test('#37: a drawing computed before an edit is not served after it, even when the edit lands while the layout is being made', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const recipe = recipeOf(null, ctx.state, {});
   let release;
   run(ctx.sandbox, 'loadElk = () => new Promise((resolve) => { __release = () => resolve(null); });');
@@ -433,7 +417,7 @@ test('#37: a drawing computed before an edit is not served after it, even when t
 
 test('#37: the quiet references of two renders of an unchanged model are the same set, found without a kernel input, a kernel call or a serialised model', async () => {
   for (const compareTo of [null, 'now']) {
-    const ctx = await open({ compareTo });
+    const ctx = await openCounted({ compareTo });
     const facet = ctx.facet('no-ferry');
     const first = ctx.sandbox.quietReferencesThroughFacet(ctx.kernel, facet);
     const before = ctx.count();
@@ -452,7 +436,7 @@ test('#37: the quiet references of two renders of an unchanged model are the sam
 });
 
 test('#37: the quiet references are computed again after a change of the model, the facet (picked or edited), the tab, Changes only and the comparison, and are those of a page without a cache', async () => {
-  const ctx = await open({ compareTo: 'now' });
+  const ctx = await openCounted({ compareTo: 'now' });
   const quiet = (facet) => ctx.sandbox.quietReferencesThroughFacet(ctx.kernel, facet);
   const fresh = (facet) => {
     run(ctx.sandbox, 'treeQuietCache = null;');
@@ -515,12 +499,7 @@ test('#37: the quiet references are computed again after a change of the model, 
 
 test('#37: on the 82 elements of the Brightcart marketplace plateau, with a comparison and a facet, a second render builds nothing and serialises no model', async () => {
   const handle = makeDirHandle(BRIGHTCART);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'layered' });
   sandbox.drawPlateau('marketplace');
   assert.equal(state.index.application.size + state.index.technology.size, 82);
   sandbox.compareWithPlateau('inhouse');
@@ -555,7 +534,10 @@ test('#37: on the 82 elements of the Brightcart marketplace plateau, with a comp
     shows: { labels: false, qualifiers: false, descriptions: false, wrap: false }
   };
   const first = await draw(ctx, recipe);
-  assert.ok(run(sandbox, 'diagramCache') && !first.html.includes('error-panel'), 'the drawing is one, and it is kept');
+  assert.ok(
+    run(sandbox, 'diagramCache.length') && !first.html.includes('error-panel'),
+    'the drawing is one, and it is kept'
+  );
   const quiet = sandbox.quietReferencesThroughFacet(run(sandbox, 'loadedKernel'), facet);
   const before = plain(run(sandbox, '__count'));
   assert.ok(before.kernelInputs > 0);
@@ -599,13 +581,7 @@ const HARBOUR_FILES = layeredFiles(
 );
 
 async function harbourAgainstNow() {
-  const mem = memFolder(HARBOUR_FILES);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, memFolder, HARBOUR_FILES, {});
   compareWith(sandbox, 'now');
   return { sandbox, state };
 }

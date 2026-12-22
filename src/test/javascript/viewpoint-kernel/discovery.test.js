@@ -10,6 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createApp, makeDirHandle } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'discovery-cases.json'), 'utf8'));
@@ -30,7 +31,7 @@ function sentence(template) {
 }
 
 /** The folder of a case in memory, opened by the editor. */
-async function open(c, options) {
+async function openFolder(c, options) {
   const files = {};
   const settings =
     'settings:\n  manifests:\n    paths: ' +
@@ -40,15 +41,14 @@ async function open(c, options) {
   files['.archicode.yaml'] = settings;
   for (const [file, value] of Object.entries(c.files))
     files[file] = typeof value === 'string' ? manifestOf(file, value) : value.raw;
-  const mem = memFolder(files, { links: c.links, markLinks: !(options && options.markLinks === false) });
-  for (const dir of c.empty_dirs || []) mem.mkdir(dir);
-  for (const link of Object.keys(c.links || {})) mem.mkdir(link.slice(0, link.lastIndexOf('/')));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  return { sandbox, state, mem };
+  const directories = (c.empty_dirs || []).concat(
+    Object.keys(c.links || {}).map((link) => link.slice(0, link.lastIndexOf('/')))
+  );
+  return openLayered(createApp, memFolder, files, {
+    kernel: false,
+    directories,
+    memory: { links: c.links, markLinks: !(options && options.markLinks === false) }
+  });
 }
 
 const isYaml = (file) => /\.ya?ml$/.test(file);
@@ -87,7 +87,7 @@ function check(c, state) {
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const { state } = await open(c);
+    const { state } = await openFolder(c);
     check(c, state);
   });
 }
@@ -99,7 +99,7 @@ test('D15 as a browser lists it, with a link that nothing tells from a folder: a
     DOCUMENT.cases.find((x) => x.id === 'D15'),
     { links: { 'manifests/loop': 'manifests' } }
   );
-  const { state } = await open(c, { markLinks: false });
+  const { state } = await openFolder(c, { markLinks: false });
   check(c, state);
 });
 
@@ -155,14 +155,14 @@ test('the Settings screen accepts a path that ends in `/**` and refuses the rest
 
 test('a new file is written to the folder of the first path, which is the folder without its `/**`', async () => {
   const c = { paths: ['manifests/**', 'other'], files: { 'manifests/a.yaml': 'a' } };
-  const { sandbox } = await open(c);
+  const { sandbox } = await openFolder(c);
   assert.equal(sandbox.firstManifestsDir(), 'manifests');
-  const dot = await open({ paths: ['./**'], files: { 'a.yaml': 'a' } });
+  const dot = await openFolder({ paths: ['./**'], files: { 'a.yaml': 'a' } });
   assert.equal(dot.sandbox.firstManifestsDir(), '');
 });
 
 test('the path of the Settings screen survives a save, `/**` included', async () => {
-  const { sandbox, state, mem } = await open({ paths: ['manifests/**'], files: { 'manifests/sub/a.yaml': 'a' } });
+  const { sandbox, state, mem } = await openFolder({ paths: ['manifests/**'], files: { 'manifests/sub/a.yaml': 'a' } });
   state.workspace.settings.manifests.paths = ['manifests/**', 'more/**'];
   state.workspace.settingsDirty = true;
   await sandbox.writeWorkspaceYaml();
@@ -242,13 +242,8 @@ test('the folders of a real disk are read the same way: the harness handle is a 
   fs.writeFileSync(path.join(root, 'manifests/sub/b.yaml'), manifestOf('b.yaml', 'b'));
   fs.writeFileSync(path.join(root, 'manifests/a.yaml'), manifestOf('a.yaml', 'a'));
   fs.writeFileSync(path.join(root, 'views-to-be/gap.json'), '{"gap": true}\n');
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(root);
-  state.folder = { handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
+  const { state } = await openLayered(createApp, null, null, { handle, check: true, kernel: false });
   assert.deepEqual(
     Array.from(state.manifestFiles.map((f) => f.relPath)),
     ['manifests/a.yaml', 'manifests/sub/b.yaml'],
@@ -259,13 +254,8 @@ test('the folders of a real disk are read the same way: the harness handle is a 
 
 test('the example of the manual is read from its folders, in order, by the editor as by the command line', async () => {
   const root = path.resolve(__dirname, '../../../doc/examples/domain_manifest_folders');
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(root);
-  state.folder = { handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
+  const { state } = await openLayered(createApp, null, null, { handle, check: true, kernel: false });
   assert.deepEqual(Array.from(state.manifestFiles.map((f) => f.relPath)), [
     'manifests/application/shop.yaml',
     'manifests/application/shop/warehouse.yaml',
@@ -285,7 +275,7 @@ test('the example of the manual is read from its folders, in order, by the edito
 
 test('a file created in the editor takes the place it has after a reload: the order of the files is by code point everywhere', async () => {
   const c = { paths: ['manifests'], files: { 'manifests/B.yaml': 'b', 'manifests/a.yaml': 'a' } };
-  const { sandbox, state } = await open(c);
+  const { sandbox, state } = await openFolder(c);
   assert.deepEqual(Array.from(state.manifestFiles.map((f) => f.relPath)), ['manifests/B.yaml', 'manifests/a.yaml']);
   sandbox.commitCreateTopLevelElement({
     category: 'application',

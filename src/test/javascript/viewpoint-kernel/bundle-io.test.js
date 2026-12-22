@@ -25,11 +25,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 
 const sha = (bytes) => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 const shaOfText = (text) => sha(Buffer.from(text, 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value)); // for sentences and lists of text; never for bytes
 const pageValue = (sandbox, code) => vm.runInContext(code, sandbox);
 
 const SAMPLE_URL = 'samples/brightcart.yaml';

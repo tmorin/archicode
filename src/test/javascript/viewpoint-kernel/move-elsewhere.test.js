@@ -6,14 +6,12 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, run } = require('./harness');
+const { memFolder, lineDiff } = require('./mem-folder');
 const { layeredFiles, openLayered, inPlateau } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const text = (html) =>
   html
@@ -21,29 +19,6 @@ const text = (html) =>
     .replace(/\s+/g, ' ')
     .trim();
 const TOP = ' top level'; // MOVE_TOP_LEVEL
-
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
 
 // ---- an invented workspace: comments, quotes, flow lists, a text over several lines, files of every shape ----
 
@@ -197,14 +172,7 @@ async function openPlain(manifests) {
     { '.archicode.yaml': 'settings:\n  manifests:\n    paths:\n      - manifests\n' },
     Object.fromEntries(Object.entries(manifests || MANIFESTS).map(([name, body]) => ['manifests/' + name, body]))
   );
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state, mem } = await openLayered(createApp, memFolder, files, { check: true });
   return { sandbox, state, mem, original: files };
 }
 const fileOf = (page, name) => page.mem.files.get('manifests/' + name).text;

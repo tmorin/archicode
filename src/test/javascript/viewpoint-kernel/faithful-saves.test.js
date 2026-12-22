@@ -8,33 +8,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
+const { createApp, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
+const { memFolder, lineDiff } = require('./mem-folder');
 
 const app = createApp({});
 /** `text` after `change` was made to its value, saved as the editor saves it; it must read back as that value, and no change at all gives the text back. */
@@ -432,17 +408,15 @@ const MANIFESTS = {
 };
 
 test('the editor renames an element: the id, the references that follow and their comments are the only lines that differ', async () => {
-  const mem = memFolder(
+  const { sandbox, mem } = await openLayered(
+    createApp,
+    memFolder,
     Object.assign(
       { '.archicode.yaml': PLATEAUS },
       Object.fromEntries(Object.entries(MANIFESTS).map(([file, body]) => ['plateaus/10_base/' + file, body]))
-    )
+    ),
+    { kernel: false }
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
   sandbox.commitElementEdit('mill', (node) => {
     node.id = 'granary';
     return { renamedTo: { from: 'mill', to: 'granary' } };
@@ -759,17 +733,15 @@ test('#57: the editor renames an element whose file writes its lists at the colu
       ''
     ].join('\n')
   };
-  const mem = memFolder(
+  const { sandbox, mem } = await openLayered(
+    createApp,
+    memFolder,
     Object.assign(
       { '.archicode.yaml': PLATEAUS },
       Object.fromEntries(Object.entries(files).map(([file, body]) => ['plateaus/10_base/' + file, body]))
-    )
+    ),
+    { kernel: false }
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
   sandbox.commitElementEdit('mill', (node) => {
     node.id = 'granary';
     node.qualifiers.push('bran');

@@ -8,39 +8,20 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { plainText: text } = require('./library-page');
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 const BRIGHTCART = walk(LAYERED, LAYERED, {});
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
+async function openFolder(files) {
+  const opened = await openLayered(createApp, memFolder, files, {});
   // the harness has no layout engine: `render()` is the address and nothing else (the dialog is read through `renderAppDialogHtml`)
-  sandbox.render = () => {
-    sandbox.syncHashFromState();
+  opened.sandbox.render = () => {
+    opened.sandbox.syncHashFromState();
   };
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 /** A diagram on screen: the overview of an element, on the page Elements. */
@@ -68,14 +49,6 @@ const drawing = (state) => ({
   plateau: state.layers.current,
   against: state.layers.compare ? state.layers.compare.other : null
 });
-const text = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
 
 const ORDER = 'shared/story.order_journey.yaml';
 /** What a new step adds to the file of the story: the lines after the last step, nothing else changes. */
@@ -107,7 +80,7 @@ const FERRY = {
 // ---- the box ----
 
 test('a comparison on screen: the box is offered and CHECKED; the step is written with `at` and `against`, and plays back with them', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('marketplace');
   sandbox.compareWithPlateau('inhouse');
@@ -160,7 +133,7 @@ test('a comparison on screen: the box is offered and CHECKED; the step is writte
 });
 
 test('the box unchecked: the step is written as it was, with no key', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('marketplace');
   sandbox.compareWithPlateau('inhouse');
@@ -181,7 +154,7 @@ test('the box unchecked: the step is written as it was, with no key', async () =
 });
 
 test('no comparison on screen: the box is offered and UNCHECKED; ticked, only `at` is written', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('inhouse');
   assert.equal(state.layers.compare, null);
@@ -209,7 +182,7 @@ test('no comparison on screen: the box is offered and UNCHECKED; ticked, only `a
 });
 
 test('a following comparison (the past) is written as the plateau it resolves to now, and stays that plateau when the plateau drawn changes', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('marketplace');
   sandbox.toggleCompareWithPast();
@@ -233,7 +206,7 @@ test('a following comparison (the past) is written as the plateau it resolves to
 });
 
 test('a comparison the page cannot name leaves `against` out and says why', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   showElement(opened, 'psp');
   // the future, with two plateaus to choose among: nothing is compared yet
@@ -264,7 +237,7 @@ test('a comparison the page cannot name leaves `against` out and says why', asyn
 });
 
 test('the box writes into a new story too, and into a step that points at a named view', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('saas');
   sandbox.compareWithPlateau('baseline');
@@ -288,7 +261,7 @@ test('the box writes into a new story too, and into a step that points at a name
 // ---- where the box is not ----
 
 test('a workspace with no plateau shows no box and writes no key, ticked or not', async () => {
-  const opened = await open({
+  const opened = await openFolder({
     '.archicode.yaml': FERRY['.archicode.yaml'],
     'app.ferry.yaml': SYSTEM('ferry'),
     'story.tour.yaml': TOUR
@@ -309,7 +282,7 @@ test('a workspace with no plateau shows no box and writes no key, ticked or not'
 });
 
 test('the plateaus cannot be drawn (a tree that is wrong): no box, the dialog says why, no key', async () => {
-  const opened = await open(Object.assign({}, FERRY, { 'lost/plateau.yaml': PLATEAU('lost', 'nowhere') }));
+  const opened = await openFolder(Object.assign({}, FERRY, { 'lost/plateau.yaml': PLATEAU('lost', 'nowhere') }));
   const { sandbox, state } = opened;
   assert.ok(state.layers.blocked);
   showElement(opened, 'ferry');
@@ -329,7 +302,7 @@ test('a plateau the kernel refuses cannot be told: compared with it, `against` i
     null,
     '  patches:\n    - operator: SET\n      target: nope\n      field: name\n      value: x\n'
   );
-  const opened = await open(
+  const opened = await openFolder(
     Object.assign({}, FERRY, { 'later/plateau.yaml': bad, 'latest/plateau.yaml': PLATEAU('latest', null) })
   );
   const { sandbox } = opened;
@@ -361,7 +334,7 @@ test('a plateau the kernel refuses cannot be told: compared with it, `against` i
 // ---- the bytes ----
 
 test('the line-preserving save: a step is added after the comment and the lines of the story, and nothing else in the file changes', async () => {
-  const opened = await open(FERRY);
+  const opened = await openFolder(FERRY);
   const { sandbox, state, mem } = opened;
   sandbox.drawPlateau('latest');
   sandbox.compareWithPlateau('later');
@@ -381,7 +354,7 @@ test('the line-preserving save: a step is added after the comment and the lines 
   await sandbox.saveAllChanges();
   assert.deepEqual(mem.writes, ['story.tour.yaml']);
   // read again, the step has its keys
-  const again = await open(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
+  const again = await openFolder(Object.fromEntries(Array.from(mem.files).map(([p, f]) => [p, f.text])));
   assert.deepEqual(stepsOf(again.sandbox, 'tour')[1], {
     viewpoint: 'overview',
     layer: 'application',
@@ -393,7 +366,7 @@ test('the line-preserving save: a step is added after the comment and the lines 
 });
 
 test('the step goes after the step being told, with its keys, and the story editor shows the two lists set', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox } = opened;
   sandbox.goToStoryStep('fork_tour', 1); // the second step is on screen: told at saas, compared with baseline
   assert.deepEqual(drawing(opened.state), { plateau: 'saas', against: 'baseline' });
@@ -419,7 +392,7 @@ test('the step goes after the step being told, with its keys, and the story edit
 });
 
 test('the dialog reads the box from the page: what is ticked is what is written (`submitAppDialog` with no values)', async () => {
-  const opened = await open(BRIGHTCART);
+  const opened = await openFolder(BRIGHTCART);
   const { sandbox } = opened;
   sandbox.drawPlateau('marketplace');
   sandbox.compareWithPlateau('inhouse');

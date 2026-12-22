@@ -10,12 +10,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, run } = require('./harness');
+const { memFolder, lineDiff } = require('./mem-folder');
 const { inPlateau, layeredFiles, openLayered } = require('./layered-folders');
+const { click } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const text = (html) =>
   html
@@ -24,29 +23,6 @@ const text = (html) =>
     .replace(/&times;/g, '×')
     .replace(/\s+/g, ' ')
     .trim();
-
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
 
 // ---- an invented set of manifests: comments, quoted strings, a blank line, nested elements and elements with a file of their own ----
 
@@ -194,7 +170,7 @@ const target = (name) => 'plateaus/20_target/' + name;
  * The workspace opened as the editor opens a folder, as layers (see layered-folders.js: `base` and `target` are siblings over an empty baseline), the target drawn and
  * compared with the base on the band unless `compare` is false. `plateaus: false`: one plain folder, no plateau.
  */
-async function open(options = {}) {
+async function openFolder(options = {}) {
   const manifests = options.manifests || MANIFESTS;
   if (options.plateaus === false) {
     const files = Object.assign(
@@ -226,7 +202,7 @@ const move = (sandbox, reference, parent, layer) =>
 // ---- 1. A nested element with its children, in one file: the block moves as it was written, every reference to it follows, in every file ----
 
 test('moving a container with its children puts the block under the new parent as it was written, and rewrites each reference to it or inside it, in every file and nowhere else', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   const version = run(sandbox, 'modelVersion');
   assert.equal(state.relationshipStats.dangling, 0, 'the invented workspace has no dangling reference to begin with');
   const result = move(sandbox, 'bakery.oven', 'delivery');
@@ -351,7 +327,7 @@ test('moving a container with its children puts the block under the new parent a
 });
 
 test('a manifest that is not nested changes one line, its header.parent, and the manifests attached below it follow', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   const result = move(sandbox, 'shop.till', 'delivery');
   assert.equal(result.ok, true);
   assert.deepEqual(
@@ -385,7 +361,7 @@ test('a manifest that is not nested changes one line, its header.parent, and the
 
 test('a system goes under a solution: every reference to it and to what it holds follows, in every file', async () => {
   const withSolution = Object.assign({}, MANIFESTS, { 'app.suite.yaml': element('solution', null, 'suite', 'Suite') });
-  const { sandbox, state, mem } = await open({ manifests: withSolution });
+  const { sandbox, state, mem } = await openFolder({ manifests: withSolution });
   assert.equal(sandbox.moveIsPossible('bakery', 'application'), true);
   assert.deepEqual(plain(sandbox.moveParentCandidates('bakery', 'application').parents.map((p) => p.reference)), [
     'suite'
@@ -434,7 +410,7 @@ test('a node of the technology layer moves, and what uses it follows; the applic
     ),
     'app.prod.rack-a.blade.yaml': element('component', 'prod.rack-a', 'blade', 'Blade, the application', '')
   });
-  const { sandbox, state, mem } = await open({ manifests: extra });
+  const { sandbox, state, mem } = await openFolder({ manifests: extra });
   assert.equal(move(sandbox, 'prod.rack-a.blade', 'prod.rack-b', 'technology').ok, true);
   assert.ok(state.index.technology.has('prod.rack-b.blade') && !state.index.technology.has('prod.rack-a.blade'));
   assert.ok(state.index.application.has('prod.rack-a.blade'), 'the application element of the same reference stayed');
@@ -466,8 +442,8 @@ test('a move writes no replaces: the comparison reads removed and new, "Write re
         .changes.filter((r) => /^(bakery|delivery)\.oven/.test(r.reference))
         .map((r) => [r.reference, r.change])
     );
-  assert.deepEqual(rows(await open()), {}, 'before: nothing differs');
-  const page = await open();
+  assert.deepEqual(rows(await openFolder()), {}, 'before: nothing differs');
+  const page = await openFolder();
   assert.deepEqual(plain(move(page.sandbox, 'bakery.oven', 'delivery')), { ok: true, reference: 'delivery.oven' });
   assert.deepEqual(rows(page), {
     'bakery.oven': 'removed',
@@ -507,7 +483,7 @@ function snapshot(page) {
 }
 
 async function refusing(options, reference, parent, expected, extra = {}) {
-  const page = await open(options);
+  const page = await openFolder(options);
   const before = snapshot(page);
   const result = move(page.sandbox, reference, parent, extra.layer);
   assert.equal(result.ok, false);
@@ -523,7 +499,7 @@ test('an element is not moved into itself, nor into something it contains', asyn
   await refusing({}, 'bakery.oven', 'bakery.oven.gauge', /“bakery\.oven\.gauge” is inside “bakery\.oven”/);
   await refusing({}, 'shop.till', 'shop.till.screen', /is inside “shop\.till”/);
   // the dialog does not offer them either
-  const page = await open();
+  const page = await openFolder();
   const offered = page.sandbox.moveParentCandidates('bakery.oven', 'application').parents.map((p) => p.reference);
   assert.ok(!offered.includes('bakery.oven') && !offered.includes('bakery.oven.gauge'));
 });
@@ -576,7 +552,7 @@ test('a parent that cannot hold the kind refuses: a container goes under a syste
   await refusing({}, 'shop.till', 'shop.till.screen', /inside/);
   await refusing({}, 'prod.rack-a', 'bakery', /not an element of the workspace/, { layer: 'technology' }); // the other layer's reference is not a parent
   // an environment is never put under anything, nor is a system when the workspace has no solution: no Move button, no parent
-  const page = await open();
+  const page = await openFolder();
   for (const [reference, layer] of [
     ['prod', 'technology'],
     ['staging', 'technology'],
@@ -599,7 +575,7 @@ test('an element of the baseline, or a parent of the baseline, is read-only: the
     /“bakery\.cake” belongs to “Base”, which is only read to compare and is never written; a move happens in “Target”/
   );
   await refusing({ base }, 'bakery.mixer', 'bakery.old', /“bakery\.old” belongs to “Base”, which is only read/);
-  const page = await open({ base });
+  const page = await openFolder({ base });
   assert.equal(page.sandbox.moveIsPossible('bakery.cake', 'application'), false);
   // the element is the plateau drawn's, and also the baseline's: the baseline copy is never touched
   assert.equal(move(page.sandbox, 'bakery.mixer', 'delivery').ok, true);
@@ -621,7 +597,7 @@ test('a reference that cannot be rewritten as text, a manifest that cannot be re
     ),
     'app.gate.door.yaml': element('container', '8080', 'door', 'Door')
   });
-  const page = await open({ manifests: numeric });
+  const page = await openFolder({ manifests: numeric });
   const scan = page.sandbox.scanMoveReferences('8080', 'application');
   assert.deepEqual(plain(scan.unsafe).length, 1);
   assert.match(scan.unsafe[0], /a destination of 8080 in .*app\.gate\.yaml is written as number 8080/);
@@ -651,17 +627,6 @@ test('a reference that cannot be rewritten as text, a manifest that cannot be re
 
 // ---- 4. The panel and the dialog ----
 
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const button = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? button : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
-}
-
 /** The element in the edit form of its panel, as a click on "Edit" leaves it. */
 function edit(page, reference, layer = 'application') {
   page.state.selection = { kind: 'element', key: reference, layer, mode: 'edit' };
@@ -669,7 +634,7 @@ function edit(page, reference, layer = 'application') {
 }
 
 test('the edit form of an element that can move has a Move button; one that never moves has none, and the read-only details never have it', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'bakery.oven');
   const form = page.sandbox.renderElementEditionFormHtml('bakery.oven');
   assert.match(
@@ -692,7 +657,7 @@ test('the edit form of an element that can move has a Move button; one that neve
 });
 
 test('"Move" opens a dialog that lists the places the element can go: a parent of the same file, a parent of another file (its block goes there), and says how each is written', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'bakery.oven');
   click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'bakery.oven' });
   const dialog = page.sandbox.renderAppDialogHtml();
@@ -724,7 +689,7 @@ test('"Move" opens a dialog that lists the places the element can go: a parent o
 });
 
 test('a manifest of its own can go under any element able to hold it, in any file; the dialog lists them sorted', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'shop.till');
   click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'shop.till' });
   const offered = Array.from(
@@ -754,7 +719,7 @@ test('the search narrows the list by every word typed, in the name, the id, the 
   assert.equal(sandbox.moveParentMatches('Delivery delivery delivery system', 'delivery container'), false);
   assert.equal(sandbox.moveParentMatches('Delivery delivery delivery system', '  delivery   '), true);
   // a search typed in the dialog is kept when the dialog is drawn again (a refusal), and hides what does not match
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'shop.till');
   click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'shop.till' });
   run(page.sandbox, "appDialog.query = 'deliv'");
@@ -776,7 +741,7 @@ test('the search narrows the list by every word typed, in the name, the id, the 
 
 test('the dialog says that Move writes no replaces and where Write replaces is, in a workspace with plateaus only', async () => {
   for (const compare of [true, false]) {
-    const page = await open({ compare });
+    const page = await openFolder({ compare });
     edit(page, 'shop.till');
     click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'shop.till' });
     const dialog = page.sandbox.renderAppDialogHtml();
@@ -786,7 +751,7 @@ test('the dialog says that Move writes no replaces and where Write replaces is, 
     );
     assert.match(dialog, /data-action="move-confirm">Move<\/button>/);
   }
-  const plateaus = await open({ plateaus: false });
+  const plateaus = await openFolder({ plateaus: false });
   edit(plateaus, 'shop.till');
   click(plateaus.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'shop.till' });
   assert.doesNotMatch(
@@ -797,7 +762,7 @@ test('the dialog says that Move writes no replaces and where Write replaces is, 
 });
 
 test('confirming moves the element: the dialog closes, the panel follows the element at its new reference, the row is unfolded, and "Save all changes" lights', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'bakery.oven');
   click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'bakery.oven' });
   // `base` and `target` do not stack: `base` keeps `bakery.oven` and the view `ovens` names it, so the move is asked about first (wave 017, run 0122, #122; move-sibling-plateaus.test.js)
@@ -816,7 +781,7 @@ test('confirming moves the element: the dialog closes, the panel follows the ele
 });
 
 test('a refusal in the dialog is told there, keeps what was chosen, and changes nothing; with no parent chosen it says so', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'bakery.oven');
   click(page.sandbox, { 'data-action': 'open-move-dialog', 'data-ref': 'bakery.oven' });
   const before = snapshot(page);
@@ -837,7 +802,7 @@ test('a refusal in the dialog is told there, keeps what was chosen, and changes 
 });
 
 test('opening the dialog applies what was typed in the form first (and keeps the dialog shut if the form is invalid)', async () => {
-  const page = await open();
+  const page = await openFolder();
   edit(page, 'bakery.oven');
   let flushed = 0;
   run(
@@ -862,7 +827,7 @@ test('opening the dialog applies what was typed in the form first (and keeps the
 // ---- 5. Give up, save, and the layouts of the files ----
 
 test('"Cancel" gives a move up like any other edit: the folder is read again, nothing was written', async () => {
-  const page = await open();
+  const page = await openFolder();
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   assert.notEqual(page.sandbox.countUnsavedChanges(), 0);
   const version = run(page.sandbox, 'modelVersion');
@@ -878,7 +843,7 @@ test('"Cancel" gives a move up like any other edit: the folder is read again, no
 });
 
 test('a second move after the save, and a move then its undoing by a move back, leave consistent files', async () => {
-  const page = await open();
+  const page = await openFolder();
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   await page.sandbox.saveAllChanges();
   assert.equal(move(page.sandbox, 'delivery.oven', 'bakery').ok, true);
@@ -909,7 +874,7 @@ test('a second move after the save, and a move then its undoing by a move back, 
 
 test('the layouts of a file: a parent with no elements yet, the last child leaving, a file with Windows line breaks, a block the layout cannot follow', async () => {
   // a parent with no `elements` key gets one; the old parent keeps its other children
-  let page = await open();
+  let page = await openFolder();
   assert.equal(move(page.sandbox, 'bakery.oven.timer', 'bakery.shelf').ok, true);
   await page.sandbox.saveAllChanges();
   assert.equal(
@@ -924,7 +889,7 @@ test('the layouts of a file: a parent with no elements yet, the last child leavi
   );
   // windows line breaks stay windows line breaks, everywhere
   const crlf = BAKERY.replace(/\n/g, '\r\n');
-  page = await open({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': crlf }) });
+  page = await openFolder({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': crlf }) });
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   await page.sandbox.saveAllChanges();
   const saved = fileOf(page.mem, 'app.bakery.yaml');
@@ -942,7 +907,7 @@ test('the layouts of a file: a parent with no elements yet, the last child leavi
     '          name: "Timer"\n',
     '          name: "Timer"\n          qualifiers: [Gear, Dial]\n          tags: {kind: round}\n'
   );
-  page = await open({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': flow }) });
+  page = await openFolder({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': flow }) });
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   await page.sandbox.saveAllChanges();
   const again = createApp({});
@@ -958,7 +923,7 @@ test('the comments on lines of their own inside the block go with it, and so doe
     '        - kind: component\n          id: "timer"',
     '        # the timer, which counts\n        - kind: component\n          id: "timer"'
   ).replace('          name: "Timer"\n', '          name: "Timer"\n        # after the oven\n');
-  const page = await open({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': commented }) });
+  const page = await openFolder({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': commented }) });
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   await page.sandbox.saveAllChanges();
   const saved = fileOf(page.mem, 'app.bakery.yaml');
@@ -987,7 +952,7 @@ test('a block with a text over several lines, an end-of-line comment and a blank
     '      description: "Bakes \\"the\\" bread: 220 degrees, no more."\n',
     '      description: |   # why\n        Bakes the bread.\n\n        No more than 220 degrees.\n      qualifiers: [x]  # note\n'
   );
-  const page = await open({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': rich }) });
+  const page = await openFolder({ manifests: Object.assign({}, MANIFESTS, { 'app.bakery.yaml': rich }) });
   assert.equal(move(page.sandbox, 'bakery.oven', 'delivery').ok, true);
   await page.sandbox.saveAllChanges();
   const saved = fileOf(page.mem, 'app.bakery.yaml');
@@ -1008,7 +973,7 @@ test('a block with a text over several lines, an end-of-line comment and a blank
 });
 
 test('the Move offered by the page ends in the choke point of the cache: a render without an edit does not serialise, a move does invalidate', async () => {
-  const page = await open();
+  const page = await openFolder();
   page.sandbox.comparisonState();
   const first = run(page.sandbox, 'comparisonCache');
   page.sandbox.comparisonState();

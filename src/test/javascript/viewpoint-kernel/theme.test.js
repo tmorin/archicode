@@ -5,11 +5,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { FIXTURE, createApp, makeDirHandle } = require('./harness');
+const { FIXTURE, createApp, makeDirHandle, run } = require('./harness');
 const { loadStylesheet } = require('./stylesheet');
 const { readPage } = require('./editor-files');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
 const sheet = loadStylesheet(HTML);
 const KEY = 'archicode-standalone-editor:theme';

@@ -235,7 +235,7 @@ function handleAppClick(e) {
       if (only === AppState.changesOnly) break;
       AppState.changesOnly = only;
       rememberFlag('changes-only', only);
-      diagramCache = null;
+      diagramCache = [];
       mapSelectionCheck = true; // a selection the redraw no longer draws is dropped, as for a fold or a pin
       render();
       break;
@@ -243,7 +243,7 @@ function handleAppClick(e) {
     case 'toggle-hide-wording': // run 0040: the changes of wording only are set aside (not drawn as changed, not listed, counted apart)
       AppState.hideWording = !AppState.hideWording;
       rememberFlag('hide-wording', AppState.hideWording);
-      diagramCache = null;
+      diagramCache = [];
       mapSelectionCheck = true;
       render();
       break;

@@ -4,31 +4,29 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const plain = (value) => JSON.parse(JSON.stringify(value));
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const SHOP = 'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "shop"\n  name: "Shop"\n';
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+async function openFolder(files) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, files, { kernel: false });
   return { sandbox, state };
 }
 
 test('a folder that is the one of the workspace file does not read the workspace file as a manifest', async () => {
-  const { state } = await open({ '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["."]\n', 'shop.yaml': SHOP });
+  const { state } = await openFolder({
+    '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["."]\n',
+    'shop.yaml': SHOP
+  });
   assert.equal(state.fatalError, null);
   assert.deepEqual(plain(state.manifestFiles.map((f) => f.relPath)), ['shop.yaml']);
   assert.deepEqual(plain(state.manifestFiles.filter((f) => f.error)), []);
 });
 
 test('a file named like a workspace file but that is not the one opened is a manifest, as for the command line', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     '.archicode.yaml': 'settings:\n  manifests:\n    paths: ["."]\n',
     'shop.yaml': SHOP,
     'workspace.yml': SHOP.replace('"shop"', '"other"').replace('"Shop"', '"Other"'),

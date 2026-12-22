@@ -11,39 +11,25 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
-const { readKernelWasm } = require('./kernel-wasm');
+const { loadEmbeddedKernel } = require('./kernel-wasm');
+
+/** The entry points of the embedded module as one function: the name of the entry and its input, the answer parsed. */
+const loadJsonKernel = async () => (await loadEmbeddedKernel()).json;
 
 const FIXTURE = path.resolve(__dirname, '../../resources/plateau-state-hints');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
-async function loadEmbeddedKernel() {
-  const bytes = readKernelWasm();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  const x = instance.exports;
-  return (name, input) => {
-    const data = Buffer.from(typeof input === 'string' ? input : JSON.stringify(input), 'utf8');
-    const ptr = x.alloc(data.length);
-    new Uint8Array(x.memory.buffer, ptr, data.length).set(data);
-    const length = x[name](ptr, data.length);
-    const text = Buffer.from(new Uint8Array(x.memory.buffer, x.result_ptr(), length)).toString('utf8');
-    x.dealloc(ptr, data.length);
-    return JSON.parse(text);
-  };
-}
-
-async function open() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  const handle = makeDirHandle(FIXTURE);
-  state.folder = { handle, name: 'plateau-state-hints' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
-  await sandbox.drawPlateau('after');
-  await sandbox.compareWithPlateau('before');
+async function openFolder() {
+  const { sandbox, state } = await openLayered(createApp, memFolder, null, {
+    handle: makeDirHandle(FIXTURE),
+    name: 'plateau-state-hints',
+    check: true,
+    drawn: 'after',
+    compared: 'before'
+  });
   return { sandbox, state };
 }
 
@@ -71,8 +57,8 @@ for (const layer of ['application', 'technology']) {
       layer +
       ' layer of the union, the state the union says: every item and every element agree',
     async () => {
-      const call = await loadEmbeddedKernel();
-      const { sandbox } = await open();
+      const call = await loadJsonKernel();
+      const { sandbox } = await openFolder();
       const state = sandbox.comparisonState();
       const view = drawn(call, state.full.layers, layer);
       let boxes = 0;
@@ -100,8 +86,8 @@ for (const layer of ['application', 'technology']) {
       layer +
       ' layer as well (the box that holds a rewording only is not marked)',
     async () => {
-      const call = await loadEmbeddedKernel();
-      const { sandbox, state } = await open();
+      const call = await loadJsonKernel();
+      const { sandbox, state } = await openFolder();
       const full = sandbox.comparisonState();
       state.hideWording = true;
       vm.runInContext('AppState.hideWording = true;', sandbox);
@@ -125,8 +111,8 @@ for (const layer of ['application', 'technology']) {
 }
 
 test('the key is not a free-form field of compute: a facet does not see it, and the drawing does not depend on it', async () => {
-  const call = await loadEmbeddedKernel();
-  const { sandbox } = await open();
+  const call = await loadJsonKernel();
+  const { sandbox } = await openFolder();
   const state = sandbox.comparisonState();
   const marked = state.full.layers.application.filter((e) => e.contains_changes === true);
   assert.ok(marked.length >= 1);
@@ -156,7 +142,7 @@ test('the key is not a free-form field of compute: a facet does not see it, and 
 test('the page keeps no copy of the rule: it reads the key of the union (the tree, the hints about hand-written states)', async () => {
   const source = readPage();
   assert.doesNotMatch(source, /referencesAboveChanges|computedStateOf/);
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const state = sandbox.comparisonState();
   assert.equal(state.above, undefined, 'the comparison no longer carries the references above a change');
   assert.equal(state.full.above, undefined);
@@ -170,8 +156,8 @@ test('the page keeps no copy of the rule: it reads the key of the union (the tre
 });
 
 test('a box that holds a rewording only is marked in the full drawing and not once the wording-only changes are set aside, and the kernel says both', async () => {
-  const call = await loadEmbeddedKernel();
-  const { sandbox } = await open();
+  const call = await loadJsonKernel();
+  const { sandbox } = await openFolder();
   const el = (reference, extra) => Object.assign({ reference, parent: !reference.includes('.') }, extra || {});
   const base = {
     application: [

@@ -11,14 +11,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const FIXTURE = path.resolve(__dirname, '../../resources/plateau-state-hints');
 const EXPECTED = fs
   .readFileSync(path.resolve(__dirname, '../../resources/state-hints/expected-sentences.txt'), 'utf8')
   .split('\n')
   .filter(Boolean);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const text = (html) =>
   html
     .replace(/<[^>]+>/g, ' ')
@@ -31,17 +32,14 @@ const text = (html) =>
     .trim();
 
 /** The editor on the invented library, `after` drawn, compared with `before` when `compare` is true. */
-async function open(compare) {
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  const handle = makeDirHandle(FIXTURE);
-  state.folder = { handle, name: 'plateau-state-hints' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
-  await sandbox.drawPlateau('after');
-  if (compare) await sandbox.compareWithPlateau('before');
+async function openFolder(compare) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, null, {
+    handle: makeDirHandle(FIXTURE),
+    name: 'plateau-state-hints',
+    check: true,
+    drawn: 'after',
+    compared: compare ? 'before' : undefined
+  });
   return { sandbox, state };
 }
 
@@ -49,7 +47,7 @@ const inspection = (sandbox, reference, layer) =>
   sandbox.inspectionPanelHtml({ kind: 'element', key: reference, layer: layer || 'application', mode: 'view' }, 'map');
 
 test('the editor tells, word for word, what the command line tells, for every state word and both layers', async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   const hints = sandbox.stateWordHintsOf(sandbox.comparisonState());
   assert.deepEqual(plain(hints.map((hint) => hint.sentence)), EXPECTED);
   // the fixture says each of the seven words, some as a qualifier, in both layers: the file proves every case, not only the first
@@ -74,7 +72,7 @@ test('the editor tells, word for word, what the command line tells, for every st
 });
 
 test('the inspection of an element says it, and only for the words that disagree', async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   // the desk did not change and carries `new` (a qualifier) and `moved`: two sentences
   const desk = inspection(sandbox, 'library.desk');
   const deskHints = EXPECTED.filter((s) => s.startsWith('the element `library.desk` '));
@@ -98,7 +96,7 @@ test('the inspection of an element says it, and only for the words that disagree
 });
 
 test('the Changes panel lists them in a section of their own, and counts them', async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   assert.ok(
     !panel.includes('changes-warnings-section'),
@@ -116,7 +114,7 @@ test('the Changes panel lists them in a section of their own, and counts them', 
 });
 
 test('the wording toggle does not change what is told: the words are compared with the whole comparison', async () => {
-  const { sandbox, state } = await open(true);
+  const { sandbox, state } = await openFolder(true);
   const before = sandbox.stateWordHintsOf(sandbox.comparisonState()).map((hint) => hint.sentence);
   // the loans changed by their description only: with wording hidden they are drawn as they were, and the comparison still says they changed
   state.hideWording = true;
@@ -131,14 +129,14 @@ test('the wording toggle does not change what is told: the words are compared wi
 });
 
 test('without a comparison nothing is told (the page has nothing to compare the words with)', async () => {
-  const { sandbox } = await open(false);
+  const { sandbox } = await openFolder(false);
   assert.deepEqual(plain(sandbox.stateWordHintsOf(sandbox.comparisonState())), []);
   assert.ok(!text(inspection(sandbox, 'library.desk')).includes('carries'));
   assert.equal(sandbox.renderStateWordHintsHtml('application', 'library.desk'), '');
 });
 
 test('a comparison that cannot be drawn tells nothing, and an element that carries no state word is not told', async () => {
-  const { sandbox } = await open(true);
+  const { sandbox } = await openFolder(true);
   assert.deepEqual(plain(sandbox.stateWordHintsOf(null)), []);
   assert.deepEqual(plain(sandbox.stateWordHintsOf({ problems: ['x'] })), []);
   assert.deepEqual(plain(sandbox.stateWordHintsOf({ pending: true })), []);

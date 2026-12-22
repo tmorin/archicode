@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const HEADER = (kind) => 'header:\n  kind: "archicode.morin.io/' + kind + '"\n  version: "1"\n';
 const FILES = {
@@ -14,13 +15,8 @@ const FILES = {
   'm/s.yaml': HEADER('system') + 'content:\n  id: s\n'
 };
 
-async function open() {
-  const mem = memFolder(FILES);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+async function openFolder() {
+  const { sandbox } = await openLayered(createApp, memFolder, FILES, { kernel: false });
   return sandbox;
 }
 
@@ -34,7 +30,7 @@ function confirmationOf(sandbox, pending) {
 }
 
 test('a delete that affects nothing else says so and offers Cancel and Confirm delete', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const block = confirmationOf(sandbox, { affected: [] });
   assert.match(block, /<h3>Confirm delete<\/h3>/);
   assert.match(block, /No other relationship is affected\./);
@@ -45,14 +41,14 @@ test('a delete that affects nothing else says so and offers Cancel and Confirm d
 });
 
 test('a delete of an inherited element says it adds a REMOVE patch to the plateau', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const block = confirmationOf(sandbox, { affected: [], removal: { plateau: 'to-be', declaredIn: 'm/s.yaml' } });
   assert.match(block, /This adds a <code>REMOVE<\/code> patch to the plateau <code>to-be<\/code>/);
   assert.match(block, /The element stays in <code>m\/s\.yaml<\/code>/);
 });
 
 test('the elements nested inside are listed, with the singular for one and the plural for more', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const one = confirmationOf(sandbox, { affected: [], deletedReferences: ['s', 's.a'] });
   assert.match(one, /This also deletes 1 element inside it:/);
   assert.match(one, /<li>s\.a<\/li>/);
@@ -63,7 +59,7 @@ test('the elements nested inside are listed, with the singular for one and the p
 });
 
 test('the manifest files that go are listed, one or several', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const one = confirmationOf(sandbox, { affected: [], files: ['m/s.yaml'] });
   assert.match(one, /This manifest file is removed when you save:/);
   assert.match(one, /<li>m\/s\.yaml<\/li>/);
@@ -73,7 +69,7 @@ test('the manifest files that go are listed, one or several', async () => {
 });
 
 test('the links elsewhere that point at what goes are listed with their owner, label and destination', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const block = confirmationOf(sandbox, {
     affected: [{ ownerSourceFile: 'm/c.yaml', ownerReference: 'c', label: 'uses <it>', destination: 's' }]
   });
@@ -83,7 +79,7 @@ test('the links elsewhere that point at what goes are listed with their owner, l
 });
 
 test('a delete waiting for another element shows no confirmation in this form', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   vm.runInContext("pendingDeleteConfirmation = { reference: 'other', affected: [] }", sandbox);
   assert.doesNotMatch(sandbox.renderElementEditionFormHtml('s'), /delete-confirmation/);
 });

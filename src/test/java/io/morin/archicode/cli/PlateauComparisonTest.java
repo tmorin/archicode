@@ -6,11 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.morin.archicode.cli.CliHarness.Result;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -73,22 +71,8 @@ class PlateauComparisonTest {
         return into.resolve(".archicode.yaml");
     }
 
-    private record Result(int exit, String out, String err) {}
-
     private Result run(String... args) {
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new java.io.PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(args);
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
+        return CliHarness.run(factory, errorOutput, args);
     }
 
     private Result diff(Path workspace, String... args) {
@@ -179,17 +163,20 @@ class PlateauComparisonTest {
     @Test
     void diffTellsWhatMovedWasSplitAndMergedAndWhereItCameFromInASortedTable() {
         val result = diff(replacesWorkspace(), "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
-        assertEquals(REPLACES_AFTER_BEFORE, result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals(REPLACES_AFTER_BEFORE, result.out());
         // the replaced elements are not removed: no row, no count
         for (val replaced : List.of("shop.till ", "shop.report ", "stock.bin", "stock.shelf")) {
             assertFalse(
-                result.out.lines().anyMatch(line -> line.startsWith("removed") && line.contains(replaced)),
-                replaced + "\n" + result.out
+                result
+                    .out()
+                    .lines()
+                    .anyMatch(line -> line.startsWith("removed") && line.contains(replaced)),
+                replaced + "\n" + result.out()
             );
         }
         // the rows are sorted by the reference of the element itself, and the same bytes come again
-        assertEquals(REPLACES_AFTER_BEFORE, diff(replacesWorkspace(), "--plateau", "after").out);
+        assertEquals(REPLACES_AFTER_BEFORE, diff(replacesWorkspace(), "--plateau", "after").out());
     }
 
     @Test
@@ -205,36 +192,36 @@ class PlateauComparisonTest {
     @Test
     void markdownTellsTheIdentityAndListsTheCandidatesApartAndNotApplied() {
         val result = diff(replacesWorkspace(), "--plateau", "after", "--format", "markdown");
-        assertEquals(0, result.exit, result.err);
-        val lines = result.out.lines().toList();
-        assertTrue(lines.contains("| elements | 1 | 0 | 2 |"), result.out);
-        assertTrue(lines.contains("Replacing elements: 1 moved, 2 split, 1 merged."), result.out);
+        assertEquals(0, result.exit(), result.err());
+        val lines = result.out().lines().toList();
+        assertTrue(lines.contains("| elements | 1 | 0 | 2 |"), result.out());
+        assertTrue(lines.contains("Replacing elements: 1 moved, 2 split, 1 merged."), result.out());
         assertTrue(
             lines.contains(
                 "| moved | element | application | stock.till | name | from shop.till; name: \"Till\" -> \"Cash desk\" |"
             ),
-            result.out
+            result.out()
         );
         assertTrue(
             lines.contains(
                 "| merged | element | application | stock.place | - | from stock.bin, stock.shelf; name: \"Place\" |"
             ),
-            result.out
+            result.out()
         );
         assertTrue(
             lines.contains(
                 "| split | element | application | shop.report-a | - | from shop.report; name: \"Sales report\"; split with shop.report-b |"
             ),
-            result.out
+            result.out()
         );
         val heading = lines.indexOf("## Candidates, not applied");
-        assertTrue(heading > lines.indexOf("| Change | Thing | Layer | Reference | Natures | Details |"), result.out);
-        assertTrue(lines.contains("| application | shop.mailer | shop.postman | description, parent |"), result.out);
+        assertTrue(heading > lines.indexOf("| Change | Thing | Layer | Reference | Natures | Details |"), result.out());
+        assertTrue(lines.contains("| application | shop.mailer | shop.postman | description, parent |"), result.out());
         assertTrue(
             lines.contains(
                 "Each pair looks like one thing said twice. To accept one, write `replaces: [FROM]` on the element TO."
             ),
-            result.out
+            result.out()
         );
         // the candidate is not applied: the mailer is still removed and the postman still new
         assertTrue(lines.contains("| removed | element | application | shop.mailer | - | name: \"Mailer\" |"));
@@ -245,8 +232,8 @@ class PlateauComparisonTest {
     @SneakyThrows
     void jsonHasTheIdentityOfEachRowAndTheCandidatesMarkedNotApplied() {
         val result = diff(replacesWorkspace(), "--plateau", "after", "--format", "json");
-        assertEquals(0, result.exit, result.err);
-        val json = new ObjectMapper().readTree(result.out);
+        assertEquals(0, result.exit(), result.err());
+        val json = new ObjectMapper().readTree(result.out());
         assertEquals(1, json.at("/counts/elements/moved").asInt());
         assertEquals(2, json.at("/counts/elements/split").asInt());
         assertEquals(1, json.at("/counts/elements/merged").asInt());
@@ -284,17 +271,19 @@ class PlateauComparisonTest {
         val workspace = replacesWorkspace();
         val all = diff(workspace, "--plateau", "after");
         val quiet = diff(workspace, "--plateau", "after", "--no-wording");
-        assertEquals(0, quiet.exit, quiet.err);
+        assertEquals(0, quiet.exit(), quiet.err());
         // nothing here is wording only: the same table, and the line that says how many are hidden
         assertEquals(
-            all.out.replace(
-                "wording only  0 of the 0 changed elements\n",
-                "wording only  0 of the 0 changed elements\n0 wording-only changes hidden (--no-wording)\n"
-            ),
-            quiet.out
+            all
+                .out()
+                .replace(
+                    "wording only  0 of the 0 changed elements\n",
+                    "wording only  0 of the 0 changed elements\n0 wording-only changes hidden (--no-wording)\n"
+                ),
+            quiet.out()
         );
-        assertTrue(quiet.out.contains("replacing     1 moved, 2 split, 1 merged\n"), quiet.out);
-        assertTrue(quiet.out.contains("application  shop.mailer  shop.postman"), quiet.out);
+        assertTrue(quiet.out().contains("replacing     1 moved, 2 split, 1 merged\n"), quiet.out());
+        assertTrue(quiet.out().contains("application  shop.mailer  shop.postman"), quiet.out());
     }
 
     @Test
@@ -310,32 +299,37 @@ class PlateauComparisonTest {
         }
         for (val format : List.of("text", "markdown", "json")) {
             val result = diff(workspace, "--plateau", "to-be", "--format", format);
-            assertEquals(0, result.exit, result.err);
-            assertFalse(result.out.contains("andidate"), format + "\n" + result.out);
-            assertFalse(result.out.contains("replacing") || result.out.contains("Replacing"), format);
-            assertEquals("", result.err, format);
+            assertEquals(0, result.exit(), result.err());
+            assertFalse(result.out().contains("andidate"), format + "\n" + result.out());
+            assertFalse(result.out().contains("replacing") || result.out().contains("Replacing"), format);
+            assertEquals("", result.err(), format);
         }
         // and the same example with its `replaces` lists the candidate, so the difference above is the plateau's
         assertTrue(
-            diff(copy(EXAMPLE, dir.resolve("with")), "--plateau", "to-be").out.contains("candidates, not applied")
+            diff(copy(EXAMPLE, dir.resolve("with")), "--plateau", "to-be")
+                .out()
+                .contains("candidates, not applied")
         );
     }
 
     @Test
     void diffTellsMovedSplitAndMergedOnTheExampleOfTheManualWithOneCandidateNotApplied() {
         val result = diff(copy(EXAMPLE, dir.resolve("example")), "--plateau", "to-be");
-        assertEquals(0, result.exit, result.err);
-        assertEquals("", result.err, "the hand-written `new` of the example agrees with the comparison");
+        assertEquals(0, result.exit(), result.err());
+        assertEquals("", result.err(), "the hand-written `new` of the example agrees with the comparison");
         assertTrue(
-            result.out.contains("elements      +2 ~2 -2\nreplacing     2 moved, 2 split, 1 merged\n"),
-            result.out
+            result.out().contains("elements      +2 ~2 -2\nreplacing     2 moved, 2 split, 1 merged\n"),
+            result.out()
         );
-        assertTrue(result.out.contains("application  shop.reviews  shop.ratings  description"), result.out);
+        assertTrue(result.out().contains("application  shop.reviews  shop.ratings  description"), result.out());
         // the replaced elements are not removed: the inventory and its child moved, the orders were split, the invoices merged
         for (val replaced : List.of("shop.inventory", "shop.orders", "shop.invoices", "shop.receipts")) {
             assertFalse(
-                result.out.lines().anyMatch(line -> line.startsWith("removed") && line.contains(replaced)),
-                replaced + "\n" + result.out
+                result
+                    .out()
+                    .lines()
+                    .anyMatch(line -> line.startsWith("removed") && line.contains(replaced)),
+                replaced + "\n" + result.out()
             );
         }
     }
@@ -345,10 +339,10 @@ class PlateauComparisonTest {
     void theManualShowsWhatTheCommandPrintsOnTheExampleOfTheManual() {
         val manual = Files.readString(Path.of("src/doc/README.adoc"));
         val result = diff(copy(EXAMPLE, dir.resolve("example")), "--plateau", "to-be");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         // quoted twice: in the tutorial (step 5) and under `diff`
         val quotes = manual.split(
-            java.util.regex.Pattern.quote("----\n" + result.out.stripTrailing() + "\n----\n"),
+            java.util.regex.Pattern.quote("----\n" + result.out().stripTrailing() + "\n----\n"),
             -1
         );
         assertEquals(
@@ -361,14 +355,14 @@ class PlateauComparisonTest {
     @Test
     void theWarningsOfTheComparisonAreOnTheErrorOutputOfDiffAndTheTableIsStillAlone() {
         val result = diff(replacesWorkspace(), "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         // seen by the user: the error output of the real command line, not the log (which the level of the application hides)
-        assertEquals(REPLACES_WARNING + "\n", result.err);
-        assertFalse(result.out.contains("warning"), result.out);
+        assertEquals(REPLACES_WARNING + "\n", result.err());
+        assertFalse(result.out().contains("warning"), result.out());
         for (val format : List.of("markdown", "json")) {
             val other = diff(replacesWorkspace(), "--plateau", "after", "--format", format);
-            assertEquals(REPLACES_WARNING + "\n", other.err, format);
-            assertFalse(other.out.contains("shop.nowhere"), format);
+            assertEquals(REPLACES_WARNING + "\n", other.err(), format);
+            assertFalse(other.out().contains("shop.nowhere"), format);
         }
     }
 
@@ -376,13 +370,13 @@ class PlateauComparisonTest {
     void theWarningsOfTheComparisonAreOnTheErrorOutputOfViewsGenerate() {
         val workspace = replacesWorkspace();
         val result = generate(workspace, "--plateau", "after", "--against", "before");
-        assertEquals(0, result.exit, result.err);
-        assertEquals(REPLACES_WARNING + "\n", result.err);
-        assertEquals("", result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals(REPLACES_WARNING + "\n", result.err());
+        assertEquals("", result.out());
         // a plateau that replaces nothing has nothing to say about it (the warnings are those of the comparison, and `before` is compared with the root, which has the same elements)
         val plain = generate(replacesWorkspace(), "--plateau", "before");
-        assertEquals(0, plain.exit, plain.err);
-        assertEquals("", plain.err);
+        assertEquals(0, plain.exit(), plain.err());
+        assertEquals("", plain.err());
     }
 
     @Test
@@ -399,26 +393,26 @@ class PlateauComparisonTest {
             )
         );
         val result = diff(workspace, "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertEquals(
             List.of(
                 "warning: replaces of shop.postman (application layer): shop.web is still an element of the target plateau, ignored",
                 "warning: replaces of shop.postman (application layer) lists shop.mailer twice, counted once",
                 REPLACES_WARNING
             ),
-            result.err.lines().toList()
+            result.err().lines().toList()
         );
         // the postman replaces the mailer now: the mailer is no longer removed, and there is no candidate left
-        assertTrue(result.out.contains("moved    element  application  shop.postman"), result.out);
-        assertTrue(result.out.contains("from shop.mailer"), result.out);
-        assertFalse(result.out.contains("candidates"), result.out);
+        assertTrue(result.out().contains("moved    element  application  shop.postman"), result.out());
+        assertTrue(result.out().contains("from shop.mailer"), result.out());
+        assertFalse(result.out().contains("candidates"), result.out());
     }
 
     @Test
     void theViewsOfTheComparisonDrawTheThreeStatesWithAGlyphAndTheirOwnLine() {
         val workspace = replacesWorkspace();
         val result = generate(workspace, "--plateau", "after", "--against", "before");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         val stock = read("replaces/views-after-vs-before/plantuml/application/stock-detailed.puml");
         assertTrue(
             stock.contains("<<moved>> <<container>> <<atomic>> [\n<U+2192> Cash desk (from shop.till)\n"),
@@ -469,11 +463,11 @@ class PlateauComparisonTest {
     @SneakyThrows
     void theGapFilesNextToTheViewsTellTheSameAsTheTableAndTheCandidates() {
         val workspace = replacesWorkspace();
-        assertEquals(0, generate(workspace, "--plateau", "after", "--against", "before").exit);
+        assertEquals(0, generate(workspace, "--plateau", "after", "--against", "before").exit());
         val markdown = read("replaces/views-after-vs-before/gap.md");
-        assertEquals(diff(workspace, "--plateau", "after", "--format", "markdown").out, markdown);
+        assertEquals(diff(workspace, "--plateau", "after", "--format", "markdown").out(), markdown);
         val json = read("replaces/views-after-vs-before/gap.json");
-        assertEquals(diff(workspace, "--plateau", "after", "--format", "json").out, json);
+        assertEquals(diff(workspace, "--plateau", "after", "--format", "json").out(), json);
         assertTrue(markdown.contains("## Candidates, not applied"), markdown);
         assertTrue(json.contains("\"applied\": false"), json);
         assertTrue(json.contains("\"replaces\": ["), json);
@@ -482,8 +476,8 @@ class PlateauComparisonTest {
     @Test
     void diffTellsWhatAPlateauChangesAndExitsZero() {
         val result = diff(workspace(), "--plateau", "to-be");
-        assertEquals(0, result.exit, result.err);
-        assertEquals(TO_BE_AGAINST_AS_IS, result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals(TO_BE_AGAINST_AS_IS, result.out());
     }
 
     @Test
@@ -492,30 +486,30 @@ class PlateauComparisonTest {
         for (val format : List.of("text", "markdown", "json")) {
             val first = diff(workspace, "--plateau", "to-be", "--format", format);
             val second = diff(workspace, "--plateau", "to-be", "-f", format);
-            assertEquals(0, first.exit, first.err);
-            assertEquals(first.out, second.out, format);
-            assertFalse(first.out.contains("\r"), format);
-            assertTrue(first.out.endsWith("\n"), format);
+            assertEquals(0, first.exit(), first.err());
+            assertEquals(first.out(), second.out(), format);
+            assertFalse(first.out().contains("\r"), format);
+            assertTrue(first.out().endsWith("\n"), format);
         }
     }
 
     @Test
     void markdownIsATableAReviewerCanPaste() {
         val result = diff(workspace(), "--plateau", "to-be", "--format", "markdown");
-        assertEquals(0, result.exit, result.err);
-        val lines = result.out.lines().toList();
+        assertEquals(0, result.exit(), result.err());
+        val lines = result.out().lines().toList();
         assertEquals("# Changes of to-be (To be) compared with as-is (As is)", lines.get(0));
-        assertTrue(lines.contains("| elements | 3 | 6 | 1 |"), result.out);
-        assertTrue(lines.contains("| relationships | 2 | 1 | 2 |"), result.out);
-        assertTrue(lines.contains("Wording only: 1 of the 6 changed elements."), result.out);
-        assertTrue(lines.contains("| Change | Thing | Layer | Reference | Natures | Details |"), result.out);
+        assertTrue(lines.contains("| elements | 3 | 6 | 1 |"), result.out());
+        assertTrue(lines.contains("| relationships | 2 | 1 | 2 |"), result.out());
+        assertTrue(lines.contains("Wording only: 1 of the 6 changed elements."), result.out());
+        assertTrue(lines.contains("| Change | Thing | Layer | Reference | Natures | Details |"), result.out());
         assertTrue(
             lines.contains("| changed | element | application | shop.web | qualifiers | qualifiers: +SPA |"),
-            result.out
+            result.out()
         );
         assertTrue(
             lines.contains("| removed | relationship | application | shop.api -> shop.legacy (delegates to) | - |  |"),
-            result.out
+            result.out()
         );
     }
 
@@ -523,8 +517,8 @@ class PlateauComparisonTest {
     @SneakyThrows
     void jsonHasTheCountsAndTheRowsOfTheTable() {
         val result = diff(workspace(), "--plateau", "to-be", "--format", "json");
-        assertEquals(0, result.exit, result.err);
-        val json = new ObjectMapper().readTree(result.out);
+        assertEquals(0, result.exit(), result.err());
+        val json = new ObjectMapper().readTree(result.out());
         assertEquals("to-be", json.at("/plateau/id").asText());
         assertEquals("As is", json.at("/baseline/name").asText());
         assertEquals(3, json.at("/counts/elements/new").asInt());
@@ -544,7 +538,7 @@ class PlateauComparisonTest {
         assertEquals("Holds the catalog.", db.at("/after/description").asText());
         assertTrue(db.at("/before/description").isNull());
         // two spaces, a space after the colon, line feeds only
-        assertTrue(result.out.startsWith("{\n  \"plateau\": {\n    \"id\": \"to-be\""), result.out);
+        assertTrue(result.out().startsWith("{\n  \"plateau\": {\n    \"id\": \"to-be\""), result.out());
     }
 
     /**
@@ -567,8 +561,8 @@ class PlateauComparisonTest {
             "--format",
             "json"
         );
-        assertEquals(0, result.exit, result.err);
-        val json = mapper.readTree(result.out);
+        assertEquals(0, result.exit(), result.err());
+        val json = mapper.readTree(result.out());
         assertEquals(expected.get("counts"), json.get("counts"));
         assertEquals(expected.get("changes").size(), json.get("changes").size());
         for (int i = 0; i < expected.get("changes").size(); i++) {
@@ -586,14 +580,14 @@ class PlateauComparisonTest {
         }
         // what `--no-wording` says it hides is what the editor's toggle hides
         val quiet = mapper.readTree(
-            diff(workspace, "--plateau", "to-be", "--against", "as-is", "--no-wording", "-f", "json").out
+            diff(workspace, "--plateau", "to-be", "--against", "as-is", "--no-wording", "-f", "json").out()
         );
         assertEquals(expected.get("hidden_wording_only"), quiet.get("hidden_wording_only"));
         // the text and the Markdown forms print the same counts
         val c = expected.get("counts");
         val e = c.get("elements");
         val r = c.get("relationships");
-        val text = diff(workspace, "--plateau", "to-be", "--against", "as-is").out;
+        val text = diff(workspace, "--plateau", "to-be", "--against", "as-is").out();
         assertTrue(
             text.contains(
                 "elements      +%d ~%d -%d".formatted(
@@ -614,7 +608,7 @@ class PlateauComparisonTest {
             ),
             text
         );
-        val markdown = diff(workspace, "--plateau", "to-be", "--against", "as-is", "-f", "markdown").out;
+        val markdown = diff(workspace, "--plateau", "to-be", "--against", "as-is", "-f", "markdown").out();
         assertTrue(
             markdown.contains(
                 "| elements | %d | %d | %d |".formatted(
@@ -640,17 +634,17 @@ class PlateauComparisonTest {
     void noWordingHidesTheWordingOnlyChangesAndSaysHowManyAreHidden() {
         val workspace = workspace();
         val text = diff(workspace, "--plateau", "to-be", "--no-wording");
-        assertEquals(0, text.exit, text.err);
-        assertFalse(text.out.contains("Holds the catalog"), text.out);
-        assertTrue(text.out.contains("1 wording-only change hidden (--no-wording)"), text.out);
+        assertEquals(0, text.exit(), text.err());
+        assertFalse(text.out().contains("Holds the catalog"), text.out());
+        assertTrue(text.out().contains("1 wording-only change hidden (--no-wording)"), text.out());
         // the counts are the ones of the comparison, wording included
-        assertTrue(text.out.contains("elements      +3 ~6 -1"), text.out);
+        assertTrue(text.out().contains("elements      +3 ~6 -1"), text.out());
         val markdown = diff(workspace, "--plateau", "to-be", "--no-wording", "-f", "markdown");
-        assertFalse(markdown.out.contains("Holds the catalog"), markdown.out);
-        assertTrue(markdown.out.contains("1 wording-only change is hidden from the table."), markdown.out);
+        assertFalse(markdown.out().contains("Holds the catalog"), markdown.out());
+        assertTrue(markdown.out().contains("1 wording-only change is hidden from the table."), markdown.out());
         val json = diff(workspace, "--plateau", "to-be", "--no-wording", "-f", "json");
-        assertTrue(json.out.contains("\"hidden_wording_only\": 1"), json.out);
-        assertFalse(json.out.contains("Holds the catalog"), json.out);
+        assertTrue(json.out().contains("\"hidden_wording_only\": 1"), json.out());
+        assertFalse(json.out().contains("Holds the catalog"), json.out());
     }
 
     @Test
@@ -658,58 +652,60 @@ class PlateauComparisonTest {
         val workspace = workspace();
         // `later` overrides `as-is`, though `to-be` is declared before it; the tree forks, so the plateau is named
         val later = diff(workspace, "--plateau", "later");
-        assertEquals(0, later.exit, later.err);
-        assertTrue(later.out.startsWith("comparing later with as-is (As is)\n"), later.out);
-        assertTrue(later.out.contains("elements      +3 ~6 -2\n"), later.out);
-        assertTrue(later.out.contains("warehouse.picking"), later.out);
+        assertEquals(0, later.exit(), later.err());
+        assertTrue(later.out().startsWith("comparing later with as-is (As is)\n"), later.out());
+        assertTrue(later.out().contains("elements      +3 ~6 -2\n"), later.out());
+        assertTrue(later.out().contains("warehouse.picking"), later.out());
     }
 
     @Test
     void theBaselineAskedForWins() {
         val workspace = workspace();
         val result = diff(workspace, "--plateau", "later", "--against", "to-be");
-        assertEquals(0, result.exit, result.err);
-        assertTrue(result.out.startsWith("comparing later with to-be (To be)\n"), result.out);
-        assertTrue(result.out.contains("elements      +0 ~0 -1\n"), result.out);
-        assertTrue(result.out.contains("warehouse.picking"), result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertTrue(result.out().startsWith("comparing later with to-be (To be)\n"), result.out());
+        assertTrue(result.out().contains("elements      +0 ~0 -1\n"), result.out());
+        assertTrue(result.out().contains("warehouse.picking"), result.out());
         // the first plateau can be compared with a later one when asked
         val reverse = diff(workspace, "--plateau", "as-is", "--against", "to-be");
-        assertEquals(0, reverse.exit, reverse.err);
-        assertTrue(reverse.out.contains("elements      +1 ~6 -3\n"), reverse.out);
+        assertEquals(0, reverse.exit(), reverse.err());
+        assertTrue(reverse.out().contains("elements      +1 ~6 -3\n"), reverse.out());
     }
 
     @Test
     void theRootHasNothingBeforeItAndNoPlateauToBeComparedWithUnlessOneIsNamed() {
         val workspace = workspace();
         val result = diff(workspace, "--plateau", "baseline");
-        assertEquals(1, result.exit);
+        assertEquals(1, result.exit());
         assertTrue(
-            result.err.contains("the plateau `baseline` is the root of the plateaus and nothing is before it"),
-            result.err
+            result.err().contains("the plateau `baseline` is the root of the plateaus and nothing is before it"),
+            result.err()
         );
-        assertTrue(result.err.contains("`--against`"), result.err);
-        assertEquals("", result.out);
+        assertTrue(result.err().contains("`--against`"), result.err());
+        assertEquals("", result.out());
         // and the first state is a layer over the root, which has the same elements
         val first = diff(workspace, "--plateau", "as-is");
-        assertEquals(0, first.exit, first.err);
-        assertTrue(first.out.startsWith("comparing as-is (As is) with baseline\n"), first.out);
-        assertTrue(first.out.endsWith("no difference\n"), first.out);
+        assertEquals(0, first.exit(), first.err());
+        assertTrue(first.out().startsWith("comparing as-is (As is) with baseline\n"), first.out());
+        assertTrue(first.out().endsWith("no difference\n"), first.out());
     }
 
     @Test
     void anUnknownPlateauToCompareWithFailsWithTheListOfThePlateaus() {
         val workspace = workspace();
         val result = diff(workspace, "--plateau", "to-be", "--against", "nope");
-        assertEquals(1, result.exit);
+        assertEquals(1, result.exit());
         assertTrue(
-            result.err.contains(
-                "unknown plateau `nope`: the plateaus of this workspace are `baseline`, `as-is`, `later` and `to-be`"
-            ),
-            result.err
+            result
+                .err()
+                .contains(
+                    "unknown plateau `nope`: the plateaus of this workspace are `baseline`, `as-is`, `later` and `to-be`"
+                ),
+            result.err()
         );
         val itself = diff(workspace, "--plateau", "to-be", "--against", "to-be");
-        assertEquals(1, itself.exit);
-        assertTrue(itself.err.contains("`--against to-be` is the plateau that is compared"), itself.err);
+        assertEquals(1, itself.exit());
+        assertTrue(itself.err().contains("`--against to-be` is the plateau that is compared"), itself.err());
     }
 
     @Test
@@ -717,16 +713,19 @@ class PlateauComparisonTest {
     void aWorkspaceWithoutPlateausHasNothingToBeComparedAndSaysSo() {
         Files.writeString(dir.resolve(".archicode.yaml"), "settings:\n  name: plain\n");
         val result = diff(dir.resolve(".archicode.yaml"));
-        assertEquals(1, result.exit);
-        assertTrue(result.err.contains("the workspace declares no plateau: there is nothing to compare"), result.err);
-        assertEquals("", result.out);
+        assertEquals(1, result.exit());
+        assertTrue(
+            result.err().contains("the workspace declares no plateau: there is nothing to compare"),
+            result.err()
+        );
+        assertEquals("", result.out());
     }
 
     @Test
     void theFormatMustBeOneOfThree() {
         val result = diff(workspace(), "--plateau", "to-be", "--format", "html");
-        assertEquals(2, result.exit);
-        assertTrue(result.err.contains("expected one of text, markdown or json but was 'html'"), result.err);
+        assertEquals(2, result.exit());
+        assertTrue(result.err().contains("expected one of text, markdown or json but was 'html'"), result.err());
     }
 
     // ---- views generate
@@ -741,7 +740,7 @@ class PlateauComparisonTest {
     void aPlateauHasItsOwnFolderAndTheRootIsDrawnAlone() {
         val workspace = workspace();
         val result = generate(workspace, "--plateau", "to-be");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertTrue(Files.isDirectory(dir.resolve("views-to-be/plantuml/application")));
         // the facets keep their template: <views folder>-<facet>
         assertTrue(Files.isDirectory(dir.resolve("views-to-be-no-orders/plantuml")));
@@ -767,7 +766,7 @@ class PlateauComparisonTest {
         assertFalse(plain.contains("<<new>>"), plain);
         assertFalse(plain.contains("<U+"), plain);
         // the root overrides nothing: it is drawn alone
-        assertEquals(0, generate(workspace, "--plateau", "baseline", "-o", "root").exit);
+        assertEquals(0, generate(workspace, "--plateau", "baseline", "-o", "root").exit());
         assertTrue(Files.isDirectory(dir.resolve("root-baseline/plantuml/application")));
         assertTrue(
             folders()
@@ -792,7 +791,7 @@ class PlateauComparisonTest {
     void theBaselineWritesTheViewsOfThePlateauAndTheViewsOfTheComparison() {
         val workspace = workspace();
         val result = generate(workspace, "--plateau", "to-be", "--against", "as-is");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertTrue(Files.isDirectory(dir.resolve("views-to-be/plantuml/application")));
         assertTrue(Files.isDirectory(dir.resolve("views-to-be-vs-as-is/plantuml/application")));
         assertTrue(Files.isDirectory(dir.resolve("views-to-be-vs-as-is/plantuml/technology")));
@@ -817,12 +816,12 @@ class PlateauComparisonTest {
     void generateAndDiffGiveTheSameCounts() {
         val workspace = workspace();
         val generated = generate(workspace, "--plateau", "to-be", "--against", "as-is");
-        assertEquals(0, generated.exit, generated.err);
+        assertEquals(0, generated.exit(), generated.err());
         val diff = diff(workspace, "--plateau", "to-be", "--against", "as-is", "-f", "json");
         // gap.json is the table of the comparison, wording included: the very report `diff --format json` prints
-        assertEquals(diff.out, read("views-to-be-vs-as-is/gap.json"));
+        assertEquals(diff.out(), read("views-to-be-vs-as-is/gap.json"));
         val markdown = diff(workspace, "--plateau", "to-be", "--against", "as-is", "-f", "markdown");
-        assertEquals(markdown.out, read("views-to-be-vs-as-is/gap.md"));
+        assertEquals(markdown.out(), read("views-to-be-vs-as-is/gap.md"));
     }
 
     @Test
@@ -830,7 +829,7 @@ class PlateauComparisonTest {
         val workspace = workspace();
         // `later` overrides `as-is`, though `to-be` is declared before it
         val result = generate(workspace, "--plateau", "later");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertTrue(Files.isDirectory(dir.resolve("views-later/plantuml")));
         assertTrue(Files.isDirectory(dir.resolve("views-later-vs-as-is/plantuml")));
         assertTrue(read("views-later-vs-as-is/gap.md").startsWith("# Changes of later compared with as-is (As is)\n"));
@@ -841,7 +840,7 @@ class PlateauComparisonTest {
     void theOutputOptionIsTheBeginningOfTheNameOfTheFolders() {
         val workspace = workspace();
         val result = generate(workspace, "--plateau", "to-be", "--against", "as-is", "-o", "out");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertTrue(Files.isDirectory(dir.resolve("out-to-be/plantuml")));
         assertTrue(Files.isDirectory(dir.resolve("out-to-be-vs-as-is/plantuml")));
         assertTrue(Files.exists(dir.resolve("out-to-be-vs-as-is/gap.json")));
@@ -859,7 +858,7 @@ class PlateauComparisonTest {
         );
         Files.writeString(dir.resolve(".archicode.yaml"), "settings:\n  name: plain\n");
         val result = generate(dir.resolve(".archicode.yaml"));
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertTrue(Files.exists(dir.resolve("views/plantuml/application/shop-overview.puml")));
         assertFalse(
             files("views")
@@ -876,12 +875,14 @@ class PlateauComparisonTest {
             );
         }
         val refused = generate(dir.resolve(".archicode.yaml"), "--against", "as-is", "-o", "other");
-        assertEquals(1, refused.exit);
+        assertEquals(1, refused.exit());
         assertTrue(
-            refused.err.contains(
-                "`--against as-is` cannot be used: the workspace declares no plateau (a `plateau` key in a header"
-            ),
-            refused.err
+            refused
+                .err()
+                .contains(
+                    "`--against as-is` cannot be used: the workspace declares no plateau (a `plateau` key in a header"
+                ),
+            refused.err()
         );
         assertFalse(Files.exists(dir.resolve("other")), "nothing is written when the options are refused");
     }
@@ -890,16 +891,16 @@ class PlateauComparisonTest {
     void anUnknownPlateauToCompareWithIsRefusedBeforeAnythingIsWritten() {
         val workspace = workspace();
         val result = generate(workspace, "--plateau", "to-be", "--against", "nope");
-        assertEquals(1, result.exit);
-        assertTrue(result.err.contains("unknown plateau `nope`"), result.err);
+        assertEquals(1, result.exit());
+        assertTrue(result.err().contains("unknown plateau `nope`"), result.err());
         assertFalse(Files.exists(dir.resolve("views-to-be")));
     }
 
     @Test
     void twoGenerationsOfTheSamePairAreByteIdentical() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is", "-o", "one").exit);
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is", "-o", "two").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is", "-o", "one").exit());
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is", "-o", "two").exit());
         for (val folder : List.of("to-be-vs-as-is", "to-be-vs-as-is-without-removed", "to-be-vs-as-is-no-orders")) {
             val first = files("one-" + folder);
             assertEquals(first, files("two-" + folder));
@@ -918,7 +919,7 @@ class PlateauComparisonTest {
     @Test
     void theBoxesAndTheLinksTellWhatChangedWithGlyphsAndLines() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit());
         val puml = read("views-to-be-vs-as-is/plantuml/application/shop-detailed.puml");
         // the state is the first stereotype of the box (PlantUML lets the first win) and the glyph is in its label
         assertTrue(puml.contains("rectangle shop.mobile <<new>> <<container>> <<atomic>> [\n+ Mobile app\n"), puml);
@@ -946,7 +947,7 @@ class PlateauComparisonTest {
     @Test
     void theTechnologyLayerIsDrawnWithItsChangesToo() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit());
         val puml = read("views-to-be-vs-as-is/plantuml/technology/prod-deep.puml");
         // the node changed (what it hosts), an application deployed on it is new, another one changed
         assertTrue(
@@ -976,7 +977,7 @@ class PlateauComparisonTest {
         val workspace = workspace();
         // `as-is` is an empty layer over the root: the same plateau as the root
         val result = diff(workspace, "--plateau", "as-is");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         assertEquals(
             """
             comparing as-is (As is) with baseline
@@ -986,12 +987,12 @@ class PlateauComparisonTest {
 
             no difference
             """,
-            result.out
+            result.out()
         );
-        assertTrue(diff(workspace, "--plateau", "as-is", "-f", "markdown").out.endsWith("No difference.\n"));
-        assertTrue(diff(workspace, "--plateau", "as-is", "-f", "json").out.contains("\"changes\": [ ]"));
+        assertTrue(diff(workspace, "--plateau", "as-is", "-f", "markdown").out().endsWith("No difference.\n"));
+        assertTrue(diff(workspace, "--plateau", "as-is", "-f", "json").out().contains("\"changes\": [ ]"));
         // the views of that comparison have nothing marked, and a gap that says so
-        assertEquals(0, generate(workspace, "--plateau", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "as-is").exit());
         assertTrue(read("views-as-is-vs-baseline/gap.md").endsWith("No difference.\n"));
         assertFalse(read("views-as-is-vs-baseline/plantuml/application/shop-detailed.puml").contains("legend"));
     }
@@ -999,7 +1000,7 @@ class PlateauComparisonTest {
     @Test
     void aViewWithNoChangeInItIsDrawnAsItAlwaysWasAndHasNoLegend() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit());
         // nothing of the auditor changed, and nothing around it
         val puml = read("views-to-be-vs-as-is/plantuml/application/auditor-overview.puml");
         assertFalse(puml.contains("legend"), puml);
@@ -1014,7 +1015,7 @@ class PlateauComparisonTest {
     @Test
     void theDefaultStylesAreWrittenForTheStatesAViewUsesAndTheAuthorsStyleWinsPropertyByProperty() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit());
         val puml = read("views-to-be-vs-as-is/plantuml/application/shop-detailed.puml");
         // new: a thick solid outline
         assertTrue(
@@ -1049,7 +1050,7 @@ class PlateauComparisonTest {
     @Test
     void aFacetCanReadWhatChangedAndAnOrdinaryFacetKeepsWorking() {
         val workspace = workspace();
-        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit);
+        assertEquals(0, generate(workspace, "--plateau", "to-be", "--against", "as-is").exit());
 
         // `without-removed` selects on `change`: what only the baseline had, and what points at it, is gone
         val without = files("views-to-be-vs-as-is-without-removed");
@@ -1103,12 +1104,12 @@ class PlateauComparisonTest {
             "    customs:\n      - name: \"without-new\"\n        actions:\n          - operator: \"REMOVE\"\n            json-path: \"$..relationships[?(@.change == 'new')]\"\n"
         );
         val result = generate(workspace, "--plateau", "to-be", "--against", "as-is");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         // the same comparison as without the spaces
         val diff = diff(workspace, "--plateau", "to-be", "--against", "as-is", "-f", "json");
-        assertEquals(0, diff.exit, diff.err);
-        assertEquals(diff.out, read("views-to-be-vs-as-is/gap.json"));
-        val counts = new ObjectMapper().readTree(diff.out).at("/counts/relationships");
+        assertEquals(0, diff.exit(), diff.err());
+        assertEquals(diff.out(), read("views-to-be-vs-as-is/gap.json"));
+        val counts = new ObjectMapper().readTree(diff.out()).at("/counts/relationships");
         assertEquals(2, counts.get("new").asInt());
         assertEquals(1, counts.get("changed").asInt());
         assertEquals(2, counts.get("removed").asInt());
@@ -1155,16 +1156,16 @@ class PlateauComparisonTest {
     @Test
     void aNewRelationshipOfASplitElementSaysSoInTheTextAndTheHeaderCountsThem() {
         val result = diff(copy(SPLIT, dir.resolve("split")), "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
-        assertEquals("", result.err);
-        assertEquals(SPLIT_SHOP, result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals("", result.err());
+        assertEquals(SPLIT_SHOP, result.out());
     }
 
     @Test
     @SneakyThrows
     void theMarkdownAndTheJsonSayItToo() {
         val workspace = copy(SPLIT, dir.resolve("split"));
-        val markdown = diff(workspace, "--plateau", "after", "--format", "markdown").out;
+        val markdown = diff(workspace, "--plateau", "after", "--format", "markdown").out();
         assertTrue(
             markdown.contains(
                 "Of the 5 new relationships, 4 belong to split elements: the comparison does not compare the relationships of a split element with the baseline.\n\n"
@@ -1181,7 +1182,7 @@ class PlateauComparisonTest {
             markdown.contains("| new | relationship | application | shop.web -> shop.db (reads) | - |  |\n"),
             "a really new relationship has no note\n" + markdown
         );
-        val json = new ObjectMapper().readTree(diff(workspace, "--plateau", "after", "--format", "json").out);
+        val json = new ObjectMapper().readTree(diff(workspace, "--plateau", "after", "--format", "json").out());
         assertEquals(4, json.at("/counts/relationships/of_split").asInt());
         assertEquals(5, json.at("/counts/relationships/new").asInt());
         val owners = new java.util.TreeMap<String, String>();
@@ -1210,19 +1211,19 @@ class PlateauComparisonTest {
     void theGapFilesOfViewsGenerateSayItAndAComparisonWithoutASplitIsWrittenAsItAlwaysWas() {
         val workspace = copy(SPLIT, dir.resolve("split"));
         val generated = generate(workspace, "--plateau", "after", "--against", "before");
-        assertEquals(0, generated.exit, generated.err);
+        assertEquals(0, generated.exit(), generated.err());
         val gap = Files.readString(dir.resolve("split").resolve("views-after-vs-before/gap.md"));
         assertTrue(gap.contains("belong to split elements"), gap);
         assertEquals(
-            diff(workspace, "--plateau", "after", "--format", "json").out,
+            diff(workspace, "--plateau", "after", "--format", "json").out(),
             Files.readString(dir.resolve("split").resolve("views-after-vs-before/gap.json"))
         );
         // the same pair where nothing is split: no line, no key
         val bookshop = workspace();
         for (val format : List.of("text", "markdown", "json")) {
             val result = diff(bookshop, "--plateau", "to-be", "--format", format);
-            assertFalse(result.out.contains("split"), format + "\n" + result.out);
-            assertFalse(result.out.contains("of_split"), format);
+            assertFalse(result.out().contains("split"), format + "\n" + result.out());
+            assertFalse(result.out().contains("of_split"), format);
         }
     }
 }

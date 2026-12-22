@@ -6,22 +6,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'node-type-cases.json'), 'utf8'));
 const SETTINGS = 'settings:\n  manifests:\n    paths: ["manifests/**"]\n';
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 async function opened(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+  const { sandbox, state } = await openLayered(createApp, memFolder, files, {
+    check: true
+  });
   return { sandbox, state };
 }
 
@@ -51,12 +46,12 @@ test('a type of settings.node-types is read as written, and a workspace with no 
 
 test('an unknown key inside a declared type is refused with the known keys', async () => {
   const settings = '  node-types:\n    cluster:\n      label: Cluster\n      colour: red\n';
-  const mem = memFolder({ '.archicode.yaml': SETTINGS + settings });
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+  const { state } = await openLayered(
+    createApp,
+    memFolder,
+    { '.archicode.yaml': SETTINGS + settings },
+    { kernel: false }
+  );
   assert.match(String(state.fatalError), /unknown key `colour`.*\(known: holds, label, layer, shape\)/);
 });
 
@@ -67,13 +62,12 @@ test('a save keeps the block node-types and the type of a manifest', async () =>
     SETTINGS +
     '  node-types:\n    cluster:\n      label: Cluster\n      holds: [vm]\n    vm:\n      label: VM\n' +
     '  views:\n    path: out\n';
-  const mem = memFolder({ '.archicode.yaml': workspace, 'manifests/shop.yaml': manifest });
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  assert.equal(state.fatalError, null);
+  const { sandbox, mem } = await openLayered(
+    createApp,
+    memFolder,
+    { '.archicode.yaml': workspace, 'manifests/shop.yaml': manifest },
+    { check: true, kernel: false }
+  );
   // a change of another setting and of another field of the element: both files are written
   sandbox.commitSettingsEdit((settings) => {
     settings.views.path = 'views';

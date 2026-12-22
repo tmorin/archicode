@@ -9,21 +9,15 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, run } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
-async function open() {
+async function openCounted() {
   const handle = makeDirHandle(BRIGHTCART);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'layered' });
   const kernel = run(sandbox, 'loadedKernel');
   run(
     sandbox,
@@ -78,7 +72,7 @@ const ownFacets = [
 // ---- 1. the same answer as one compute per element ----
 
 test('#81: the elements found by one call are those found by one compute each, on every plateau of the layered Brightcart, alone and compared, through every facet and in every tab', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox, state } = ctx;
   for (const facet of ownFacets) state.workspace.settings.facets.customs.push(facet);
   const facets = state.workspace.settings.facets.customs;
@@ -112,7 +106,7 @@ test('#81: the elements found by one call are those found by one compute each, o
 });
 
 test('#81: a facet that takes a whole layer away makes every element of that layer quiet and none of the other, as it did', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox, state } = ctx;
   const facet = ownFacets[0];
   state.workspace.settings.facets.customs.push(facet);
@@ -127,7 +121,7 @@ test('#81: a facet that takes a whole layer away makes every element of that lay
 });
 
 test('#81: the kernel entry says the same on a facet that removes an element, an element it does not know and a viewpoint per element', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox, state } = ctx;
   sandbox.drawPlateau('marketplace');
   const facet = ctx.facet('journey');
@@ -165,7 +159,7 @@ test('#81: the kernel entry says the same on a facet that removes an element, an
 });
 
 test('#81: a facet the kernel refuses is an error for the whole layer, and every element is quiet through it, as each compute said', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox, state } = ctx;
   const facet = ownFacets.find((candidate) => candidate.name === 'broken');
   state.workspace.settings.facets.customs.push(facet);
@@ -185,7 +179,7 @@ test('#81: a facet the kernel refuses is an error for the whole layer, and every
 // ---- 2. the number of calls ----
 
 test('#81: the calls to the kernel are at most one per layer and no compute, whatever the number of elements, and a second render makes none', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox, state } = ctx;
   const facet = ctx.facet('journey');
   const seen = [];
@@ -216,7 +210,7 @@ test('#81: the calls to the kernel are at most one per layer and no compute, wha
 });
 
 test('#81: a change of the model, of the facet or of the tab asks the kernel again, once per layer', async () => {
-  const ctx = await open();
+  const ctx = await openCounted();
   const { sandbox } = ctx;
   sandbox.drawPlateau('marketplace');
   const journey = ctx.facet('journey');
@@ -244,7 +238,7 @@ test('#81: the first render of the 82-element marketplace through journey, compa
   // the first answer of a page just opened, three times over (a machine that is busy can make any one of them slow: the best of the three is the cost of the call)
   const times = [];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const ctx = await open();
+    const ctx = await openCounted();
     const { sandbox, state } = ctx;
     sandbox.drawPlateau('marketplace');
     assert.equal(state.index.application.size + state.index.technology.size, 82);

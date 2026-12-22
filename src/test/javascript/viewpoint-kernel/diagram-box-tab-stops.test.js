@@ -6,24 +6,11 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, run } = require('./harness');
 const { readPage } = require('./editor-files');
+const { fakeLayout } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), { width: 900, height: 600, edges: [] });
-}
 
 /** The tag of every box of a drawing, in drawing order: { id, tabindex, ghost }. */
 const boxesOf = (html) =>

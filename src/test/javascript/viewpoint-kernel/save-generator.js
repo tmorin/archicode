@@ -100,7 +100,7 @@ function generate(rand) {
   };
   decorate(root);
   // the second key of a map that is an item of a list is a block scalar (`note: |`) in nearly half of them: the key before it takes the dash line, and goes (#155, L2)
-  walk(root, (node) => {
+  visitNodes(root, (node) => {
     if (node.type !== 'list') return;
     for (const s of node.slots) {
       const item = s.node;
@@ -111,7 +111,7 @@ function generate(rand) {
     }
   });
   // the first entry of a map that is an item of a list shares the dash line: what is above it is the item's
-  walk(root, (node) => {
+  visitNodes(root, (node) => {
     if (node.type === 'list')
       for (const s of node.slots)
         if (s.node.type === 'map' && !s.node.flow && s.node.slots.length > 0) {
@@ -239,14 +239,14 @@ function clone(node, map = new Map()) {
   return copy;
 }
 
-function walk(node, visit, parentNode = null, slot = null) {
+function visitNodes(node, visit, parentNode = null, slot = null) {
   visit(node, parentNode, slot);
-  if (node.type !== 'scalar') for (const s of node.slots) walk(s.node, visit, node, s);
+  if (node.type !== 'scalar') for (const s of node.slots) visitNodes(s.node, visit, node, s);
 }
 
 function allSlots(root) {
   const slots = [];
-  walk(root, (node, parent, slot) => {
+  visitNodes(root, (node, parent, slot) => {
     if (slot) slots.push({ slot, parent });
   });
   return slots;
@@ -260,7 +260,7 @@ function chooseEdit(root, rand) {
   const slots = allSlots(root);
   const lists = [];
   const maps = [];
-  walk(root, (node) => {
+  visitNodes(root, (node) => {
     if (node.type === 'list') lists.push(node);
     if (node.type === 'map') maps.push(node);
   });
@@ -284,7 +284,7 @@ function chooseEdit(root, rand) {
   ];
   // the maps that are items of a list and whose second key is a block scalar: the first key is the one that changes (#155, L2)
   const itemMaps = [];
-  walk(root, (node) => {
+  visitNodes(root, (node) => {
     if (node.type === 'list')
       for (const s of node.slots)
         if (s.node.type === 'map' && !s.node.flow && s.node.slots.length >= 2 && s.node.slots[1].node.block)
@@ -345,7 +345,7 @@ function applyEdit(root, d, uid) {
   const tree = clone(root);
   const slots = allSlots(tree);
   const nodes = [];
-  walk(tree, (node) => nodes.push(node));
+  visitNodes(tree, (node) => nodes.push(node));
   const fresh = () => ({ type: 'scalar', id: uid(), text: 'n' + uid(), quote: '', block: false });
   const freshSlot = (key) => ({
     id: uid(),
@@ -474,7 +474,7 @@ function slotIndex(root) {
 
 function tokensOf(node) {
   const out = [];
-  walk(node, (n, parent, slot) => {
+  visitNodes(node, (n, parent, slot) => {
     if (n.type === 'scalar') out.push(n.block ? n.text.split('\n')[0] : n.text);
     if (slot && slot.key !== undefined) out.push(slot.key);
   });
@@ -525,12 +525,12 @@ function check(page, before, file, after, edited, out) {
   // quotes: a scalar or a key that is still in the value as it was, wherever it went
   const unchanged = new Set(edited.changed || []);
   const afterNodes = new Set();
-  walk(after, (n) => afterNodes.add(n.id));
+  visitNodes(after, (n) => afterNodes.add(n.id));
   const afterLeaves = new Map();
-  walk(after, (n, parent, slot) => {
+  visitNodes(after, (n, parent, slot) => {
     if (n.type === 'scalar') afterLeaves.set(n.id, n);
   });
-  walk(before, (n, parent, slot) => {
+  visitNodes(before, (n, parent, slot) => {
     if (n.type !== 'scalar' || n.block || unchanged.has(n.id) || !afterLeaves.has(n.id)) return;
     const token = scalarToken(n);
     const re = new RegExp('(?<![\\w"\'])' + escapeRe(token) + '(?![\\w"\'])');
@@ -655,13 +655,13 @@ function slotLineOk(lines, at, slot, afterSlots) {
 function limitOf(root, d) {
   const slots = allSlots(root);
   const nodes = [];
-  walk(root, (node) => nodes.push(node));
+  visitNodes(root, (node) => nodes.push(node));
   if (d.kind === 'wrap' || d.kind === 'unwrap') {
     // a comment on an item that is a list (`-  # why`, then its items, or `- [a, b]  # why`): lost, or taken by another item, when the lists around it are nested again, which writes every dash line anew
     const target = slots.find((x) => x.slot.id === d.target);
     let found = false;
     if (target)
-      walk(target.slot.node, (node, parent, slot) => {
+      visitNodes(target.slot.node, (node, parent, slot) => {
         if (slot && slot.after && node.type === 'list' && node.slots.length > 0 && parent.type === 'list') found = true;
       });
     if (found) return 'comment-on-a-dash-when-lists-are-nested-again';
@@ -671,7 +671,7 @@ function limitOf(root, d) {
     const target = slots.find((x) => x.slot.id === d.target);
     let found = false;
     if (target)
-      walk(target.slot.node, (node) => {
+      visitNodes(target.slot.node, (node) => {
         if (
           node.type === 'list' &&
           !node.flow &&

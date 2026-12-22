@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const FIXTURE = path.join(__dirname, '..', '..', 'resources', 'node-types');
@@ -19,14 +20,9 @@ function read(dir, prefix, into) {
 }
 
 async function opened(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+  const { sandbox, state } = await openLayered(createApp, memFolder, files, {
+    check: true
+  });
   return { sandbox, state };
 }
 

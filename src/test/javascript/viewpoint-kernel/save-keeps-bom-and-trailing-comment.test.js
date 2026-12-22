@@ -10,11 +10,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const MARK = '﻿';
 
@@ -63,20 +62,13 @@ const MARKET = [
 ].join('\n');
 const WORKSPACE = 'settings:\n  manifests:\n    paths:\n      - manifests\n';
 
-async function open(manifests, workspace) {
+async function openFolder(manifests, workspace) {
   const files = Object.assign(
     { '.archicode.yaml': workspace === undefined ? WORKSPACE : workspace },
     Object.fromEntries(Object.entries(manifests).map(([name, body]) => [`manifests/${name}`, body]))
   );
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  return { sandbox, state, mem, files };
+  const opened = await openLayered(createApp, memFolder, files, { check: true });
+  return Object.assign(opened, { files });
 }
 const onDisk = (page, name) =>
   page.mem.files.get(name.includes('/') || name === '.archicode.yaml' ? name : 'manifests/' + name).text;
@@ -90,7 +82,7 @@ const rename = (page, reference, name) =>
 // ---- 1. The byte-order mark ----
 
 test('a manifest that starts with a byte-order mark is saved with it: only the line that changed differs, the mark is the first character of the file', async () => {
-  const page = await open({ 'app.orchard.yaml': MARK + ORCHARD, 'app.market.yaml': MARKET });
+  const page = await openFolder({ 'app.orchard.yaml': MARK + ORCHARD, 'app.market.yaml': MARKET });
   const file = page.state.manifestFiles.find((f) => f.relPath === 'manifests/app.orchard.yaml');
   assert.equal(file.bom, true, 'the page knows the file had the mark');
   assert.equal(file.rawText.charCodeAt(0) === 0xfeff, false, 'and holds its text without it, as the browser gave it');
@@ -121,7 +113,7 @@ test('a manifest that starts with a byte-order mark is saved with it: only the l
 });
 
 test('the text editor of Files, a reload of the file and an unrelated save keep the mark too; a file the editor creates has none', async () => {
-  const page = await open({ 'app.orchard.yaml': MARK + SOLUTION, 'app.market.yaml': MARKET });
+  const page = await openFolder({ 'app.orchard.yaml': MARK + SOLUTION, 'app.market.yaml': MARKET });
   // the raw YAML edit of Files (the text the author types has no mark: the mark is the file's)
   page.sandbox.commitFileEdit('manifests/app.orchard.yaml', SOLUTION.replace('"Cellar"', '"Wine Cellar"'));
   assert.equal(
@@ -157,7 +149,7 @@ test('the text editor of Files, a reload of the file and an unrelated save keep 
 });
 
 test('.archicode.yaml with a byte-order mark is saved with it, and without one it is not given one', async () => {
-  const page = await open({ 'app.orchard.yaml': ORCHARD }, MARK + '# the workspace\n' + WORKSPACE);
+  const page = await openFolder({ 'app.orchard.yaml': ORCHARD }, MARK + '# the workspace\n' + WORKSPACE);
   assert.equal(page.state.workspace.bom, true);
   page.sandbox.commitSettingsEdit((live) => {
     live.name = 'Orchard';
@@ -169,7 +161,7 @@ test('.archicode.yaml with a byte-order mark is saved with it, and without one i
   assert.equal(saved.indexOf(MARK, 1), -1);
   assert.ok(saved.slice(1).startsWith('# the workspace\n'), "the comment of the file is the author's, after the mark");
   assert.ok(saved.includes('name: Orchard') || saved.includes('name: "Orchard"'));
-  const plainPage = await open({ 'app.orchard.yaml': ORCHARD });
+  const plainPage = await openFolder({ 'app.orchard.yaml': ORCHARD });
   assert.equal(plainPage.state.workspace.bom, false);
   plainPage.sandbox.commitSettingsEdit((live) => {
     live.name = 'Orchard';
@@ -184,7 +176,10 @@ test('a block moved to another file keeps the mark of the file it leaves and of 
     ['', MARK],
     [MARK, MARK]
   ]) {
-    const page = await open({ 'app.orchard.yaml': orchardMark + ORCHARD, 'app.market.yaml': marketMark + MARKET });
+    const page = await openFolder({
+      'app.orchard.yaml': orchardMark + ORCHARD,
+      'app.market.yaml': marketMark + MARKET
+    });
     assert.equal(move(page, 'orchard.press', 'market').ok, true);
     await page.sandbox.saveAllChanges();
     assert.equal(
@@ -323,7 +318,7 @@ function parts(sandbox, text) {
 }
 
 test('to another file: the comment indented as the keys of the block goes with it, the introduction of the next element stays', async () => {
-  const page = await open({ 'app.orchard.yaml': ORCHARD, 'app.market.yaml': MARKET });
+  const page = await openFolder({ 'app.orchard.yaml': ORCHARD, 'app.market.yaml': MARKET });
   assert.equal(move(page, 'orchard.press', 'market').ok, true);
   await page.sandbox.saveAllChanges();
   assert.equal(
@@ -426,7 +421,7 @@ test('the rule, case by case (a block that moves to another file): where a comme
       '# end of the orchard',
       ''
     );
-    const page = await open({ 'app.orchard.yaml': text, 'app.market.yaml': MARKET });
+    const page = await openFolder({ 'app.orchard.yaml': text, 'app.market.yaml': MARKET });
     assert.equal(move(page, 'orchard.press', 'market').ok, true, name);
     await page.sandbox.saveAllChanges();
     const left = onDisk(page, 'app.orchard.yaml');
@@ -527,7 +522,7 @@ test('the last block of its list: a comment at the column of the item has nothin
     ['deeper', ['      # keys'], ['      # keys'], []],
     ["shallower (the file's own last comment)", ['  # about the system'], [], ['  # about the system']]
   ]) {
-    const page = await open({ 'app.orchard.yaml': cellar(after), 'app.market.yaml': MARKET });
+    const page = await openFolder({ 'app.orchard.yaml': cellar(after), 'app.market.yaml': MARKET });
     assert.equal(move(page, 'orchard.cellar', 'market').ok, true, name);
     await page.sandbox.saveAllChanges();
     assert.equal(onDisk(page, 'app.market.yaml'), withMarket(goes), name);
@@ -577,7 +572,7 @@ test('the other side of the rule: the block below does not take the trailing com
     '# end of the orchard',
     ''
   );
-  const page = await open({ 'app.orchard.yaml': text, 'app.market.yaml': MARKET });
+  const page = await openFolder({ 'app.orchard.yaml': text, 'app.market.yaml': MARKET });
   assert.equal(move(page, 'orchard.cellar', 'market').ok, true);
   await page.sandbox.saveAllChanges();
   assert.ok(
@@ -596,7 +591,7 @@ test('the other side of the rule: the block below does not take the trailing com
     '  elements:\n    - kind: container\n      id: "press"',
     '  elements:\n        # about the first child\n    - kind: container\n      id: "press"'
   );
-  const second = await open({ 'app.orchard.yaml': first, 'app.market.yaml': MARKET });
+  const second = await openFolder({ 'app.orchard.yaml': first, 'app.market.yaml': MARKET });
   assert.equal(move(second, 'orchard.press', 'market').ok, true);
   await second.sandbox.saveAllChanges();
   // (written as it was, at its column: next to a sibling it now reads as the trailing comment of that sibling, which is what its indentation says)
@@ -634,7 +629,7 @@ test('inside one file: the comment after the last line goes with the block, re-i
     '# end of the orchard',
     ''
   );
-  const page = await open({ 'app.orchard.yaml': text });
+  const page = await openFolder({ 'app.orchard.yaml': text });
   assert.equal(move(page, 'orchard.press.gauge', 'orchard.cellar').ok, true);
   await page.sandbox.saveAllChanges();
   assert.equal(
@@ -669,7 +664,7 @@ test('inside one file: the comment after the last line goes with the block, re-i
 
 test('to the top level: the comment after the last line goes into the manifest of its own, which both tools read', async () => {
   const nested = SOLUTION;
-  const page = await open({ 'app.orchard.yaml': nested });
+  const page = await openFolder({ 'app.orchard.yaml': nested });
   assert.equal(move(page, 'orchard.press', ' top level').ok, true);
   await page.sandbox.saveAllChanges();
   assert.equal(
@@ -700,7 +695,7 @@ test('to the top level: the comment after the last line goes into the manifest o
 
 test('a file with a mark, Windows line breaks and a trailing comment: all three survive the move', async () => {
   const crlf = (text) => text.replace(/\n/g, '\r\n');
-  const page = await open({ 'app.orchard.yaml': MARK + crlf(ORCHARD), 'app.market.yaml': crlf(MARKET) });
+  const page = await openFolder({ 'app.orchard.yaml': MARK + crlf(ORCHARD), 'app.market.yaml': crlf(MARKET) });
   assert.equal(move(page, 'orchard.press', 'market').ok, true);
   await page.sandbox.saveAllChanges();
   const left = onDisk(page, 'app.orchard.yaml');

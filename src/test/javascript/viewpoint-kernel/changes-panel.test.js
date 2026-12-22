@@ -6,16 +6,15 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { layeredFiles, openLayered, compareWith } = require('./layered-folders');
+const { layeredFiles, openLayered, compareWith, element, rel } = require('./layered-folders');
 const { loadStylesheet } = require('./stylesheet');
 const { readPage } = require('./editor-files');
+const { fakeLayout, click, nodeOf } = require('./library-page');
 
 const HTML = readPage();
 const sheet = loadStylesheet(HTML);
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 const text = (html) =>
   html
@@ -25,46 +24,8 @@ const text = (html) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
-
 // ---- an invented bookshop in two plateaus, with one change of every kind ----
 
-const element = (kind, parent, id, name, extra) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n  id: "' +
-  id +
-  '"\n  name: "' +
-  name +
-  '"\n' +
-  (extra || '');
-const rel = (destination, label) =>
-  '  relationships:\n' +
-  []
-    .concat(destination)
-    .map((d, i) => '    - destination: "' + d + '"\n      label: "' + [].concat(label)[i] + '"\n')
-    .join('');
 const described = (description) => '  description: "' + description + '"\n';
 
 const AS_IS = {
@@ -125,7 +86,7 @@ function storage() {
  * The bookshop opened as the editor opens a folder, with the kernel loaded, as layers (see layered-folders.js): the two states are siblings over an empty baseline, `to-be`
  * is drawn and `compare` is the plateau to compare it with on the band ('' for nothing).
  */
-async function open(compare, options = {}) {
+async function openFolder(compare, options = {}) {
   const opened = await openLayered(createApp, memFolder, layeredFiles(PLATEAU_LIST, FILES), {
     drawn: 'to-be',
     app: options,
@@ -133,17 +94,6 @@ async function open(compare, options = {}) {
   });
   if (compare) compareWith(opened.sandbox, compare);
   return opened;
-}
-
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 /** The attributes of the first button of `html` whose opening tag holds `needle`. */
@@ -200,22 +150,6 @@ async function draw(sandbox, viewpoint, reference, options = {}) {
   return { input, result, drawing, svg: drawing.html, comparison };
 }
 
-function nodeOf(svg, id) {
-  const at = svg.indexOf('data-id="' + id + '"');
-  assert.ok(at > 0, id + ' is drawn');
-  const start = svg.lastIndexOf('<g class="dg-node', at);
-  const ends = [
-    '<g class="dg-node',
-    '<g class="dg-links"',
-    '<g class="dg-link"',
-    '<g class="dg-fold"',
-    '<text class="dg-label"',
-    '</svg>'
-  ]
-    .map((m) => svg.indexOf(m, start + 10))
-    .filter((i) => i > 0);
-  return svg.slice(start, Math.min(...ends));
-}
 const pillsOf = (node) =>
   Array.from(
     node.matchAll(/<g class="dg-badge[^"]*"[^>]*>(?:<rect [^>]*\/>)<text [^>]*>([^<]*)<\/text><\/g>/g),
@@ -225,7 +159,7 @@ const pillsOf = (node) =>
 // ---- 1. The Changes panel ----
 
 test('with a comparison the right-hand panel is the Changes panel when nothing is selected, on the Map and in Elements, reachable without a click', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   const onMap = sandbox.renderMapPerspectiveHtml().right;
   assert.match(
@@ -244,7 +178,7 @@ test('with a comparison the right-hand panel is the Changes panel when nothing i
 });
 
 test('the counts: elements and relationships, new, changed and removed, each a chip with a glyph, a number and a word', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   const counts = panel.slice(
     panel.indexOf('<div class="changes-counts"'),
@@ -255,7 +189,7 @@ test('the counts: elements and relationships, new, changed and removed, each a c
 });
 
 test('a chip is its glyph and its word, in the look of the state; the glyph is never the only carrier', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   for (const [name, glyph] of [
     ['new', '+'],
     ['changed', '~'],
@@ -275,7 +209,7 @@ test('a chip is its glyph and its word, in the look of the state; the glyph is n
 });
 
 test('the lists: Elements and Relationships, ordered new, changed, removed, each row naming the thing, its reference and what changed in it', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   const lists = panel.split('<h4 class="inspection-subhead">').slice(1);
   assert.equal(lists.length, 2);
@@ -299,7 +233,7 @@ test('the lists: Elements and Relationships, ordered new, changed, removed, each
 });
 
 test("the rows are in the order new, changed, removed whatever the order of the table, and the table's order inside a state", async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const rows = sandbox.comparisonState().changes.filter((r) => r.thing === 'element');
   assert.deepEqual(
     plain(rows.map((r) => r.reference)),
@@ -327,7 +261,7 @@ test("the rows are in the order new, changed, removed whatever the order of the 
 });
 
 test('a row is a button that selects, with everything it needs to find the thing; the row of the selection is marked', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   const panel = sandbox.renderChangesPanelHtml(sandbox.comparisonState());
   assert.deepEqual(attributesOf(panel, 'data-ref="shop.web" data-to=') && undefined, undefined);
   const elementAttrs = attributesOf(
@@ -371,7 +305,7 @@ test('with nothing that differs, the panel says so', async () => {
 // ---- 2. The tabs of the right-hand panel ----
 
 test('with something selected the panel has two tabs, Selected first; the Changes tab shows the list while the selection is what it was', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   state.selection = { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' };
   const selected = sandbox.renderMapPerspectiveHtml().right;
@@ -394,7 +328,7 @@ test('with something selected the panel has two tabs, Selected first; the Change
 
 test('the panel drawn while the kernel is not loaded says it is reading, and the first drawing fills it', async () => {
   // the page loads the kernel before it resolves a layer: the window is a kernel that is gone (a failed load)
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map'; loadedKernel = null; viewpointKernelPromise = null;");
   assert.match(sandbox.renderMapPerspectiveHtml().right, /data-changes-panel data-pending>.*Reading the comparison/);
   assert.equal(run(sandbox, 'rightPanelPending'), true);
@@ -406,7 +340,7 @@ test('the panel drawn while the kernel is not loaded says it is reading, and the
 // ---- 3. Wording-only changes ----
 
 test('wording-only changes are visible by default, counted apart, and the panel says how many', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   assert.equal(state.hideWording, false);
   const comparison = sandbox.comparisonState();
   assert.equal(comparison.wordingOnly, 2);
@@ -421,7 +355,7 @@ test('wording-only changes are visible by default, counted apart, and the panel 
 });
 
 test('hiding wording-only changes: the rows go, the counts say how many were set aside, and the kernel is given those elements as unchanged', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'toggle-hide-wording' });
   assert.equal(state.hideWording, true);
   const comparison = sandbox.comparisonState();
@@ -464,7 +398,7 @@ test('hiding wording-only changes: the rows go, the counts say how many were set
 });
 
 test('a wording-only element set aside is not marked in the drawing, and the container that only it changed loses its marker; with the toggle off both are marked', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   let drawn = await draw(sandbox, 'map', '');
   assert.deepEqual(pillsOf(nodeOf(drawn.svg, 'reports.daily')), ['changed']);
   assert.deepEqual(
@@ -485,7 +419,7 @@ test('a wording-only element set aside is not marked in the drawing, and the con
 });
 
 test('with Changes only, a wording-only element set aside is not kept either', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
   let drawn = await draw(sandbox, 'map', '');
   assert.ok(
@@ -502,7 +436,7 @@ test('with Changes only, a wording-only element set aside is not kept either', a
 
 test('the wording-only toggle is remembered per folder in this browser, and the page works when the storage is refused', async () => {
   const local = storage();
-  const first = await open('as-is', { localStorage: local });
+  const first = await openFolder('as-is', { localStorage: local });
   click(first.sandbox, { 'data-action': 'toggle-hide-wording' });
   click(first.sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
   assert.deepEqual(Array.from(local.values.entries()).sort(), [
@@ -514,7 +448,7 @@ test('the wording-only toggle is remembered per folder in this browser, and the 
   await first.sandbox.loadWorkspace(first.state.folder.handle);
   assert.equal(first.state.hideWording, true);
   assert.equal(first.state.changesOnly, true);
-  const second = await open(undefined, { localStorage: local });
+  const second = await openFolder(undefined, { localStorage: local });
   assert.equal(second.state.hideWording, true, 'the page opened again in this browser');
   const refusing = {
     getItem() {
@@ -524,7 +458,7 @@ test('the wording-only toggle is remembered per folder in this browser, and the 
       throw new Error('denied');
     }
   };
-  const third = await open('as-is', { localStorage: refusing });
+  const third = await openFolder('as-is', { localStorage: refusing });
   click(third.sandbox, { 'data-action': 'toggle-hide-wording' });
   await third.sandbox.loadWorkspace(third.state.folder.handle);
   assert.equal(third.state.hideWording, true, 'remembered in the page');
@@ -533,7 +467,7 @@ test('the wording-only toggle is remembered per folder in this browser, and the 
 // ---- 4. What changed ----
 
 test('a changed element: the natures in words, the properties that differ before and after, and its relationships added and removed', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.inspectionPanelHtml(
     { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' },
     'map'
@@ -563,7 +497,7 @@ test('a changed element: the natures in words, the properties that differ before
 });
 
 test('a change of the description alone: the description before and after, and the wording-only mark', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.inspectionPanelHtml(
     { kind: 'element', key: 'shop.db', layer: 'application', mode: 'view' },
     'elements'
@@ -576,7 +510,7 @@ test('a change of the description alone: the description before and after, and t
 });
 
 test('a new element: whole element is new, its properties are the ones below, and the relationships it declares are new', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.inspectionPanelHtml(
     { kind: 'element', key: 'shop.cache', layer: 'application', mode: 'view' },
     'map'
@@ -593,7 +527,7 @@ test('a new element: whole element is new, its properties are the ones below, an
 });
 
 test('a removed element: the read-only panel of run 0039, with the block that says the whole element is removed, and nothing said twice', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   click(sandbox, { 'data-action': 'select-removed', 'data-ref': 'shop.web.legacy', 'data-layer': 'application' });
   click(sandbox, { 'data-action': 'select-removed', 'data-ref': 'shop.session', 'data-layer': 'application' });
@@ -610,7 +544,7 @@ test('a removed element: the read-only panel of run 0039, with the block that sa
 });
 
 test('an unchanged element, and a wording-only one set aside, have no block; with no comparison nothing is added', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   assert.doesNotMatch(
     sandbox.inspectionPanelHtml({ kind: 'element', key: 'shop', layer: 'application', mode: 'view' }, 'map'),
     /what-changed/
@@ -620,7 +554,7 @@ test('an unchanged element, and a wording-only one set aside, have no block; wit
     sandbox.inspectionPanelHtml({ kind: 'element', key: 'shop.db', layer: 'application', mode: 'view' }, 'map'),
     /what-changed/
   );
-  const nothing = await open('');
+  const nothing = await openFolder('');
   assert.doesNotMatch(
     nothing.sandbox.inspectionPanelHtml(
       { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' },
@@ -631,7 +565,7 @@ test('an unchanged element, and a wording-only one set aside, have no block; wit
 });
 
 test("a link: its state, and for each relationship it groups, that relationship's state; a changed label tells what it was and what it is", async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   await draw(sandbox, 'map', '');
   const changed = sandbox.renderLinkInspectionHtml(
     sandbox.linkSelectionFor('customer', 'shop.web', 'application', null, null)
@@ -663,7 +597,7 @@ test("a link: its state, and for each relationship it groups, that relationship'
 });
 
 test("the state of a link that groups several relationships follows the kernel's rule: all new, all removed, a mixture is changed", async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const rels = (...changes) => changes.map((change) => ({ from: 'a', destination: 'b', label: change, change }));
   const sentence = (list) => text(sandbox.renderLinkChangeHtml(list));
   assert.match(sentence(rels('new', 'new')), /What changed \+ new All of the relationships it groups are new\.$/);
@@ -690,7 +624,7 @@ test("the state of a link that groups several relationships follows the kernel's
 });
 
 test('the Changes tab, once asked for, brings the row of the selection into view', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   state.selection = { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' };
   click(sandbox, { 'data-action': 'set-right-tab', 'data-tab': 'changes' });
@@ -705,7 +639,7 @@ test('the Changes tab, once asked for, brings the row of the selection into view
 });
 
 test('the block is in the inspection, so the page of a view in the Library has it too', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const panel = sandbox.inspectionPanelHtml(
     { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' },
     'library'
@@ -717,7 +651,7 @@ test('the block is in the inspection, so the page of a view in the Library has i
 // ---- 5. Changes only ----
 
 test('Changes only is among the tools of the diagram, not on the band, only while a comparison is on, and says which of the two is pressed', async () => {
-  const off = await open('');
+  const off = await openFolder('');
   assert.doesNotMatch(
     off.sandbox.renderDiagramCanvasHtml(null, '', null),
     // the title of the Reset button now names "Changes only" among what stays, so the control is told by its button text
@@ -726,7 +660,7 @@ test('Changes only is among the tools of the diagram, not on the band, only whil
   );
   assert.doesNotMatch(off.sandbox.renderPlateauBandHtml(), /Changes only|set-changes-only/);
   assert.doesNotMatch(off.sandbox.renderTopPanelHtml(), /Changes only|set-changes-only/, 'not in the top bar any more');
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   assert.doesNotMatch(
     sandbox.renderPlateauBandHtml(),
     /Changes only|set-changes-only/,
@@ -767,7 +701,7 @@ test('Changes only is among the tools of the diagram, not on the band, only whil
 });
 
 test('Changes only reaches the kernel as only_changes, for the Map and for the diagram of an element; without it, nothing is added', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   assert.equal(sandbox.buildKernelInput('map', '', {}).input.only_changes, undefined);
   click(sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
   assert.equal(sandbox.buildKernelInput('map', '', {}).input.only_changes, true);
@@ -790,7 +724,7 @@ test('Changes only reaches the kernel as only_changes, for the Map and for the d
 });
 
 test('the Map with Changes only keeps what changed and the boxes that place it; those are faded, with no state, and the key says so', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'toggle-hide-wording' }); // the database is then unchanged: the end of a new link, it is context
   const all = await draw(sandbox, 'map', '');
   assert.ok(
@@ -844,7 +778,7 @@ test('the Map with Changes only keeps what changed and the boxes that place it; 
 });
 
 test('the diagram of an element with Changes only: the focal box always stays and is never faded', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'toggle-hide-wording' }); // the database is then unchanged
   click(sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
   const drawn = await draw(sandbox, 'overview', 'shop.db', { input: { layer: 'application' } });
@@ -865,7 +799,7 @@ test('the diagram of an element with Changes only: the focal box always stays an
 });
 
 test('the focal box of a diagram that contains changes keeps its marker under Changes only: it is not context, and is not faded', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   const everything = await draw(sandbox, 'deep', 'shop', { input: { layer: 'application' } });
   assert.deepEqual(pillsOf(nodeOf(everything.svg, 'shop')), ['contains-changes']);
   click(sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
@@ -889,7 +823,7 @@ test('the focal box of a diagram that contains changes keeps its marker under Ch
 });
 
 test('Changes only works with the pins and the hidden elements of the Map: they still apply', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'set-changes-only', 'data-value': '1' });
   const { input } = sandbox.buildKernelInput('map', '', { opened: ['shop'], pinned: ['shop.web'], hidden: [] });
   assert.equal(input.only_changes, true);
@@ -905,7 +839,7 @@ test('Changes only works with the pins and the hidden elements of the Map: they 
 });
 
 test('the SVG export carries the faded rule', async () => {
-  const { sandbox } = await open('as-is');
+  const { sandbox } = await openFolder('as-is');
   run(sandbox, "document.documentElement.style = {}; getComputedStyle = () => ({ getPropertyValue: () => '#000' });");
   const exported = loadStylesheet('<style>' + sandbox.diagramExportCss() + '</style>');
   assert.equal(exported.decl('.dg-node.dg-context', 'opacity'), '.55');
@@ -915,7 +849,7 @@ test('the SVG export carries the faded rule', async () => {
 // The address names the plateau drawn (`plateau=`, none for baseline) and, with a removed element, the comparison (`compare=`, as the band chose it: `other:<id>`).
 
 test('a removed element picked on the Map is in the address with the comparison; the other selections are as they were', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   assert.equal(sandbox.currentRouteHash(), '/timeline/applications?compare=other%3Aas-is&plateau=to-be');
   click(sandbox, {
@@ -968,7 +902,7 @@ test('a removed element picked on the Map is in the address with the comparison;
 });
 
 test('in Elements the removed element is in the address next to the element that stays the subject', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   state.selection = { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' };
   run(sandbox, "currentPerspective = 'elements'; elementTab = 'overview';");
   click(sandbox, { 'data-action': 'select-removed', 'data-ref': 'shop.session', 'data-layer': 'application' });
@@ -982,7 +916,7 @@ test('an address with a removed element reopens it with the same comparison, wha
   const hash = '#/timeline/applications?removed=shop.session&compare=other%3Aas-is&plateau=to-be';
   const local = storage();
   local.setItem('archicode-standalone-editor:compare:name:ws', ''); // this browser had nothing compared
-  const { sandbox, state } = await open(undefined, { localStorage: local, hash });
+  const { sandbox, state } = await openFolder(undefined, { localStorage: local, hash });
   run(sandbox, "currentPerspective = 'map';");
   assert.equal(state.layers.current, 'to-be', 'the plateau of the address');
   assert.equal(sandbox.layerCompareChoice(), 'other:as-is', 'the address wins');
@@ -1020,9 +954,9 @@ test('an address with a removed element reopens it with the same comparison, wha
 
 test('an address that names a comparison the plateaus cannot honour is no choice made: what this browser remembered stays', async () => {
   const local = storage();
-  await open('as-is', { localStorage: local });
+  await openFolder('as-is', { localStorage: local });
   assert.equal(local.getItem('archicode-standalone-editor:compare:name:ws'), 'other:as-is');
-  const page = await open(undefined, {
+  const page = await openFolder(undefined, {
     localStorage: local,
     hash: '#/timeline/applications?plateau=to-be&compare=other%3Anowhere'
   });
@@ -1035,7 +969,7 @@ test('an address that names a comparison the plateaus cannot honour is no choice
 });
 
 test('the address of a removed element round trips: written, read back by a fresh page, written again the same', async () => {
-  const first = await open('as-is');
+  const first = await openFolder('as-is');
   run(first.sandbox, "currentPerspective = 'map';");
   click(first.sandbox, {
     'data-action': 'select-change',
@@ -1045,7 +979,7 @@ test('the address of a removed element round trips: written, read back by a fres
     'data-ref': 'shop.session'
   });
   const hash = '#' + first.sandbox.currentRouteHash();
-  const second = await open(undefined, { hash });
+  const second = await openFolder(undefined, { hash });
   run(second.sandbox, "currentPerspective = 'map';");
   assert.equal(second.sandbox.layerCompareChoice(), 'other:as-is');
   assert.equal('#' + second.sandbox.currentRouteHash(), hash);
@@ -1056,7 +990,7 @@ test('the address of a removed element round trips: written, read back by a fres
 });
 
 test('an address that names a removed element the comparison does not have, or no comparison at all, picks nothing and is cleaned', async () => {
-  const gone = await open(undefined, {
+  const gone = await openFolder(undefined, {
     hash: '#/timeline/applications?removed=shop.nothing&compare=other%3Aas-is&plateau=to-be'
   });
   run(gone.sandbox, "currentPerspective = 'map';");
@@ -1065,18 +999,18 @@ test('an address that names a removed element the comparison does not have, or n
     '/timeline/applications?compare=other%3Aas-is&plateau=to-be',
     'the element is not in the comparison: the removed element is not in the address, the comparison is (run 0203)'
   );
-  const none = await open(undefined, {
+  const none = await openFolder(undefined, {
     hash: '#/timeline/applications?removed=shop.session&compare=other%3Anowhere&plateau=to-be'
   });
   assert.equal(none.sandbox.layerCompareChoice(), '', 'a plateau the workspace does not have is nothing compared');
   assert.equal(run(none.sandbox, 'removedPick'), null);
-  const plain1 = await open('', { hash: '#/timeline/applications?removed=shop.session&plateau=to-be' });
+  const plain1 = await openFolder('', { hash: '#/timeline/applications?removed=shop.session&plateau=to-be' });
   assert.equal(run(plain1.sandbox, 'removedPick'), null, 'without a comparison there is nothing to pick');
 });
 
 test('a selected change row reloads the same: the element, the link', async () => {
   const local = storage(); // the comparison is the one this browser remembers, as it is for a page that is reloaded
-  const first = await open('as-is', { localStorage: local });
+  const first = await openFolder('as-is', { localStorage: local });
   run(first.sandbox, "currentPerspective = 'map';");
   click(first.sandbox, {
     'data-action': 'select-change',
@@ -1085,7 +1019,7 @@ test('a selected change row reloads the same: the element, the link', async () =
     'data-layer': 'application',
     'data-ref': 'shop.cache'
   });
-  const second = await open(undefined, { localStorage: local, hash: '#' + first.sandbox.currentRouteHash() });
+  const second = await openFolder(undefined, { localStorage: local, hash: '#' + first.sandbox.currentRouteHash() });
   assert.deepEqual(plain(second.state.selection), { kind: 'element', key: 'shop.cache', mode: 'view' });
   click(first.sandbox, {
     'data-action': 'select-change',
@@ -1095,7 +1029,7 @@ test('a selected change row reloads the same: the element, the link', async () =
     'data-ref': 'shop.web',
     'data-to': 'shop.cache'
   });
-  const third = await open(undefined, { localStorage: local, hash: '#' + first.sandbox.currentRouteHash() });
+  const third = await openFolder(undefined, { localStorage: local, hash: '#' + first.sandbox.currentRouteHash() });
   assert.equal(third.state.selection.kind, 'link');
   assert.deepEqual([third.state.selection.from, third.state.selection.to], ['shop.web', 'shop.cache']);
 });
@@ -1103,7 +1037,7 @@ test('a selected change row reloads the same: the element, the link', async () =
 // ---- 7. A click on a row ----
 
 test('a click on an element row selects it on the Map, opens the boxes around it and centres the view; the trees open down to it', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map'; diagramScale = 'fit';");
   click(sandbox, {
     'data-action': 'select-change',
@@ -1131,7 +1065,7 @@ test('a click on an element row selects it on the Map, opens the boxes around it
 });
 
 test('a click on a removed row opens the read-only panel of run 0039 and opens the boxes around the removed box', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   click(sandbox, {
     'data-action': 'select-change',
@@ -1152,7 +1086,7 @@ test('a click on a removed row opens the read-only panel of run 0039 and opens t
 });
 
 test('a click on a relationship row selects its link on the Map, with both ends opened', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'map';");
   click(sandbox, {
     'data-action': 'select-change',
@@ -1175,7 +1109,7 @@ test('a click on a relationship row selects its link on the Map, with both ends 
 });
 
 test('in Elements a row selects the element, and for a relationship the declaring element; a removed row keeps the subject', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   run(sandbox, "currentPerspective = 'elements'; elementTab = 'details';");
   click(sandbox, {
     'data-action': 'select-change',
@@ -1232,7 +1166,7 @@ test('a row leaves the form of an element being edited only after asking', async
 // ---- 8. The trees ----
 
 test('the Elements tree marks each element with its state after its name, and says it to a screen reader', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   state.expanded.add('application:shop');
   state.expanded.add('application:reports');
   const nav = sandbox.renderElementsNavHtml(false);
@@ -1278,7 +1212,7 @@ test('the Elements tree marks each element with its state after its name, and sa
 });
 
 test('the tree of the Map marks the elements too, and keeps its pin and hide buttons', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   state.expanded.add('application:shop');
   const html = sandbox.renderMapScopeHtml();
   const row = (reference) =>
@@ -1302,7 +1236,7 @@ test('the tree of the Map marks the elements too, and keeps its pin and hide but
 // ---- 9. Nothing is today\'s editor ----
 
 test('while nothing is compared none of it is on the page: no panel, no tabs, no chips, no filter, no marks in the trees, no only_changes', async () => {
-  const { sandbox, state } = await open('');
+  const { sandbox, state } = await openFolder('');
   run(sandbox, "currentPerspective = 'map';");
   assert.equal(sandbox.renderMapPerspectiveHtml().right, null, 'nothing selected: no panel, as it always was');
   state.selection = { kind: 'element', key: 'shop.web', layer: 'application', mode: 'view' };
@@ -1323,7 +1257,7 @@ test('while nothing is compared none of it is on the page: no panel, no tabs, no
 });
 
 test('the choices of the comparison live in AppState and are reset with it', async () => {
-  const { sandbox, state } = await open('as-is');
+  const { sandbox, state } = await openFolder('as-is');
   click(sandbox, { 'data-action': 'toggle-hide-wording' });
   assert.equal(state.hideWording, true);
   const fresh = run(sandbox, 'createInitialAppState()');

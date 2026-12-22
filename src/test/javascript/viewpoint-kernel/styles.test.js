@@ -6,10 +6,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, run } = require('./harness');
 const reader = require('./stylesheet');
 const { readPage } = require('./editor-files');
+const { fakeLayout } = require('./library-page');
 const { loadStylesheet, rulesOf, declarationsOf } = reader;
 
 const PAGE = readPage();
@@ -17,31 +17,8 @@ const sheet = loadStylesheet(PAGE);
 /** The stylesheet that the export carries (a string made by the script), read like the one of the page. */
 const exportSheet = (css) => loadStylesheet('<style>' + css + '</style>');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 /** Values from the sandbox live in another realm: copied, they can be compared with deepStrictEqual. */
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
-
-/** A layout shaped like ELK's answer, without ELK: every box as wide and high as the graph asked, under its parent. */
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 /** The styles of the workspace the user really writes: `external` is plain, `new` and `changed` have a fill and a line. */
 const userStyles = () => ({
@@ -1267,7 +1244,7 @@ test('the cache key of a drawing holds the styles, so that a workspace reloaded 
   const { sandbox, state } = await openFixture();
   assert.match(
     sandbox.mountDiagramIfNeeded.toString(),
-    /diagramCache\.key === key/,
+    /diagramCacheFind\(key\)/,
     'the page compares the key it built'
   );
   const recipe = {

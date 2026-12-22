@@ -276,7 +276,7 @@ class CleanFailuresTest {
     void aFailureThatIsNotOneTheAuthorCanActOnKeepsItsStackTrace() {
         assertNull(ErrorOutput.message(new IllegalStateException("a bug")));
         val err = new ByteArrayOutputStream();
-        val commandLine = new CommandLine(ArchiCode.class, factory);
+        val commandLine = CliHarness.commandLine(factory);
         commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
         val exit = assertDoesNotThrow(() ->
             errorOutput.handleExecutionException(new IllegalStateException("a bug"), commandLine, null)

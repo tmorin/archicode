@@ -13,12 +13,10 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, fakeIndexedDB } = require('./harness');
+const { createApp, fakeIndexedDB, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const sha = (bytes) => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 const shaOfText = (text) => sha(Buffer.from(text, 'utf8'));
 const MARK = '﻿';

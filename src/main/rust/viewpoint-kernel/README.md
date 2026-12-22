@@ -28,10 +28,10 @@ application layer (`app_elements`), a node that hosts applications can be opened
 else between the boxes the nodes land on (the dependencies inside one environment stay out, as they are "secondary" in the viewpoints of an element). `applications: false` draws the
 nodes only, `relationships: false` draws no link at all (both absent or null: drawn). The application layer's map, and a technology map given no `app_elements`, are as they were.
 
-A second, a third, a fourth, a fifth and a sixth entry point sit next to `compute`: `apply_facet` (the facets, see below), `compare`, which says what
+A second, a third, a fourth, a fifth, a sixth and a seventh entry point sit next to `compute`: `apply_facet` (the facets, see below), `compare`, which says what
 changed between two plateaus of an architecture (see "Comparing two plateaus"), `apply_patches`, which changes the graph of a
 plateau by the ordered patches of its layer (see "Applying the patches of a plateau"), and `states`, which says the seven state words of a
-comparison once (see "The state words"), and `quiet`, which says which elements have nothing to draw, in one call (see "Which elements have nothing to draw"). What `compare` says can be drawn: `compute`
+comparison once (see "The state words"), and `quiet`, which says which elements have nothing to draw, in one call (see "Which elements have nothing to draw"), and `compute_many`, which answers several views of one model in one call (see "Several views of one model"). What `compare` says can be drawn: `compute`
 tells every box and link of a view what changed (see "Views of a comparison").
 
 It is written once and runs in both places that draw views, so they cannot disagree:
@@ -373,6 +373,23 @@ output: { version, quiet: [ reference ] }            (those of `focals` that hav
   `replaces-large-pair`: 175 ms to 39 ms in WebAssembly, the answer byte for byte the same).
 - **The cases** are in `src/quiet_tests.rs`: the answer is compared, for the three viewpoints and for facets that remove relationships, one element, a parent and
   everything, with what one `compute` per element says. The editor's tests (`quiet-references.test.js`) do the same through the embedded module on the layered Brightcart.
+
+## Several views of one model
+
+`compute_many` (`src/lib.rs`, the exported function `compute_many`, `compute_many_json` in Rust) answers what `compute` answers for several elements or viewpoints of the same input: the input is read once, the `change`s are checked once and the facet is applied once.
+
+```
+input : the input of compute (its `viewpoint` and `focal` are the defaults of a request), and
+        requests: [ { focal?, viewpoint? } ]         (each defaults to the one of the input)
+output: { version, views: [ the answer of compute for that request ] }      (in the order given)
+      | { error }
+```
+
+- **Each view is what `compute` says** for the input with that `viewpoint` and `focal`, byte for byte: `{version, items, links, warnings}`, or `{error}` (with `dangling` for a map). `warnings` of the facet are said in each view.
+- **One error for all of them**: an input that cannot be read, a `change` that is not a word, a facet that fails and a `requests` that is missing are the `{error}` that `compute` gives, once.
+- **A request names `focal` and `viewpoint` only**: any other key is `invalid input`, so the fields a request can change grow only on purpose.
+- **Additive**: nothing `compute`, `quiet` or `states` take or give changes, and the number stays 5.
+- **The cases** are in `src/many_tests.rs`: every request of every fixture (the three viewpoints, a facet, a comparison, a map, an error view) is compared with `compute` on the merged input.
 
 ## Applying the patches of a plateau
 

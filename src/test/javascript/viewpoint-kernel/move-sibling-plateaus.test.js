@@ -9,24 +9,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { plainText: text } = require('./library-page');
 
 const BRIGHTCART = walk(LAYERED, LAYERED, {});
 const WITHOUT_ENTRIES = Object.fromEntries(Object.entries(BRIGHTCART).filter(([file]) => !file.startsWith('shared/')));
@@ -59,17 +45,9 @@ const FORK = Object.assign({}, BRIGHTCART, SAAS_CART, {
 });
 const FORK_NO_ENTRIES = Object.assign({}, WITHOUT_ENTRIES, SAAS_CART);
 
-async function open(files, drawn) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  if (drawn) sandbox.drawPlateau(drawn);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files, drawn) {
+  const opened = await openLayered(createApp, memFolder, files, { check: true, drawn });
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 async function saved(opened) {
@@ -80,14 +58,6 @@ async function saved(opened) {
 }
 
 const dialogOf = (sandbox) => run(sandbox, 'appDialog');
-const text = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
 const status = (sandbox) => plain(run(sandbox, 'saveStatus'));
 const dirty = (state) => Array.from(state.manifestFiles.filter((f) => f.dirty).map((f) => f.relPath)).sort();
 
@@ -110,7 +80,7 @@ function sayYes(sandbox) {
 // ---- the fork: saas and inhouse both have commerce.cart ----
 
 test('the fixture is a fork: saas and inhouse both have commerce.cart, and a view and a step name it', async () => {
-  const { sandbox, state } = await open(FORK, 'inhouse');
+  const { sandbox, state } = await openFolder(FORK, 'inhouse');
   assert.equal(state.plateauTree.nodes.get('saas').parent, 'baseline');
   assert.equal(state.plateauTree.nodes.get('inhouse').parent, 'baseline');
   assert.equal(state.index.application.get('commerce.cart').declaredIn, 'inhouse');
@@ -118,7 +88,7 @@ test('the fixture is a fork: saas and inhouse both have commerce.cart, and a vie
 });
 
 test('pressing Move with a parent chosen opens the dialog of the plateaus that keep the old reference, and nothing is rewritten while the author reads', async () => {
-  const opened = await open(FORK, 'inhouse');
+  const opened = await openFolder(FORK, 'inhouse');
   const { sandbox, state } = opened;
   assert.equal(pressMove(sandbox, 'commerce.cart', 'orders'), null, 'the move waits for the answer');
   const dialog = dialogOf(sandbox);
@@ -140,7 +110,7 @@ test('pressing Move with a parent chosen opens the dialog of the plateaus that k
 });
 
 test('the dialog names the plateau, the old and the new reference, the view and the step and where they break, and says what to do instead', async () => {
-  const { sandbox } = await open(FORK, 'inhouse');
+  const { sandbox } = await openFolder(FORK, 'inhouse');
   pressMove(sandbox, 'commerce.cart', 'orders');
   const html = sandbox.renderAppDialogHtml();
   assert.match(html, /role="dialog" aria-modal="true"/);
@@ -173,7 +143,7 @@ test('the dialog names the plateau, the old and the new reference, the view and 
 });
 
 test('"Move anyway" writes what a move has always written: the same files, byte for byte, as the same move on the workspace without the sibling', async () => {
-  const forked = await open(FORK, 'inhouse');
+  const forked = await openFolder(FORK, 'inhouse');
   assert.equal(pressMove(forked.sandbox, 'commerce.cart', 'orders'), null);
   // marketplace stands on inhouse and inherits `commerce.cart`, so the dialog of the plateaus a write changes follows (run 0082), as it always did; the first answer is ours
   assert.deepEqual(sayYes(forked.sandbox), ['rename-siblings', 'layer-confirm']);
@@ -183,7 +153,7 @@ test('"Move anyway" writes what a move has always written: the same files, byte 
   assert.deepEqual(status(forked.sandbox).state === 'error' ? status(forked.sandbox) : null, null, 'no error is told');
   const out = await saved(forked);
   // the control: the same move where no plateau keeps the reference, written by the function the button called before this run
-  const control = await open(
+  const control = await openFolder(
     Object.assign({}, BRIGHTCART, {
       'shared/view.cart_overview.yaml': VIEW_ON_CART,
       'shared/story.cart_story.yaml': STORY_ON_CART
@@ -214,7 +184,7 @@ test('"Move anyway" writes what a move has always written: the same files, byte 
 // ---- the way back ----
 
 test('"Back to Move" gives the Move dialog back with the parent chosen and the search typed, and writes nothing', async () => {
-  const opened = await open(FORK, 'inhouse');
+  const opened = await openFolder(FORK, 'inhouse');
   const { sandbox, state } = opened;
   pressMove(sandbox, 'commerce.cart', 'orders', 'ord');
   const move = plain({ reference: dialogOf(sandbox).back.reference, query: dialogOf(sandbox).back.query });
@@ -236,7 +206,7 @@ test('"Back to Move" gives the Move dialog back with the parent chosen and the s
 });
 
 test('after "Back to Move" the author chooses another parent, is asked again with the new reference, and can give the move up with Cancel', async () => {
-  const opened = await open(FORK, 'inhouse');
+  const opened = await openFolder(FORK, 'inhouse');
   const { sandbox, state } = opened;
   pressMove(sandbox, 'commerce.cart', 'orders');
   sandbox.closeAppDialog();
@@ -252,7 +222,7 @@ test('after "Back to Move" the author chooses another parent, is asked again wit
 });
 
 /** A click on the control with that `data-action`, as the page's one listener gets it. */
-function click(sandbox, action) {
+function clickAction(sandbox, action) {
   const target = { getAttribute: (name) => (name === 'data-action' ? action : null), closest: () => null };
   sandbox.handleAppClick({
     target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
@@ -263,7 +233,7 @@ function click(sandbox, action) {
 }
 
 test('the buttons do it: Move asks, Back to Move gives the dialog back, Move asks again and Move anyway writes (the clicks the page gets)', async () => {
-  const opened = await open(FORK, 'inhouse');
+  const opened = await openFolder(FORK, 'inhouse');
   const { sandbox, state } = opened;
   sandbox.openAppDialog({ kind: 'move', reference: 'commerce.cart', layer: 'application' });
   const move = dialogOf(sandbox);
@@ -272,21 +242,21 @@ test('the buttons do it: Move asks, Back to Move gives the dialog back, Move ask
     selector === 'input[name="move-parent"]:checked' ? { value: 'orders' } : original.call(sandbox.document, selector))(
     sandbox.document.querySelector
   );
-  click(sandbox, 'move-confirm');
+  clickAction(sandbox, 'move-confirm');
   assert.equal(dialogOf(sandbox).kind, 'rename-siblings');
-  click(sandbox, 'dialog-cancel'); // Back to Move
+  clickAction(sandbox, 'dialog-cancel'); // Back to Move
   assert.equal(dialogOf(sandbox), move, 'the very Move dialog, with its choices');
   assert.deepEqual(dirty(state), []);
-  click(sandbox, 'move-confirm');
+  clickAction(sandbox, 'move-confirm');
   assert.equal(dialogOf(sandbox).kind, 'rename-siblings');
-  click(sandbox, 'dialog-submit'); // Move anyway
+  clickAction(sandbox, 'dialog-submit'); // Move anyway
   assert.equal(dialogOf(sandbox).kind, 'layer-confirm', 'marketplace inherits commerce.cart: its dialog follows');
   sayYes(sandbox);
   assert.equal(state.index.application.has('orders.cart'), true);
 });
 
 test('Escape and a click beside the dialog do what "Back to Move" does', async () => {
-  const opened = await open(FORK, 'inhouse');
+  const opened = await openFolder(FORK, 'inhouse');
   const { sandbox, state } = opened;
   pressMove(sandbox, 'commerce.cart', 'orders');
   sandbox.handleAppDialogKeydown({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
@@ -297,7 +267,7 @@ test('Escape and a click beside the dialog do what "Back to Move" does', async (
 });
 
 test('a refused move is still told in the Move dialog before any question about the plateaus', async () => {
-  const { sandbox, state } = await open(FORK, 'inhouse');
+  const { sandbox, state } = await openFolder(FORK, 'inhouse');
   sandbox.openAppDialog({ kind: 'move', reference: 'commerce.cart', layer: 'application' });
   assert.equal(sandbox.submitMoveDialog({ parent: 'commerce.cart' }), null, 'an element cannot go under itself');
   assert.equal(dialogOf(sandbox).kind, 'move');
@@ -308,7 +278,7 @@ test('a refused move is still told in the Move dialog before any question about 
 // ---- the move that asks nothing ----
 
 test('a move where no sibling keeps the reference opens no dialog of ours, and writes what the low-level write writes', async () => {
-  const form = await open(BRIGHTCART, 'inhouse');
+  const form = await openFolder(BRIGHTCART, 'inhouse');
   assert.equal(form.sandbox.renameSiblingImpact('commerce.cart', 'orders.cart', 'application'), null);
   const result = pressMove(form.sandbox, 'commerce.cart', 'orders');
   assert.equal(
@@ -317,13 +287,13 @@ test('a move where no sibling keeps the reference opens no dialog of ours, and w
     'only the dialog of the plateaus that stand on inhouse, as before this run'
   );
   assert.deepEqual(sayYes(form.sandbox), ['layer-confirm']);
-  const low = await open(BRIGHTCART, 'inhouse');
+  const low = await openFolder(BRIGHTCART, 'inhouse');
   low.sandbox.commitMoveElement('commerce.cart', 'application', 'orders', { confirmed: true });
   assert.deepEqual(await saved(form), await saved(low), 'byte for byte');
 });
 
 test('a sibling that keeps the reference but is named by no view and no step asks nothing either', async () => {
-  const form = await open(FORK_NO_ENTRIES, 'inhouse');
+  const form = await openFolder(FORK_NO_ENTRIES, 'inhouse');
   assert.equal(form.sandbox.renameSiblingImpact('commerce.cart', 'orders.cart', 'application'), null);
   pressMove(form.sandbox, 'commerce.cart', 'orders');
   assert.deepEqual(
@@ -338,7 +308,7 @@ test('a move in baseline asks nothing: every plateau stands on it, and the views
   const view = VIEW_ON_CART.replace('cart_overview', 'app_overview')
     .replace('The cart service', 'The shop application')
     .replace('commerce.cart', 'shop.app');
-  const opened = await open(Object.assign({}, FORK, { 'shared/view.app_overview.yaml': view }), 'baseline');
+  const opened = await openFolder(Object.assign({}, FORK, { 'shared/view.app_overview.yaml': view }), 'baseline');
   const { sandbox, state } = opened;
   assert.equal(sandbox.findSavedView('app_overview').properties.element, 'shop.app');
   assert.equal(sandbox.renameSiblingImpact('shop.app', 'backoffice.app', 'application'), null);
@@ -360,7 +330,7 @@ test('a move in baseline asks nothing: every plateau stands on it, and the views
 });
 
 test('an element the plateau drawn only inherits is refused by the Move dialog with its own sentence, not by the question', async () => {
-  const { sandbox, state } = await open(FORK, 'saas');
+  const { sandbox, state } = await openFolder(FORK, 'saas');
   assert.equal(
     sandbox.renameSiblingImpact('shop.app', 'backoffice.app', 'application'),
     null,
@@ -383,7 +353,7 @@ test('a workspace with no plateau moves as it always did: no dialog, the view fo
     'view.ticketing_overview.yaml':
       'header:\n  kind: "archicode.morin.io/view"\n  version: "1"\ncontent:\n  id: "ticketing_overview"\n  viewpoint: overview\n  properties:\n    element: ferry.ticketing\n'
   };
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox } = opened;
   assert.equal(sandbox.writingPlateau(), null);
   assert.equal(sandbox.renameSiblingImpact('ferry.ticketing', 'pier.ticketing', 'application'), null);

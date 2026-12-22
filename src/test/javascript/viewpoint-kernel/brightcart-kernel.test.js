@@ -12,12 +12,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(BRIGHTCART, 'layered');
 const expected = (name) => JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'expected', name + '.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const COMPARISONS = expected('comparisons');
 const CHANGES = expected('changes');
@@ -30,13 +30,13 @@ let opened = null;
 function brightcart() {
   if (!opened) {
     opened = (async () => {
-      const sandbox = createApp();
-      const state = sandbox.__state();
       const handle = makeDirHandle(LAYERED);
-      state.folder = { handle, name: 'layered' };
-      state.permissionState = 'granted';
-      await sandbox.loadWorkspace(handle);
-      assert.equal(state.fatalError, null);
+      const { sandbox, state } = await openLayered(createApp, null, null, {
+        handle,
+        name: 'layered',
+        check: true,
+        kernel: false
+      });
       const kernel = await sandbox.loadViewpointKernel();
       const sides = {};
       for (const id of state.plateauTree.nodes.keys()) {

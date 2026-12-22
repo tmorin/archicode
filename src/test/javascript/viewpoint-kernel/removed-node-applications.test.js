@@ -8,12 +8,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, run, LAYERED } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const text = (html) =>
   html
     .replace(/<[^>]+>/g, ' ')
@@ -21,13 +18,8 @@ const text = (html) =>
     .trim();
 
 async function inhouseAgainstBaseline() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'layered' });
   sandbox.drawPlateau('inhouse');
   sandbox.compareWithPlateau('baseline');
   assert.equal(state.baseline.plateau.id, 'baseline');

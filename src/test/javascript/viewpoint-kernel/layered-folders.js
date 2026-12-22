@@ -7,6 +7,7 @@
 // what the others declare, and a comparison is made on the band with `compareWithPlateau` (mode `other`: the plateau drawn is the target, the other one the base),
 // which is what the control it replaces did. `manifests.paths` reads every folder below `plateaus/`.
 // Everything here is invented; nothing of a real workspace is in it.
+const assert = require('node:assert/strict');
 
 /** The text of a manifest with `plateau: <id>` in its header (the first `header:` line, whatever its line breaks); a text that has no such line is returned as it is. */
 function inPlateau(id, text) {
@@ -47,21 +48,30 @@ function layeredFiles(plateaus, files, settings, paths) {
 }
 
 /**
- * A workspace of layers opened in a sandbox, the plateau `drawn` drawn (none: `baseline`, as the page opens) and, when `compared` is given, compared with
- * `compared` on the band.
+ * A workspace opened in a sandbox, the plateau `drawn` drawn (none: `baseline`, as the page opens) and, when `compared` is given, compared with `compared` on the band.
+ * `files` is whatever the folder holds (layers or not). Options: `handle`: a directory handle to open instead of the memory folder of `files` (then `mem` is null);
+ * `name`: the name of the folder (default `ws`); `check`: assert that the workspace loaded with no fatal error (a string is the message of the assertion);
+ * `kernel: false`: do not load the viewpoint kernel; `picker: true`: the browser can open a folder (`showDirectoryPicker` exists, so `render()` draws a form and not the
+ * landing card); `directories`: folders to create in the memory folder before it is read; `memory`: the options of `memFolder`; `app`: the options of `createApp`;
+ * `hash`: the address, read when the folder is opened.
  */
 async function openLayered(createApp, memFolder, files, options) {
   const opts = options || {};
-  const mem = memFolder(files);
+  const mem = opts.handle ? null : memFolder(files, opts.memory);
+  if (mem) for (const directory of opts.directories || []) mem.mkdir(directory);
+  const handle = opts.handle || mem.handle;
   const sandbox = createApp(opts.app || {});
+  if (opts.picker) sandbox.window.showDirectoryPicker = function showDirectoryPicker() {};
   if (opts.hash) sandbox.location.hash = opts.hash; // read when the folder is opened
   const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
+  state.folder = { handle, name: opts.name || 'ws' };
   state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  if (opts.drawn) sandbox.drawPlateau(opts.drawn);
-  if (opts.compared) sandbox.compareWithPlateau(opts.compared);
+  await sandbox.loadWorkspace(handle);
+  if (opts.kernel !== false) await sandbox.loadViewpointKernel();
+  if (opts.check)
+    assert.equal(state.fatalError, null, typeof opts.check === 'string' ? opts.check : String(state.fatalError));
+  if (opts.drawn) await sandbox.drawPlateau(opts.drawn);
+  if (opts.compared) await sandbox.compareWithPlateau(opts.compared);
   return { sandbox, state, mem };
 }
 
@@ -135,4 +145,35 @@ function bandOf(sandbox) {
   };
 }
 
-module.exports = { inPlateau, plateauManifest, layeredFiles, openLayered, compareWith, chooseOnBand, bandOf };
+/** The text of a manifest of kind `kind` (a system, a container...), its `parent` (none: a top-level element), `id` and `name`, and `extra` (more lines of its content). */
+const element = (kind, parent, id, name, extra) =>
+  'header:\n  kind: "archicode.morin.io/' +
+  kind +
+  '"\n' +
+  (parent ? '  parent: "' + parent + '"\n' : '') +
+  '  version: "1"\ncontent:\n  id: "' +
+  id +
+  '"\n  name: "' +
+  name +
+  '"\n' +
+  (extra || '');
+
+/** The lines of `relationships:` to give to `element` as `extra`: one `destination` and `label`, or an array of each. */
+const rel = (destination, label) =>
+  '  relationships:\n' +
+  []
+    .concat(destination)
+    .map((d, i) => '    - destination: "' + d + '"\n      label: "' + [].concat(label)[i] + '"\n')
+    .join('');
+
+module.exports = {
+  element,
+  rel,
+  inPlateau,
+  plateauManifest,
+  layeredFiles,
+  openLayered,
+  compareWith,
+  chooseOnBand,
+  bandOf
+};

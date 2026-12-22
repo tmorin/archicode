@@ -1,0 +1,50 @@
+name: "Set up the toolchain"
+description: "The JDK, Node.js and Rust cache set-up of the jobs that build or test. The caller checks the repository out first."
+
+inputs:
+  java:
+    description: "'true': set up JDK 25 (temurin)."
+    required: false
+    default: "false"
+  maven-cache:
+    description: "The `cache` input of setup-java ('maven' or empty)."
+    required: false
+    default: ""
+  npm-ci:
+    description: "'true': run `npm ci`."
+    required: false
+    default: "false"
+
+runs:
+  using: "composite"
+  steps:
+    - name: "Set up JDK 25"
+      # JAVA_HOME of this step is also the java that runs the jar in the end-to-end tests (src/test/e2e/harness.js)
+      if: ${{ inputs.java == 'true' }}
+      uses: "actions/setup-java@v6"
+      with:
+        java-version: "25"
+        distribution: "temurin"
+        cache: ${{ inputs.maven-cache }}
+    - name: "Set up Node.js"
+      # the Maven build runs npm ci and the build of the page (node and npm on the PATH)
+      uses: "actions/setup-node@v4"
+      with:
+        node-version: "22"
+        cache: "npm"
+    - name: "Cache the Rust toolchain"
+      # the compiler of rust-toolchain.toml and the crates of Cargo.lock, which the first cargo command of the build of the
+      # kernel installs (rustup is on the runner); this comes before the first command that builds target/kernel
+      uses: actions/cache@v6
+      with:
+        path: |
+          ~/.rustup/toolchains
+          ~/.rustup/update-hashes
+          ~/.cargo/registry
+          ~/.cargo/git
+        key: ${{ runner.os }}-${{ runner.arch }}-rust-${{ hashFiles('src/main/rust/viewpoint-kernel/rust-toolchain.toml', 'src/main/rust/viewpoint-kernel/Cargo.lock') }}
+    - name: "Install the Node.js dependencies"
+      # package-lock.json is committed: the same Prettier and Playwright on every run
+      if: ${{ inputs.npm-ci == 'true' }}
+      shell: bash
+      run: npm ci

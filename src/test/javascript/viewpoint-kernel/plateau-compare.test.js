@@ -10,59 +10,18 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const vm = require('node:vm');
-const { createApp, openFixture } = require('./harness');
+const { createApp, openFixture, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { inPlateau, layeredFiles, openLayered, compareWith, bandOf } = require('./layered-folders');
+const { inPlateau, layeredFiles, openLayered, compareWith, bandOf, element, rel } = require('./layered-folders');
 const { loadStylesheet, rulesOf, declarationsOf } = require('./stylesheet');
 const { readPage } = require('./editor-files');
+const { fakeLayout, click, nodeOf } = require('./library-page');
 
 const HTML = readPage();
 const sheet = loadStylesheet(HTML);
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 
-/** A layout shaped like ELK's answer, without ELK. */
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
-
 // ---- an invented bookshop in three plateaus ----
-
-const element = (kind, parent, id, name, extra) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n  id: "' +
-  id +
-  '"\n  name: "' +
-  name +
-  '"\n' +
-  (extra || '');
-const rel = (destination, label) =>
-  '  relationships:\n' +
-  []
-    .concat(destination)
-    .map((d, i) => '    - destination: "' + d + '"\n      label: "' + [].concat(label)[i] + '"\n')
-    .join('');
 
 const AS_IS = {
   'app.shop.yaml': element('system', null, 'shop', 'Shop'),
@@ -131,7 +90,7 @@ function storage() {
  * The bookshop as layers (see layered-folders.js): the three states are siblings over an empty `baseline`, `drawn` is drawn (default: `to-be`, the last one, as the page used to
  * open) and a comparison is made on the band (`compareWith`, a press on the ⇄ of a node), as it used to be made with the control that listed the plateaus.
  */
-async function open(drawn, files, options = {}) {
+async function openFolder(drawn, files, options = {}) {
   return openLayered(createApp, memFolder, layeredFiles(PLATEAU_LIST, files === undefined ? FILES : files), {
     drawn: drawn || 'to-be',
     app: options
@@ -162,22 +121,6 @@ async function draw(sandbox, viewpoint, reference, options = {}) {
 }
 
 /** The `g` of a box in a drawing, from its opening tag to the next box, link or label. */
-function nodeOf(svg, id) {
-  const at = svg.indexOf('data-id="' + id + '"');
-  assert.ok(at > 0, id + ' is drawn');
-  const start = svg.lastIndexOf('<g class="dg-node', at);
-  const ends = [
-    '<g class="dg-node',
-    '<g class="dg-links"',
-    '<g class="dg-link"',
-    '<g class="dg-fold"',
-    '<text class="dg-label"',
-    '</svg>'
-  ]
-    .map((m) => svg.indexOf(m, start + 10))
-    .filter((i) => i > 0);
-  return svg.slice(start, Math.min(...ends));
-}
 const openingTag = (node) => node.slice(0, node.indexOf('>') + 1);
 const styleOf = (node) => {
   const m = /^<g [^>]*? style="([^"]*)"/.exec(node);
@@ -207,7 +150,7 @@ const sha = (text) => crypto.createHash('sha256').update(text).digest('hex').sli
 // ---- 1. The comparison is made on the band ----
 
 test('comparing on the band reads the other plateau as the baseline, says so on the band, and stopping drops it', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.equal(state.baseline, null, 'nothing is compared when a plateau is drawn');
   assert.doesNotMatch(
     sandbox.renderTopPanelHtml(),
@@ -229,7 +172,7 @@ test('comparing on the band reads the other plateau as the baseline, says so on 
 });
 
 test('the same plateau compared with itself compares nothing', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   sandbox.compareWithPlateau('to-be'); // the plateau drawn: its node has no ⇄, but a page can be asked
   assert.equal(sandbox.compareTargetPlateau(), null, 'a plateau is not compared with itself');
   assert.equal(state.baseline, null);
@@ -242,7 +185,7 @@ test('the same plateau compared with itself compares nothing', async () => {
 
 test('a comparison is remembered for this folder, under its own key, and comes back at the next opening', async () => {
   const local = storage();
-  const first = await open(undefined, undefined, { localStorage: local });
+  const first = await openFolder(undefined, undefined, { localStorage: local });
   compareWith(first.sandbox, 'as-is');
   assert.deepEqual(
     Array.from(local.values.entries()).sort(),
@@ -261,7 +204,7 @@ test('a comparison is remembered for this folder, under its own key, and comes b
   assert.equal(first.state.baseline, null);
   // a plateau that is gone
   local.setItem('archicode-standalone-editor:compare:name:ws', 'other:gone');
-  const second = await open(undefined, undefined, { localStorage: local });
+  const second = await openFolder(undefined, undefined, { localStorage: local });
   assert.equal(second.state.baseline, null);
 });
 
@@ -274,7 +217,7 @@ test('the page works when the browser refuses its storage: the plateau and the c
       throw new Error('denied');
     }
   };
-  const { sandbox, state } = await open('interim', undefined, { localStorage: refusing });
+  const { sandbox, state } = await openFolder('interim', undefined, { localStorage: refusing });
   compareWith(sandbox, 'as-is');
   assert.equal(state.baseline.plateau.id, 'as-is');
   await sandbox.loadWorkspace(state.folder.handle);
@@ -285,7 +228,7 @@ test('the page works when the browser refuses its storage: the plateau and the c
 // ---- 2. The plateau compared with is read, never written ----
 
 test('the plateau compared with is kept apart: it has its own index, nothing of it is counted as modified, and whatever is saved writes the plateau drawn only', async () => {
-  const { sandbox, state, mem } = await open();
+  const { sandbox, state, mem } = await openFolder();
   compareWith(sandbox, 'as-is');
   assert.equal(sandbox.countUnsavedChanges(), 0);
   assert.ok(
@@ -329,7 +272,7 @@ test('the plateau compared with is kept apart: it has its own index, nothing of 
 });
 
 test('an element of the plateau compared with is not editable: it has no record in the plateau drawn, so no form, no delete, no source file to write', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   assert.equal(sandbox.findElementRecord('shop.session'), null);
   assert.equal(sandbox.locateContentNode('shop.session'), null);
@@ -343,7 +286,7 @@ test('an element of the plateau compared with is not editable: it has no record 
 // ---- 4. The comparison ----
 
 test('compare is called through the embedded module, once for a pair that does not change; its union is what compute draws', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.equal(sandbox.comparisonState(), null, 'nothing is compared');
   compareWith(sandbox, 'as-is');
   const first = sandbox.comparisonState();
@@ -362,7 +305,7 @@ test('compare is called through the embedded module, once for a pair that does n
 });
 
 test('the kernel input of a comparison is the union: the removed boxes are in it, each relationship under the element that declares it', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const { input } = sandbox.buildKernelInput('map', '', { opened: ['shop'] });
   const byRef = (ref) => input.elements.find((e) => e.reference === ref);
@@ -391,7 +334,7 @@ test('the kernel input of a comparison is the union: the removed boxes are in it
 });
 
 test('the comparison draws the four states on the boxes: glyph in the title, line, pill with the word, tint', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const { svg, result } = await draw(sandbox, 'map', '');
   const state = (id) => result.items.find((i) => i.id === id);
@@ -467,7 +410,7 @@ test('the comparison draws the four states on the boxes: glyph in the title, lin
 });
 
 test("a box inside a box of the same state has its own line, glyph, pill and tint, and the nesting is the model's", async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const { svg, result } = await draw(sandbox, 'map', '', { input: { opened: ['shop', 'shop.cache', 'shop.legacy'] } });
   const parent = (id) => result.items.find((i) => i.id === id).parent;
@@ -501,7 +444,7 @@ test("a box inside a box of the same state has its own line, glyph, pill and tin
 });
 
 test('the links say their state: line style, an arrowhead of their colour, and the glyph in the caption, also when the captions are off', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const off = await draw(sandbox, 'map', '', { graph: { captions: false }, render: { show: { labels: false } } });
   const l = (from, to) => linkOf(off.svg, from, to);
@@ -551,7 +494,7 @@ test('a changed link is dotted, and a grouped link is the sum of what it stands 
   const files = Object.assign({}, FILES, {
     'plateaus/30_to-be/app.customer.yaml': element('person', null, 'customer', 'Customer', rel('shop.web', 'visits'))
   });
-  const changed = await open(undefined, files);
+  const changed = await openFolder(undefined, files);
   compareWith(changed.sandbox, 'as-is');
   const { svg, result } = await draw(changed.sandbox, 'map', '');
   assert.equal(result.links.find((x) => x.from === 'customer' && x.to === 'shop.web').change, 'changed');
@@ -567,7 +510,7 @@ test('a changed link is dotted, and a grouped link is the sum of what it stands 
 });
 
 test('the legend explains the four states with their glyph, their line and their word, and says what red dashed is kept for', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const legend = sandbox.diagramComparisonLegendHtml(sandbox.comparisonState());
   // the Key button (run 0130, #132) is the only addition: the text of the open key is what it was
@@ -603,7 +546,7 @@ test('the legend explains the four states with their glyph, their line and their
 });
 
 test('the legend sample follows the look the workspace gave a state, as the boxes do', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   state.workspace.styles = { 'by-tags': { removed: { 'line-style': 3, 'line-color': '#112233' } } };
   const legend = sandbox.diagramComparisonLegendHtml(sandbox.comparisonState());
@@ -611,7 +554,7 @@ test('the legend sample follows the look the workspace gave a state, as the boxe
 });
 
 test('the key says, next to each state, how many boxes and links of it the drawing shows', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const { result, comparison } = await draw(sandbox, 'map', '');
   const counts = plain(sandbox.comparisonCountsOf(result));
@@ -637,7 +580,7 @@ test('the key says, next to each state, how many boxes and links of it the drawi
 // ---- 5. The author's styles win, property by property ----
 
 test('an entry of styles with the name of a state wins over its default, property by property; the rest of the default stays', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   state.workspace.styles = { 'by-tags': { new: { 'line-color': '#2A6A4B', 'line-thickness': 5 } } };
   let drawn = await draw(sandbox, 'map', '');
@@ -681,7 +624,7 @@ test('an entry of styles with the name of a state wins over its default, propert
 });
 
 test("the fill the author gave to another stereotype stays under the tint, and the state's line wins over theirs", async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   state.workspace.styles = {
     'by-qualifiers': { Redis: { 'background-color': 'lightgray', 'line-color': '#333333', 'line-style': 4 } }
   };
@@ -702,7 +645,7 @@ test('a hand-written stereotype with the name of a state does not make a box tha
   const files = Object.assign({}, FILES);
   files['plateaus/30_to-be/app.shop.db.yaml'] = element('container', 'shop', 'db', 'Database', '  qualifiers: [new]\n');
   files['plateaus/10_as-is/app.shop.db.yaml'] = files['plateaus/30_to-be/app.shop.db.yaml'];
-  const { sandbox } = await open(undefined, files);
+  const { sandbox } = await openFolder(undefined, files);
   compareWith(sandbox, 'as-is');
   const { svg, result } = await draw(sandbox, 'map', '');
   assert.deepEqual(
@@ -750,7 +693,7 @@ test('with Nothing the drawing is byte for byte what it was before the compariso
 });
 
 test('turning the comparison on and off gives the same markup as before it was turned on', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const before = await draw(sandbox, 'map', '');
   compareWith(sandbox, 'as-is');
   const during = await draw(sandbox, 'map', '');
@@ -763,7 +706,7 @@ test('turning the comparison on and off gives the same markup as before it was t
 });
 
 test('the kernel input with Nothing carries no trace of a comparison, and the same elements as the plateau alone', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   const { input } = sandbox.buildKernelInput('map', '', { opened: ['shop'] });
   assert.deepEqual(plain(input.elements.map((e) => e.reference).sort()), [
     'customer',
@@ -780,7 +723,7 @@ test('the kernel input with Nothing carries no trace of a comparison, and the sa
 
 test('the layout graph is the same for the pair turned either way: no box changes size, so none moves when the plateaus are swapped', async () => {
   const graphOf = async (current, other) => {
-    const { sandbox } = await open(current);
+    const { sandbox } = await openFolder(current);
     compareWith(sandbox, other);
     const { graph } = await draw(sandbox, 'map', '', {
       input: { opened: ['shop', 'shop.legacy'] },
@@ -800,7 +743,7 @@ test('the layout graph is the same for the pair turned either way: no box change
 });
 
 test('a comparison lays out the elements of both plateaus; with Nothing the plateau is laid out alone', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const alone = await draw(sandbox, 'map', '', { input: { opened: ['shop', 'shop.cache'] } });
   compareWith(sandbox, 'as-is');
   const union = await draw(sandbox, 'map', '', { input: { opened: ['shop', 'shop.cache', 'shop.legacy'] } });
@@ -825,19 +768,8 @@ test('a comparison lays out the elements of both plateaus; with Nothing the plat
 
 // ---- 8. A click on a removed box ----
 
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
-}
-
 test('a click on a removed box shows what the other plateau had, read-only, and selects nothing in this one', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   run(sandbox, "currentPerspective = 'map';");
   click(sandbox, { 'data-action': 'select-removed', 'data-ref': 'shop.session', 'data-layer': 'application' });
@@ -883,7 +815,7 @@ test('a click on a removed box shows what the other plateau had, read-only, and 
 });
 
 test('in Elements the element of the diagram stays the subject while the panel tells about the removed box', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   state.selection = { kind: 'element', key: 'shop.web', mode: 'view' };
   run(sandbox, "currentPerspective = 'elements'; elementTab = 'overview';");
@@ -898,7 +830,7 @@ test('in Elements the element of the diagram stays the subject while the panel t
 });
 
 test('the removed box that was clicked is outlined as a selected box is', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   run(sandbox, "currentPerspective = 'map';");
   click(sandbox, { 'data-action': 'select-removed', 'data-ref': 'shop.session', 'data-layer': 'application' });
@@ -927,7 +859,7 @@ test('Center puts the removed box that was clicked in the middle, as it does the
 });
 
 test('the page of a view in the Library draws the comparison too, and a click on a removed box there is the selection of the page', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const view = { id: 'v1', viewpoint: 'map', properties: { opened: ['shop'] } };
   assert.equal(sandbox.libraryDiagramRecipe(view).viewpoint, 'map');
@@ -965,7 +897,7 @@ test('the page of a view in the Library draws the comparison too, and a click on
 });
 
 test('a removed box can be opened on the map: the kernel is given the references of the union that it may open', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   run(sandbox, 'mapOpened = new Set(["shop", "shop.legacy"]);');
   assert.deepEqual(plain(sandbox.currentMapState().opened), ['shop'], 'alone, the plateau does not have it');
   compareWith(sandbox, 'as-is');
@@ -977,7 +909,7 @@ test('a removed box can be opened on the map: the kernel is given the references
 // ---- 9. The export agrees with the screen ----
 
 test('the CSS of the export repeats the rules of the states with the colours of the theme, and defines the variables the boxes carry inline', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const themes = {
     light: {
       '--bg': '#fcfcfc',
@@ -1093,7 +1025,7 @@ test('the page and the export agree on the lines of the states', () => {
 });
 
 test('the export of a comparison carries the glyphs, the struck titles, the pills and the tint: they are in the drawing it clones; the key is not exported, as before', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   compareWith(sandbox, 'as-is');
   const { svg } = await draw(sandbox, 'map', '');
   for (const needle of [
@@ -1157,7 +1089,7 @@ test('the kernel refusing a pair is said, and the plateau alone is still what th
     'Production',
     '  uses:\n    - nowhere\n'
   );
-  const { sandbox } = await open(undefined, files);
+  const { sandbox } = await openFolder(undefined, files);
   compareWith(sandbox, 'as-is');
   const comparison = sandbox.comparisonState();
   assert.match(comparison.problems[0], /^The comparison with “As is” could not be made: dangling reference: nowhere/);
@@ -1170,7 +1102,7 @@ test('the kernel refusing a pair is said, and the plateau alone is still what th
 
 test('the drawing waits for the kernel when a comparison is asked for while it is not loaded', async () => {
   // the page loads the kernel before it resolves a layer, so the window is a kernel that is gone (a failed load): the comparison says it is pending, and the next load fills it
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   compareWith(sandbox, 'as-is');
   assert.equal(state.baseline.plateau.id, 'as-is');
   run(sandbox, 'loadedKernel = null; viewpointKernelPromise = null;');

@@ -9,22 +9,23 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'layer-checks-cases.json'), 'utf8'));
 const SETTINGS = 'settings:\n  manifests:\n    paths: ["manifests/**"]\n';
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
-async function open(files) {
-  const mem = memFolder(Object.assign({ '.archicode.yaml': SETTINGS }, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel(); // the patches of a layer are applied by the kernel
-  assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+async function openFolder(files) {
+  // the patches of a layer are applied by the kernel, which `openLayered` loads
+  const { sandbox, state } = await openLayered(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': SETTINGS }, files),
+    {
+      check: 'the folder opens'
+    }
+  );
   return { sandbox, state };
 }
 
@@ -32,7 +33,7 @@ const referencesOf = (map) => Array.from(map.keys()).sort();
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const { sandbox, state } = await open(c.files);
+    const { sandbox, state } = await openFolder(c.files);
     for (const f of state.manifestFiles) assert.equal(f.error, null, f.relPath + ' is read');
     const model = sandbox.layerModelOf(c.plateau === null ? 'baseline' : c.plateau, state.workspace.settings);
     const expect = c.editor;
@@ -137,7 +138,7 @@ for (const layer of [APPLICATION, TECHNOLOGY]) {
             (HOLDS[parentKind].includes(childKind) ? 'accepted' : 'told'),
           async () => {
             const under = 'p';
-            const { sandbox, state } = await open({
+            const { sandbox, state } = await openFolder({
               'manifests/parent.yaml': manifest(parentKind, 'p', null),
               'manifests/child.yaml': manifest(childKind, 'c', under)
             });
@@ -199,7 +200,7 @@ for (const layered of [true, false]) {
           (layered ? '' : 'out') +
           ' plateaus',
         async () => {
-          const { sandbox, state } = await open(
+          const { sandbox, state } = await openFolder(
             Object.assign(
               { 'manifests/r.yaml': manifest(kind, 'r') },
               layered ? { 'manifests/p1/plateau.yaml': PLATEAU } : {}

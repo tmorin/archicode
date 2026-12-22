@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const view = (id, viewpoint, layer, properties) =>
   'header:\n  kind: "archicode.morin.io/view"\n  version: "1"\ncontent:\n  id: "' +
@@ -30,20 +31,12 @@ const FILES = {
   'manifests/v-wrong.yaml': view('v_wrong', 'overview', 'Technology', '    element: "shop"\n')
 };
 
-async function open() {
-  const mem = memFolder(FILES);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  return { sandbox, state, mem };
+async function openFolder() {
+  return openLayered(createApp, memFolder, FILES, { check: true });
 }
 
 test('the layer of a view is the technology layer in any case, and the application layer for anything else', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   for (const spelled of ['technology', 'Technology', 'TECHNOLOGY', 'tEcHnOlOgY'])
     assert.equal(sandbox.viewLayerOf({ layer: spelled }), 'technology', spelled);
   for (const spelled of ['application', 'Application', 'APPLICATION', undefined, null, '', 7, 'nope'])
@@ -57,7 +50,7 @@ test('the layer of a view is the technology layer in any case, and the applicati
 });
 
 test('a view of the technology layer in capitals can be drawn: no problem, the page it opens, its recipe, its definition', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   for (const id of ['v_title', 'v_upper', 'v_map']) {
     const saved = sandbox.findSavedView(id);
     assert.equal(sandbox.viewProblem(saved), null, id);
@@ -85,7 +78,7 @@ test('a view of the technology layer in capitals can be drawn: no problem, the p
 });
 
 test('a view of the technology layer that names an application element is broken, whatever the case of its layer', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.equal(
     sandbox.viewProblem(sandbox.findSavedView('v_wrong')),
     'the view `v_wrong` names `shop`, which does not exist'
@@ -93,7 +86,7 @@ test('a view of the technology layer that names an application element is broken
 });
 
 test('the diagram on screen is the view whose layer is in capitals: no second view is made for it', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   const before = sandbox.savedViews().length;
   const definition = sandbox.canonicalViewDefinition(sandbox.findSavedView('v_title'));
   assert.equal(sandbox.viewForDefinition(definition, 'Another name').id, 'v_title');
@@ -101,7 +94,7 @@ test('the diagram on screen is the view whose layer is in capitals: no second vi
 });
 
 test('what is written is not changed because of the case: the layer is rewritten only when the author changes it, and a rename follows a view whatever its case', async () => {
-  const { sandbox, mem } = await open();
+  const { sandbox, mem } = await openFolder();
   const map = sandbox.findSavedView('v_map');
   assert.equal(sandbox.setViewLayer(map, 'technology'), false, 'the layer it already has is not set again');
   assert.equal(map.layer, 'Technology');

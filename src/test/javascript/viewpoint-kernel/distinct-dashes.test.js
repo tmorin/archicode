@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { readPage } = require('./editor-files');
 
 const CHANGE_MARKS = fs.readFileSync(
@@ -16,7 +16,6 @@ const CHANGE_MARKS = fs.readFileSync(
 );
 const HTML = readPage();
 const MANUAL = fs.readFileSync(path.resolve(__dirname, '../../../doc/README.adoc'), 'utf8');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** The dash and the gap of each state of the command line (`LineStyle: <dash>-<gap>`, a gap as long as the dash without one), from `ChangeMarks.style`. */
 function commandLinePairs() {

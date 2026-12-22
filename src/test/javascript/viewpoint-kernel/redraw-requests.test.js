@@ -6,11 +6,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, run, LAYERED } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
 const EDITOR = path.resolve(__dirname, '../../../main/editor');
 
 /** The page with `render` and `modelsChanged` counted; `order` records what happened, in order. */
@@ -49,14 +47,8 @@ test('requestRedraw() with no handler registered does nothing', () => {
 });
 
 test('a change to a model made by a lower layer bumps the version first and then requests the redraw', async () => {
-  const sandbox = createApp({});
   const handle = makeDirHandle(LAYERED);
-  const state = sandbox.__state();
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox } = await openLayered(createApp, null, null, { handle, name: 'layered', check: true });
   const order = counted(sandbox);
   const asked = run(
     sandbox,

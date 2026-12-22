@@ -7,21 +7,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'compose-replaces-cases.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
+async function openFolder(files) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, files, {
+    check: 'the folder opens'
+  });
   return { sandbox, state };
 }
 
@@ -36,7 +31,7 @@ function rowsOf(changes) {
 for (const c of DOCUMENT.cases) {
   for (const comparison of c.comparisons) {
     test(c.id + ': ' + comparison.plateau + ' compared with ' + comparison.against + ' (' + c.what + ')', async () => {
-      const { sandbox, state } = await open(c.files);
+      const { sandbox, state } = await openFolder(c.files);
       sandbox.drawPlateau(comparison.plateau);
       sandbox.compareWithPlateau(comparison.against);
       assert.equal(state.layers.current, comparison.plateau);
@@ -51,7 +46,7 @@ for (const c of DOCUMENT.cases) {
 
 test('the page gives the kernel the plateaus the target stands on, and only when it is two layers or more above what it is compared with', async () => {
   const c = DOCUMENT.cases.find((k) => k.id === 'R02');
-  const { sandbox } = await open(c.files);
+  const { sandbox } = await openFolder(c.files);
   const chain = (target, base) => plain(sandbox.replacesChainBetween(base, target));
   const references = (plateau) => plateau.application.map((e) => e.reference).sort();
   assert.deepEqual(
@@ -70,7 +65,7 @@ test('the page gives the kernel the plateaus the target stands on, and only when
   );
   // the sibling case: the plateau they have in common is the first of the chain
   const fork = DOCUMENT.cases.find((k) => k.id === 'R10');
-  const { sandbox: forked } = await open(fork.files);
+  const { sandbox: forked } = await openFolder(fork.files);
   assert.equal(forked.replacesChainBetween('p2', 'q'), null, 'q is one layer above the plateau it shares with p2');
   assert.deepEqual(
     plain(forked.replacesChainBetween('q', 'p2')).map((p) => p.application.map((e) => e.reference).sort()),
@@ -84,7 +79,7 @@ test('"Write replaces" writes one step: the word goes on the element, relative t
   // z does not say what it replaces: between p1 and p2 the pair (y removed, z new) is the one the author writes
   const files = Object.assign({}, c.files);
   files['manifests/p2/z.yaml'] = files['manifests/p2/z.yaml'].replace('  replaces: ["y"]\n', '');
-  const { sandbox, state } = await open(files);
+  const { sandbox, state } = await openFolder(files);
   sandbox.drawPlateau('p2');
   sandbox.compareWithPlateau('p1');
   assert.deepEqual(plain(sandbox.acceptCandidate({ layer: 'application', from: 'y', to: 'z', reasons: ['name'] })), {

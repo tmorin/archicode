@@ -51,7 +51,7 @@ function newDiagramHostState() {
     center: { x: 0, y: 0 },
     shownView: null,
     scene: null,
-    cache: null,
+    cache: [],
     linkStop: null,
     maximized: false
   };

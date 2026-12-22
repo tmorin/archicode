@@ -425,12 +425,6 @@ button.btn-ghost:hover {
     border-right-color: var(--accent);
   }
 }
-.diagnostics {
-  padding: 1rem;
-}
-.diagnostics ul {
-  line-height: 1.6;
-}
 .error-panel {
   margin: 1rem;
   padding: 0.75rem 1rem;
@@ -2270,11 +2264,6 @@ body {
   align-self: flex-start;
   margin-top: 0.25rem;
 }
-.diagram-tools-sep {
-  width: 1px;
-  margin: 0.15rem 0.1rem;
-  background: var(--border);
-}
 /* a narrow centre: a group of the toolbar that is wider than the toolbar wraps inside it (it was cut on the left, and the buttons were out of reach) */
 .diagram-tools .button-group,
 .diagram-toolbar .button-group {
@@ -2647,7 +2636,6 @@ body {
 }
 .move-impact,
 .move-replaces,
-.move-note,
 .move-ways,
 .move-blocked {
   margin: 0.6rem 0 0;
@@ -2777,16 +2765,14 @@ body {
   color: var(--muted);
   font-weight: 600;
 }
-.story-step-head,
-.story-view-row {
+.story-step-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
   margin-bottom: 0.3rem;
 }
-.story-step-view,
-.story-view-name {
+.story-step-view {
   font-weight: 600;
 }
 .link-button {
@@ -2829,8 +2815,7 @@ body {
   padding: 0.15rem 0.6rem !important;
   font-size: 0.8rem;
 }
-.story-step.broken .story-step-view,
-.story-view-row.broken .story-view-name {
+.story-step.broken .story-step-view {
   color: var(--danger);
 }
 .story-step-plateaus {
@@ -2857,15 +2842,6 @@ body {
   display: flex;
   gap: 0.5rem;
   margin: 0.5rem 0 1rem;
-}
-.story-view-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.story-view-row {
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--border);
 }
 .story-bar {
   flex: none;
@@ -3079,7 +3055,6 @@ body {
 .perspective-tabs button[aria-pressed="true"],
 .page-tabs button[aria-pressed="true"],
 .viewpoint-switch button[aria-pressed="true"],
-.changes-switch button[aria-pressed="true"],
 .right-tabs button[aria-pressed="true"] {
   background: var(--accent) !important;
   color: var(--on-accent);
@@ -4053,21 +4028,12 @@ video {
 .flex {
   display: flex;
 }
-.flex-1 {
-  flex: 1 1 0%;
-}
 .items-center {
   align-items: center;
-}
-.gap-4 {
-  gap: 1rem;
 }
 .px-4 {
   padding-left: 1rem;
   padding-right: 1rem;
-}
-.overflow-hidden {
-  overflow: hidden;
 }
 .touch-none {
   touch-action: none;
@@ -4088,9 +4054,6 @@ video {
 .min-w-0 {
   min-width: 0;
 }
-.min-h-10 {
-  min-height: 2.5rem;
-}
 .min-h-32 {
   min-height: 8rem;
 }
@@ -4099,9 +4062,6 @@ video {
 }
 .min-w-56 {
   min-width: 14rem;
-}
-.h-12 {
-  height: 3rem;
 }
 .h-48 {
   height: 12rem;

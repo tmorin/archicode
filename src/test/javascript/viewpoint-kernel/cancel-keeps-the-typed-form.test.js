@@ -10,23 +10,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const BRIGHTCART = walk(LAYERED, LAYERED, {});
 const system = (id, plateau) =>
@@ -41,18 +27,10 @@ const FORK_ON_COMMERCE = Object.assign({}, BRIGHTCART, {
   'saas/application/commerce.yaml': system('commerce', 'saas')
 });
 
-async function open(files, drawn) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  sandbox.window.showDirectoryPicker = function showDirectoryPicker() {}; // a browser that can open a folder: without it `render()` draws the landing card and no form
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  if (drawn) sandbox.drawPlateau(drawn);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files, drawn) {
+  // `picker`: a browser that can open a folder: without it `render()` draws the landing card and no form
+  const opened = await openLayered(createApp, memFolder, files, { picker: true, check: true, drawn });
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 /**
@@ -162,7 +140,7 @@ function typeAll(screen, typed) {
 // ---- layer-confirm: the plateaus a write changes ----
 
 test('layer-confirm: the form is back as typed after the dialog opens and after Cancel', async () => {
-  const { sandbox } = await open(BRIGHTCART, 'baseline');
+  const { sandbox } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   const model = screen.values();
   typeAll(screen, {
@@ -185,7 +163,7 @@ test('layer-confirm: the form is back as typed after the dialog opens and after 
 });
 
 test('layer-confirm: nothing is written, and typing again then saving opens the dialog again with the typed values', async () => {
-  const opened = await open(BRIGHTCART, 'baseline');
+  const opened = await openFolder(BRIGHTCART, 'baseline');
   const { sandbox, state } = opened;
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name' });
@@ -204,7 +182,7 @@ test('layer-confirm: nothing is written, and typing again then saving opens the 
 });
 
 test('layer-confirm: Escape and a click beside the dialog give the form back as typed', async () => {
-  const { sandbox } = await open(BRIGHTCART, 'baseline');
+  const { sandbox } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name', 'edit-description-input': 'Typed description' });
   const typed = screen.values();
@@ -226,7 +204,7 @@ test('layer-confirm: Escape and a click beside the dialog give the form back as 
 });
 
 test('layer-confirm: saying yes still writes what was typed, and keeps no copy', async () => {
-  const opened = await open(BRIGHTCART, 'baseline');
+  const opened = await openFolder(BRIGHTCART, 'baseline');
   const { sandbox } = opened;
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name', 'edit-description-input': 'Typed description' });
@@ -243,7 +221,7 @@ test('layer-confirm: saying yes still writes what was typed, and keeps no copy',
 // ---- rename-siblings: the plateaus and the views a rename leaves behind ----
 
 test('rename-siblings: Cancel gives back the id, the name and the description as typed', async () => {
-  const { sandbox, state } = await open(FORK_ON_COMMERCE, 'inhouse');
+  const { sandbox, state } = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   const screen = giveForm(sandbox, 'commerce');
   typeAll(screen, {
     'edit-id-input': 'billing',
@@ -264,7 +242,7 @@ test('rename-siblings: Cancel gives back the id, the name and the description as
 });
 
 test('rename-siblings: Rename anyway renames, and the form does not come back with the old id', async () => {
-  const { sandbox, state } = await open(FORK_ON_COMMERCE, 'inhouse');
+  const { sandbox, state } = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   const screen = giveForm(sandbox, 'commerce');
   typeAll(screen, { 'edit-id-input': 'billing', 'edit-name-input': 'Typed name' });
   sandbox.commitElementWithDraft('commerce', null);
@@ -284,7 +262,7 @@ test('rename-siblings: Rename anyway renames, and the form does not come back wi
 // ---- what the copy is not ----
 
 test('the copy is view state: Cancel and the restore change no model, and a form of another element does not take it', async () => {
-  const { sandbox, state } = await open(BRIGHTCART, 'baseline');
+  const { sandbox, state } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name' });
   sandbox.commitElementWithDraft('mailer', null); // the write is tried and put back (it counts as models changed), then the dialog is asked
@@ -305,7 +283,7 @@ test('the copy is view state: Cancel and the restore change no model, and a form
 });
 
 test('a dialog of another kind, or a form that is not in edition, keeps nothing', async () => {
-  const { sandbox, state } = await open(BRIGHTCART, 'baseline');
+  const { sandbox, state } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name' });
   sandbox.openAppDialog({ kind: 'text', title: 't', label: 'l', value: '', confirmLabel: 'ok', onSubmit() {} });
@@ -322,7 +300,7 @@ test('a dialog of another kind, or a form that is not in edition, keeps nothing'
 // `render()` puts them back (and drops the copy: no dialog is open). They fail on the page of run 0129, where the three fields are the model's.
 
 test('a refused write keeps the id, the name and the description as typed, next to the sentence', async () => {
-  const { sandbox, state } = await open(FORK_ON_COMMERCE, 'saas');
+  const { sandbox, state } = await openFolder(FORK_ON_COMMERCE, 'saas');
   const screen = giveForm(sandbox, 'shop.web');
   typeAll(screen, {
     'edit-id-input': 'front',
@@ -343,7 +321,7 @@ test('a refused write keeps the id, the name and the description as typed, next 
 });
 
 test('an error of the write keeps the fields as typed', async () => {
-  const { sandbox } = await open(BRIGHTCART, 'baseline');
+  const { sandbox } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, {
     'edit-id-input': 'mailer',
@@ -359,7 +337,7 @@ test('an error of the write keeps the fields as typed', async () => {
 });
 
 test('the typed values are not kept once the write succeeds', async () => {
-  const { sandbox } = await open(BRIGHTCART, 'baseline');
+  const { sandbox } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, { 'edit-name-input': 'Typed name' });
   sandbox.commitElementWithDraft('mailer', null);
@@ -374,7 +352,7 @@ test('the typed values are not kept once the write succeeds', async () => {
 // `writeElementDraft` does. It fails on the page of tag archicode-0.17.0, where the three fields are the model's.
 
 test('layer-confirm: a write that the yes then fails on gives the typed fields back, next to the sentence', async () => {
-  const { sandbox, state } = await open(BRIGHTCART, 'baseline');
+  const { sandbox, state } = await openFolder(BRIGHTCART, 'baseline');
   const screen = giveForm(sandbox, 'mailer');
   typeAll(screen, {
     'edit-id-input': 'mailer',

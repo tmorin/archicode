@@ -1,0 +1,26 @@
+{
+  "created": "2026-12-20T15:25:35Z",
+  "scope": [
+    "docs/wav/wav-037-faster-and-leaner/.gitignore",
+    "docs/wav/wav-037-faster-and-leaner/prg-037-faster-and-leaner.md",
+    "docs/wav/wav-037-faster-and-leaner/state.json",
+    "docs/wav/wav-037-faster-and-leaner/wav-037-faster-and-leaner.md",
+    "scripts/bench-workspace.mjs",
+    "scripts/bench.mjs",
+    "scripts/bench.sh",
+    "src/main/editor/model/kernel-bridge.js",
+    "src/test/CLAUDE.md",
+    "src/test/javascript/bench-workspace.test.js",
+    "src/test/javascript/viewpoint-kernel/harness.js"
+  ],
+  "start_point": "7cb508c",
+  "trees": {
+    "main": "7c7bef84e3f6dc95ca0ebdd2dc08692ee853b409"
+  },
+  "untouchable": [
+    "scripts/byte-identity.sh",
+    "scripts/byte-identity-exceptions.txt",
+    "scripts/byte-identity-stdout-changes.txt",
+    "scripts/byte-identity-new-files.txt"
+  ]
+}

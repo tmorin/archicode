@@ -49,7 +49,7 @@ content:
     opened: [shop]
 `;
 
-async function open(extra) {
+async function openPage(extra) {
   return startPage({
     mem: true,
     files: Object.assign(
@@ -84,7 +84,7 @@ const keyOf = (page, e) => run(page.sandbox, 'linkEntryKey(' + JSON.stringify(e)
 // ============================================================ read
 
 test('the recipe of a view carries its entries, and the page of the view draws the ends of those relationships only', async () => {
-  const page = await open();
+  const page = await openPage();
   const recipe = call(page, "viewDiagramRecipe(findSavedView('web_links'), AppState.index, 'library')");
   assert.deepEqual(
     recipe.mapState.links.map((e) => keyOf(page, e)).sort(),
@@ -99,7 +99,7 @@ test('the recipe of a view carries its entries, and the page of the view draws t
 });
 
 test('Apply on the page Applications sets the choice, and the screen is the view once it is applied (the highlight apart)', async () => {
-  const page = await open();
+  const page = await openPage();
   const v = view(page, 'web_links');
   assert.equal(page.sandbox.applySavedView(v), null);
   assert.equal(call(page, 'currentPerspective'), 'map');
@@ -119,7 +119,7 @@ test('Apply on the page Applications sets the choice, and the screen is the view
 });
 
 test('a view whose layer is technology does not read links, and a Map of the application layer with an empty list is the whole map', async () => {
-  const page = await open();
+  const page = await openPage();
   const tech = call(
     page,
     "createManifestEntry('view', { id: 't', name: 't', viewpoint: 'map', layer: 'technology', properties: { links: [" +
@@ -138,7 +138,7 @@ test('a view whose layer is technology does not read links, and a Map of the app
 });
 
 test('the sentences of a broken view are the command line’s, for the shape, a relationship that does not exist and an unknown end', async () => {
-  const page = await open();
+  const page = await openPage();
   const make = (id, links) =>
     page.sandbox.createManifestEntry('view', {
       id,
@@ -200,7 +200,7 @@ test('the canonical properties put links after opened, sorted by key without rep
 });
 
 test('links and highlight are the Map of the application layer’s alone: another viewpoint and the technology layer take them out', async () => {
-  const page = await open();
+  const page = await openPage();
   const definition = (viewpoint, layer) =>
     call(
       page,
@@ -212,7 +212,7 @@ test('links and highlight are the Map of the application layer’s alone: anothe
 });
 
 test('VIEW_PROPERTY_ORDER writes links after opened and before the facet, and a highlight, which it does not know, last', async () => {
-  const page = await open();
+  const page = await openPage();
   const order = call(page, 'VIEW_PROPERTY_ORDER');
   assert.ok(order.indexOf('links') > order.indexOf('opened'));
   assert.ok(order.indexOf('links') < order.indexOf('facet'));
@@ -220,7 +220,7 @@ test('VIEW_PROPERTY_ORDER writes links after opened and before the facet, and a 
 });
 
 test('the screen is a view: the choice of the Map is in the definition of the diagram on screen, sorted', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(page.sandbox, 'mapLinks = ' + JSON.stringify([QUERIES, FRONTEND]) + ';');
   const definition = call(page, 'currentViewDefinition()');
@@ -237,7 +237,7 @@ test('the screen is a view: the choice of the Map is in the definition of the di
 });
 
 test('Keep as named view writes the links of the screen, and finds the view again when the screen is the same', async () => {
-  const page = await open();
+  const page = await openPage();
   await page.go('map');
   run(page.sandbox, 'mapLinks = ' + JSON.stringify([QUERIES, FRONTEND]) + ';');
   const kept = plain(run(page.sandbox, "viewForDefinition(currentViewDefinition(), 'Two links')"));
@@ -250,7 +250,7 @@ test('Keep as named view writes the links of the screen, and finds the view agai
 });
 
 test('a view that has a highlight is the screen once applied (run 0200): Keep as named view finds it again; without the highlight the screen is another view', async () => {
-  const page = await open();
+  const page = await openPage();
   assert.equal(page.sandbox.applySavedView(view(page, 'web_links')), null);
   await page.show();
   assert.equal(page.sandbox.viewMatchesScreen(view(page, 'web_links')), true);
@@ -265,7 +265,7 @@ test('a view that has a highlight is the screen once applied (run 0200): Keep as
 });
 
 test('a step that carries its own recipe keeps the links when it is kept as a named view', async () => {
-  const page = await open();
+  const page = await openPage();
   const step = { viewpoint: 'map', layer: 'application', properties: { links: [FRONTEND], opened: ['shop'] } };
   const kept = plain(
     run(page.sandbox, `viewForDefinition(canonicalViewDefinition(${JSON.stringify(step)}), 'From a step')`)
@@ -276,7 +276,7 @@ test('a step that carries its own recipe keeps the links when it is kept as a na
 // ============================================================ the form
 
 test('the form of a Map view has a Links field: a pill for each entry, missing ones marked, a remove button, and a select of the relationships not there yet', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   const right = page.right();
   assert.match(textOf(right), /Links/);
@@ -300,7 +300,7 @@ test('the form of a Map view has a Links field: a pill for each entry, missing o
 });
 
 test('a pill of an entry that names no relationship is marked like a pill whose element is gone', async () => {
-  const page = await open();
+  const page = await openPage();
   page.sandbox.createManifestEntry('view', {
     id: 'gone',
     name: 'gone',
@@ -319,7 +319,7 @@ test('a pill of an entry that names no relationship is marked like a pill whose 
 });
 
 test('adding a relationship from the select writes the entry; adding one that is not a relationship, or is already there, writes nothing', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   await change(page, { id: 'view-edit-add-links', 'data-view-link': 'add' }, { value: keyOf(page, PAYMENTS) });
   assert.deepEqual(
@@ -336,7 +336,7 @@ test('adding a relationship from the select writes the entry; adding one that is
 });
 
 test('removing a relationship takes the entry out, and the last one takes the key out', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   click(page.sandbox, { 'data-action': 'view-link-remove', 'data-key': keyOf(page, QUERIES) });
   await page.drawn().catch(() => null);
@@ -348,7 +348,7 @@ test('removing a relationship takes the entry out, and the last one takes the ke
 });
 
 test('the layer and the viewpoint of a view drop links and highlight with the other keys of the Map', async () => {
-  const page = await open();
+  const page = await openPage();
   const copy = () => JSON.parse(JSON.stringify(view(page, 'web_links')));
   const toTechnology = copy();
   assert.equal(page.sandbox.setViewLayer(toTechnology, 'technology'), true);
@@ -368,7 +368,7 @@ test('the layer and the viewpoint of a view drop links and highlight with the ot
 });
 
 test('a highlight is kept through every edit in place', async () => {
-  const page = await open();
+  const page = await openPage();
   const v = view(page, 'web_links');
   const highlight = JSON.parse(JSON.stringify(v.properties.highlight));
   assert.equal(page.sandbox.setViewListItem(v, 'pinned', 'customer', true), true);
@@ -384,7 +384,7 @@ test('a highlight is kept through every edit in place', async () => {
 // ============================================================ the save
 
 test('the save writes the entry in the file with the comments, the flow entry and the highlight as they were', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   await change(page, { id: 'view-edit-add-links', 'data-view-link': 'add' }, { value: keyOf(page, PAYMENTS) });
   await page.sandbox.saveAllChanges();
@@ -415,7 +415,7 @@ test('the save writes the entry in the file with the comments, the flow entry an
 });
 
 test('a view without links is written as before: an edit changes its lines and no other', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'plain_map');
   await change(
     page,
@@ -430,7 +430,7 @@ test('a view without links is written as before: an edit changes its lines and n
 });
 
 test('the file written is read again by the editor and draws the same boxes', async () => {
-  const page = await open();
+  const page = await openPage();
   await openViewPage(page, 'web_links');
   await change(page, { id: 'view-edit-add-links', 'data-view-link': 'add' }, { value: keyOf(page, PAYMENTS) });
   const drawn = boxIdsOf(page.scene().html);

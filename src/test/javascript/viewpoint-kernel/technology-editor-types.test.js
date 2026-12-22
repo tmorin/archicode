@@ -5,33 +5,19 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const ROOT = path.resolve(__dirname, '../../../..', 'src/test/resources/technology-typed');
-
-/** The files of a folder of the fixture, the workspace file under the name `.archicode.yaml`. */
-function filesOf(folder, workspaceFile) {
-  const files = { '.archicode.yaml': fs.readFileSync(path.join(ROOT, folder, workspaceFile), 'utf8') };
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(ROOT, folder, dir), { withFileTypes: true })) {
-      const rel = dir + '/' + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else files[rel] = fs.readFileSync(path.join(ROOT, folder, rel), 'utf8');
-    }
-  };
-  walk('manifests');
-  return files;
-}
 
 const FOLDERS = [
   { name: 'typed', workspaceFile: 'typed.archicode.yaml', typed: true },
   { name: 'twin', workspaceFile: '.archicode.yaml', typed: false }
 ];
 
-async function open(folder) {
-  const page = await startPage({ only: filesOf(folder.name, folder.workspaceFile) });
+async function openPage(folder) {
+  const page = await startPage({ only: filesOf(path.join(ROOT, folder.name), folder.workspaceFile) });
   assert.equal(page.state.fatalError, null, folder.name);
   return page;
 }
@@ -89,12 +75,12 @@ async function remove(page, reference) {
 }
 
 test('the page reads the type of a node of the typed folder, and none on the twin', async () => {
-  const typed = await open(FOLDERS[0]);
+  const typed = await openPage(FOLDERS[0]);
   assert.equal(recordOf(typed, 'prod.dc').type, 'datacentre');
   assert.equal(recordOf(typed, 'prod.dc.k8s').type, 'cluster');
   assert.equal(recordOf(typed, 'prod.dc.k8s.web-vm').type, 'vm');
   assert.equal(recordOf(typed, 'prod.dc.db-vm').type, 'vm');
-  const twin = await open(FOLDERS[1]);
+  const twin = await openPage(FOLDERS[1]);
   assert.deepEqual(referencesOf(twin), referencesOf(typed));
   for (const reference of referencesOf(twin)) assert.ok(!recordOf(twin, reference).type, reference + ' has no type');
 });
@@ -103,7 +89,7 @@ for (const folder of FOLDERS) {
   test(
     'rename of a node of a free type (' + folder.name + '): the type stays, the descendants and the views follow',
     async () => {
-      const page = await open(folder);
+      const page = await openPage(folder);
       const before = referencesOf(page);
       await rename(page, 'prod.dc.k8s', 'cluster-a');
       const after = referencesOf(page);
@@ -130,7 +116,7 @@ for (const folder of FOLDERS) {
   );
 
   test('delete of a node of a free type (' + folder.name + '): the subtree goes and nothing dangles', async () => {
-    const page = await open(folder);
+    const page = await openPage(folder);
     const before = referencesOf(page);
     const confirmation = await remove(page, 'prod.dc.k8s');
     assert.deepEqual(

@@ -1,6 +1,7 @@
 'use strict';
 // The page of a view in the Library, played in Node: the real `render()` over the real kernel, a fake layout engine and a fake canvas (runs 0027-0029).
 // `startPage()` opens the fixture workspace; `startPage({ mem: true })` opens it from an in-memory folder, to save and to cancel.
+const assert = require('node:assert/strict');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createApp, makeDirHandle, openFixture } = require('./harness');
@@ -10,7 +11,7 @@ const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const NONE = { kind: 'none', key: null, mode: 'view' };
 
-function fakeLayout(graph) {
+function fakeLayout(graph, labelAt = { x: 3, y: 3 }) {
   const place = (node, x) =>
     Object.assign({}, node, {
       x,
@@ -22,10 +23,10 @@ function fakeLayout(graph) {
   return Object.assign(place(graph, 0), {
     width: 900,
     height: 600,
-    edges: graph.edges.map((edge) =>
+    edges: (graph.edges || []).map((edge) =>
       Object.assign({}, edge, {
         sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
+        labels: (edge.labels || []).map((label) => Object.assign({}, labelAt, label))
       })
     )
   });
@@ -280,4 +281,45 @@ function linksOf(page) {
   );
 }
 
-module.exports = { run, plain, NONE, fakeLayout, startPage, addView, openView, click, boxesOf, linksOf };
+/** The `g` of a box in a drawing: from its opening tag to the next part of the drawing. */
+function nodeOf(svg, id) {
+  const at = svg.indexOf('data-id="' + id + '"');
+  assert.ok(at > 0, id + ' is drawn');
+  const start = svg.lastIndexOf('<g class="dg-node', at);
+  const ends = [
+    '<g class="dg-node',
+    '<g class="dg-links"',
+    '<g class="dg-link"',
+    '<g class="dg-fold"',
+    '<text class="dg-label"',
+    '</svg>'
+  ]
+    .map((m) => svg.indexOf(m, start + 10))
+    .filter((i) => i > 0);
+  return svg.slice(start, Math.min(...ends));
+}
+
+/** The text of a markup, unescaped. */
+const plainText = (html) =>
+  html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+
+module.exports = {
+  nodeOf,
+  plainText,
+  run,
+  plain,
+  NONE,
+  fakeLayout,
+  startPage,
+  addView,
+  openView,
+  click,
+  boxesOf,
+  linksOf
+};

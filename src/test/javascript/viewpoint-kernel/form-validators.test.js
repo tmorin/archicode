@@ -5,12 +5,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain, run } = require('./harness');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 /** The answer of a page function, across the vm boundary, as plain data. */
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 test('a qualifier or an application to add is trimmed, and nothing, a blank or a non-text is refused', () => {
   const sandbox = createApp();

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const library = require('./viewpoint-kernel/library-page');
+const { filesOf } = require('./viewpoint-kernel/mem-folder');
 
 const REPO = path.resolve(__dirname, '../../..');
 const BOOKSHOP = path.join(REPO, 'src/doc/examples/domain_plateaus');
@@ -31,24 +32,11 @@ const linkPairsOf = (html) =>
     )
   ).sort();
 
-/** A folder of the repository as a path -> text object, to open in memory (and to save, with the changes kept in `page.mem`). */
-function filesOf(dir) {
-  const out = {};
-  const walk = (current) => {
-    for (const name of fs.readdirSync(current).sort()) {
-      const p = path.join(current, name);
-      if (fs.statSync(p).isDirectory()) {
-        if (!name.startsWith('views')) walk(p);
-      } else out[path.relative(dir, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-    }
-  };
-  walk(dir);
-  return out;
-}
-
 /** A page on a folder of the repository (the bookshop, the layered Brightcart) in memory, on a plateau; `extra` adds or replaces files. */
 async function openWorkspace(dir, plateau, extra) {
-  const page = await startPage({ only: Object.assign(filesOf(dir), extra || {}) });
+  const page = await startPage({
+    only: Object.assign(filesOf(dir, null, { skip: (name) => name.startsWith('views') }), extra || {})
+  });
   if (page.state.fatalError) throw new Error(String(page.state.fatalError));
   if (plateau && plateau !== 'baseline') page.sandbox.drawPlateau(plateau);
   run(page.sandbox, 'revealDiagramNode = function () {};'); // the marks of the fake canvas have no geometry to scroll to
@@ -92,7 +80,138 @@ const textOf = (html) =>
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ');
 
+// ---- an invented bakery, a shop, a delivery service and a company: the fixture of the tests of a rename and of a move ----
+
+const manifest = (kind, parent, body) =>
+  'header:\n  kind: "archicode.morin.io/' +
+  kind +
+  '"\n' +
+  (parent ? '  parent: "' + parent + '"\n' : '') +
+  '  version: "1"\ncontent:\n' +
+  body;
+
+const BAKERY = manifest(
+  'system',
+  null,
+  [
+    '  id: "bakery"',
+    '  name: "Bakery"',
+    '  elements:',
+    '    - kind: container',
+    '      id: "oven"',
+    '      name: "Oven"',
+    '      elements:',
+    '        - kind: component',
+    '          id: "gauge"',
+    '          name: "Gauge"',
+    '        - kind: component',
+    '          id: "timer"',
+    '          name: "Timer"',
+    '    - kind: container',
+    '      id: "mixer"',
+    '      name: "Mixer"',
+    '      relationships:',
+    '        - destination: "bakery.oven.gauge"',
+    '          label: "checks"',
+    ''
+  ].join('\n')
+);
+const SHOP = manifest('system', null, '  id: "shop"\n  name: "Shop"\n');
+const TILL = manifest(
+  'container',
+  'shop',
+  '  id: "till"\n  name: "Till"\n  relationships:\n    - destination: "bakery.oven.timer"\n      label: "asks"\n'
+);
+const DELIVERY = manifest('system', null, '  id: "delivery"\n  name: "Delivery"\n');
+const VAN = manifest(
+  'container',
+  'delivery',
+  '  id: "van"\n  name: "Van"\n  relationships:\n    - destination: "bakery.oven"\n      label: "collects from"\n'
+);
+const CORP = manifest(
+  'solution',
+  null,
+  [
+    '  id: "corp"',
+    '  name: "Corp"',
+    '  elements:',
+    '    - kind: system',
+    '      id: "hq"',
+    '      name: "Head office"',
+    '      relationships:',
+    '        - destination: "bakery.mixer"',
+    '          label: "feeds"',
+    ''
+  ].join('\n')
+);
+
+const GAUGE = entry('bakery.mixer', 'bakery.oven.gauge', 'checks');
+const TIMER = entry('shop.till', 'bakery.oven.timer', 'asks');
+const HQ = entry('corp.hq', 'bakery.mixer', 'feeds');
+const OVEN = entry('delivery.van', 'bakery.oven', 'collects from');
+const ALL = [GAUGE, TIMER, HQ, OVEN];
+
+const yamlEntries = (list, indent = 6) =>
+  list
+    .map(
+      (e) =>
+        ' '.repeat(indent) +
+        '- {source: "' +
+        e.source +
+        '", destination: "' +
+        e.destination +
+        '", label: "' +
+        e.label +
+        '"}'
+    )
+    .join('\n');
+
+const retargeted = (list, from, to) =>
+  list.map((e) => ({
+    source: e.source === from || e.source.startsWith(from + '.') ? to + e.source.slice(from.length) : e.source,
+    destination:
+      e.destination === from || e.destination.startsWith(from + '.')
+        ? to + e.destination.slice(from.length)
+        : e.destination,
+    label: e.label
+  }));
+
+/** The form of the element as the page reads it, with the id typed, then the save the form does (`commitElementWithDraft`), as the rename-siblings tests do. */
+function rename(sandbox, reference, id) {
+  const record = sandbox.findElementRecord(reference, 'application');
+  const byId = {
+    'edit-id-input': { value: id },
+    'edit-name-input': { value: record.name === null ? '' : String(record.name) },
+    'edit-description-input': { value: record.description === null ? '' : String(record.description) }
+  };
+  const doc = sandbox.document;
+  const original = { getElementById: doc.getElementById, querySelectorAll: doc.querySelectorAll };
+  doc.getElementById = (name) => byId[name] || original.getElementById.call(doc, name);
+  doc.querySelectorAll = (selector) =>
+    selector.includes('relationship-edit-row') ? [] : original.querySelectorAll.call(doc, selector);
+  try {
+    return sandbox.commitElementWithDraft(reference, null);
+  } finally {
+    Object.assign(doc, original);
+  }
+}
+
 module.exports = {
+  manifest,
+  BAKERY,
+  SHOP,
+  TILL,
+  DELIVERY,
+  VAN,
+  CORP,
+  GAUGE,
+  TIMER,
+  HQ,
+  OVEN,
+  ALL,
+  yamlEntries,
+  retargeted,
+  rename,
   REPO,
   BOOKSHOP,
   BRIGHTCART,
@@ -106,7 +225,6 @@ module.exports = {
   entry,
   boxIdsOf,
   linkPairsOf,
-  filesOf,
   openWorkspace,
   addMapView,
   openViewPage,

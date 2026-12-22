@@ -9,34 +9,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain } = require('./harness');
+const { memFolder, lineDiff } = require('./mem-folder');
 const { layeredFiles, openLayered } = require('./layered-folders');
-
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
 
 // every shape in one file, with comments and a blank line around them: what a save must keep
 const MILL = [
@@ -536,30 +511,29 @@ const PLATEAU_LIST = [
 ];
 
 /** One manifest, in a plain folder; with `compare`, as the two sibling layers `base` and `target` (see layered-folders.js), the target drawn and compared with the base. */
-async function open(manifest, compare) {
+async function openFolder(manifest, compare) {
   if (!compare) {
-    const mem = memFolder({
-      '.archicode.yaml': 'settings:\n  manifests:\n    paths:\n      - manifests\n',
-      'manifests/app.garden.yaml': manifest
-    });
-    const sandbox = createApp({});
-    const state = sandbox.__state();
-    state.folder = { handle: mem.handle, name: 'ws' };
-    state.permissionState = 'granted';
-    await sandbox.loadWorkspace(mem.handle);
-    await sandbox.loadViewpointKernel();
-    return { sandbox, state, mem, file: () => mem.files.get('manifests/app.garden.yaml').text };
+    const opened = await openLayered(
+      createApp,
+      memFolder,
+      {
+        '.archicode.yaml': 'settings:\n  manifests:\n    paths:\n      - manifests\n',
+        'manifests/app.garden.yaml': manifest
+      },
+      {}
+    );
+    return Object.assign(opened, { file: () => opened.mem.files.get('manifests/app.garden.yaml').text });
   }
   const files = layeredFiles(PLATEAU_LIST, {
     'plateaus/10_base/app.garden.yaml': manifest,
     'plateaus/20_target/app.garden.yaml': manifest
   });
-  const { sandbox, state, mem } = await openLayered(createApp, memFolder, files, { drawn: 'target', compared: 'base' });
-  return { sandbox, state, mem, file: () => mem.files.get('plateaus/20_target/app.garden.yaml').text };
+  const opened = await openLayered(createApp, memFolder, files, { drawn: 'target', compared: 'base' });
+  return Object.assign(opened, { file: () => opened.mem.files.get('plateaus/20_target/app.garden.yaml').text });
 }
 
 test('moving an element in a file that holds flow collections carries its block over as written: the collections inside it too, one level deeper, and the comment of the next element stays on it', async () => {
-  const { sandbox, file } = await open(GARDEN);
+  const { sandbox, file } = await openFolder(GARDEN);
   assert.equal(sandbox.commitMoveElement('garden.greenhouse', 'technology', 'garden.tools', {}).ok, true);
   await sandbox.saveAllChanges();
   const lines = GARDEN.split('\n');
@@ -593,7 +567,7 @@ test('moving an element in a file that holds flow collections carries its block 
 });
 
 test('a move writes no replaces: the lists the elements already have, and the other collections, stay as they were written', async () => {
-  const { sandbox, file } = await open(GARDEN, true);
+  const { sandbox, file } = await openFolder(GARDEN, true);
   assert.deepEqual(plain(sandbox.commitMoveElement('garden.greenhouse', 'technology', 'garden.tools')), {
     ok: true,
     reference: 'garden.tools.greenhouse'
@@ -625,7 +599,7 @@ test('a move writes no replaces: the lists the elements already have, and the ot
 });
 
 test('a move whose collections cannot be put back as they were is saved as the emitter writes it, as before, and the file still reads as the model says', async () => {
-  const { sandbox, file, state } = await open(GARDEN);
+  const { sandbox, file, state } = await openFolder(GARDEN);
   sandbox.closeFlowLists = () => 'content: [broken';
   assert.equal(sandbox.commitMoveElement('garden.greenhouse', 'technology', 'garden.tools', {}).ok, true);
   await sandbox.saveAllChanges();
@@ -685,7 +659,7 @@ test('removing the collection of one of two that read the same leaves the other 
 });
 
 test('moving one of two elements whose collections read the same: each keeps the spelling it had', async () => {
-  const { sandbox, file } = await open(TWINS);
+  const { sandbox, file } = await openFolder(TWINS);
   assert.equal(sandbox.commitMoveElement('bakery.mixer', 'technology', 'bakery.oven', {}).ok, true);
   await sandbox.saveAllChanges();
   assert.ok(file().includes('        tags: {zone: north}\n'), file()); // the mixer, one level deeper

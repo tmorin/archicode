@@ -9,29 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { openFixture } = require('./harness');
-const { readKernelWasm } = require('./kernel-wasm');
-
-/** The module of the file beside the page, instantiated as the page does, with `compare` in addition to `compute`. */
-async function loadEmbeddedKernel() {
-  const bytes = readKernelWasm();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  const x = instance.exports;
-  const call = (name, input) => {
-    const data = Buffer.from(typeof input === 'string' ? input : JSON.stringify(input), 'utf8');
-    const ptr = x.alloc(data.length);
-    new Uint8Array(x.memory.buffer, ptr, data.length).set(data);
-    const length = x[name](ptr, data.length);
-    const text = Buffer.from(new Uint8Array(x.memory.buffer, x.result_ptr(), length)).toString('utf8');
-    x.dealloc(ptr, data.length);
-    return text;
-  };
-  // `on_one_chain` is required since contract 5; nothing here is about it
-  return {
-    rawCompute: (input) => call('compute', input),
-    compute: (input) => JSON.parse(call('compute', input)),
-    compare: (input) => JSON.parse(call('compare', Object.assign({ on_one_chain: true }, input)))
-  };
-}
+const { loadEmbeddedKernel } = require('./kernel-wasm');
 
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
 

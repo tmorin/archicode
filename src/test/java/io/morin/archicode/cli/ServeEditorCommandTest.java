@@ -63,9 +63,8 @@ class ServeEditorCommandTest {
         val previousOut = System.out;
         System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
         val thread = new Thread(() -> {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
+            val commandLine = CliHarness.commandLine(factory, errorOutput);
             commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
             exit.set(
                 commandLine.execute(
                     "-w",
