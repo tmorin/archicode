@@ -3,8 +3,10 @@
 // matrix and its Firefox shards, the artifact names, and the Rust cache key that Build keeps a copy of. Text-based, as
 // changes-map.test.js is: no YAML library.
 
+const { execFileSync } = require('node:child_process');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -29,7 +31,7 @@ const rustKey = (text) => [...text.matchAll(/key: (.*-rust-.*)$/gm)].map((match)
 
 const CALLERS = [
   ['Java', './.github/actions/setup-toolchain', ['java: "true"', 'maven-cache: maven']],
-  ['Page', './.github/actions/setup-toolchain', ['maven-wrapper: "false"', 'npm-ci: "true"']],
+  ['Page', './.github/actions/setup-toolchain', ['npm-ci: "true"']],
   ['E2E', './.github/actions/setup-toolchain', ['java: "true"', 'npm-ci: "true"']],
   ['Native', './.release-scripts/.github/actions/setup-toolchain', []]
 ];
@@ -84,18 +86,14 @@ test('each run step of the action declares its shell', () => {
   for (const step of running) assert.match(step, /^ {6}shell: bash$/m);
 });
 
-test('every job that runs mvnw fetches the Maven wrapper first', () => {
-  assert.match(ACTION, /^ {2}maven-wrapper:\n.*\n.*\n {4}default: "true"$/m);
-  assert.match(ACTION, /^ {6}run: .*\/scripts\/fetch-maven-wrapper\.sh/m);
-  const jobs = [...WORKFLOW.matchAll(/^ {2}([A-Z]\w+):$/gm)].map((match) => match[1]);
-  const running = jobs.filter((name) => /^\s*(run: )?\.\/mvnw /m.test(job(name)));
-  assert.deepEqual(running, ['Java', 'E2E', 'Build', 'Native']);
-  for (const name of running) {
-    const block = job(name);
-    assert.doesNotMatch(block, /maven-wrapper: "false"/);
-    const fetched = block.search(/setup-toolchain"|run: \.github\/scripts\/fetch-maven-wrapper\.sh/);
-    assert.ok(fetched >= 0 && fetched < block.search(/^\s*(run: )?\.\/mvnw /m), name);
-  }
+test('the Maven wrapper is in git, the jar of the version the properties name', () => {
+  // in git, so that no job asks Maven Central for it: Central refuses some runners (HTTP 429), and mvnw hides the refusal
+  const tracked = execFileSync('git', ['ls-files', '.mvn/wrapper'], { cwd: REPO, encoding: 'utf8' });
+  assert.match(tracked, /^\.mvn\/wrapper\/maven-wrapper\.jar$/m);
+  // on an upgrade of the wrapper: replace the jar and copy its SHA-1 from `<wrapperUrl>.sha1`
+  assert.match(read('.mvn/wrapper/maven-wrapper.properties'), /^wrapperUrl=.*\/maven-wrapper-3\.2\.0\.jar$/m);
+  const jar = fs.readFileSync(path.join(REPO, '.mvn/wrapper/maven-wrapper.jar'));
+  assert.equal(crypto.createHash('sha1').update(jar).digest('hex'), 'daa475c180514b4f190714f7a4df4ce4ec7b772d');
 });
 
 test('the Rust cache key of Build is that of the action', () => {

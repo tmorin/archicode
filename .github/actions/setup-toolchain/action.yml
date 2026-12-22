@@ -10,10 +10,6 @@ inputs:
     description: "The `cache` input of setup-java ('maven' or empty)."
     required: false
     default: ""
-  maven-wrapper:
-    description: "'true': download the jar that `./mvnw` starts from."
-    required: false
-    default: "true"
   npm-ci:
     description: "'true': run `npm ci`."
     required: false
@@ -30,11 +26,6 @@ runs:
         java-version: "25"
         distribution: "temurin"
         cache: ${{ inputs.maven-cache }}
-    - name: "Fetch the Maven wrapper"
-      # the script is found from the folder of the action, which Native loads from its second checkout
-      if: ${{ inputs.maven-wrapper == 'true' }}
-      shell: bash
-      run: '"${GITHUB_ACTION_PATH}/../../scripts/fetch-maven-wrapper.sh"'
     - name: "Set up Node.js"
       # the Maven build runs npm ci and the build of the page (node and npm on the PATH)
       uses: "actions/setup-node@v4"

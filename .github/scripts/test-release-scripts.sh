@@ -312,29 +312,5 @@ else
   echo "skip the smoke test of release-smoke.sh: it needs python3 and curl"
 fi
 
-# --- fetch-maven-wrapper.sh -------------------------------------------------------------------------------------------
-fetch_wrapper() { (cd "${work}/wrapper" && bash "${here}/fetch-maven-wrapper.sh"); }
-mkdir -p "${work}/wrapper"
-fails "wrapper: a folder that is not the root of the sources fails" fetch_wrapper
-mkdir -p "${work}/wrapper/.mvn/wrapper"
-wrapper_jar="${work}/wrapper/.mvn/wrapper/maven-wrapper.jar"
-echo "distributionUrl=x" >"${work}/wrapper/.mvn/wrapper/maven-wrapper.properties"
-fails "wrapper: properties with no wrapperUrl fail" fetch_wrapper
-echo "the jar" >"${work}/wrapper.jar"
-printf 'wrapperUrl=file://%s\r\n' "${work}/wrapper.jar" >"${work}/wrapper/.mvn/wrapper/maven-wrapper.properties"
-fetch_wrapper >/dev/null
-check "wrapper: the jar of wrapperUrl is downloaded" "$(cat "${wrapper_jar}")" "the jar"
-echo "already there" >"${wrapper_jar}"
-fetch_wrapper >/dev/null
-check "wrapper: a jar that is there is kept" "$(cat "${wrapper_jar}")" "already there"
-# a curl that always fails: the script must say so and leave no file, since mvnw takes any file for the jar
-rm "${wrapper_jar}"
-mkdir -p "${work}/broken-curl"
-printf '#!/bin/sh\nexit 22\n' >"${work}/broken-curl/curl"
-chmod +x "${work}/broken-curl/curl"
-PATH="${work}/broken-curl:${PATH}" fails "wrapper: a download that fails is an error" fetch_wrapper
-check "wrapper: the error names the address" "$(grep -c "::error::cannot download file://" "${work}/fails.out")" "1"
-check "wrapper: a failed download leaves no file" "$(ls "${work}/wrapper/.mvn/wrapper")" "maven-wrapper.properties"
-
 echo "${count} checks, ${failures} failed"
 [ "${failures}" -eq 0 ]
