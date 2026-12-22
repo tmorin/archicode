@@ -157,6 +157,7 @@ jobs:
       - name: "Set up the toolchain"
         uses: "./.github/actions/setup-toolchain"
         with:
+          maven-wrapper: "false"
           npm-ci: "true"
       - name: "Check the editor sources assemble"
         # Before any hook of npm can rewrite the page: the sources in src/main/editor must assemble (scripts/build-editor.mjs
@@ -404,6 +405,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
           key: ${{ runner.os }}-${{ runner.arch }}-rust-${{ hashFiles('src/main/rust/viewpoint-kernel/rust-toolchain.toml', 'src/main/rust/viewpoint-kernel/Cargo.lock') }}
+      - name: "Fetch the Maven wrapper"
+        if: ${{ env.PUBLISHES == 'true' }}
+        run: .github/scripts/fetch-maven-wrapper.sh
       - name: "Publish snapshot artifacts"
         # `-Dmaven.test.skip` leaves no test classes, and PMD reads the tests with the classes of the build to resolve their types: without
         # them it reports a finding that `verify` (job Java) does not, so the two publishing builds skip it; Java has run it on the same sources

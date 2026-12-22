@@ -29,7 +29,7 @@ const rustKey = (text) => [...text.matchAll(/key: (.*-rust-.*)$/gm)].map((match)
 
 const CALLERS = [
   ['Java', './.github/actions/setup-toolchain', ['java: "true"', 'maven-cache: maven']],
-  ['Page', './.github/actions/setup-toolchain', ['npm-ci: "true"']],
+  ['Page', './.github/actions/setup-toolchain', ['maven-wrapper: "false"', 'npm-ci: "true"']],
   ['E2E', './.github/actions/setup-toolchain', ['java: "true"', 'npm-ci: "true"']],
   ['Native', './.release-scripts/.github/actions/setup-toolchain', []]
 ];
@@ -82,6 +82,20 @@ test('each run step of the action declares its shell', () => {
   const running = steps(ACTION, 4).filter((step) => /^ {6}run:/m.test(step));
   assert.ok(running.length > 0);
   for (const step of running) assert.match(step, /^ {6}shell: bash$/m);
+});
+
+test('every job that runs mvnw fetches the Maven wrapper first', () => {
+  assert.match(ACTION, /^ {2}maven-wrapper:\n.*\n.*\n {4}default: "true"$/m);
+  assert.match(ACTION, /^ {6}run: .*\/scripts\/fetch-maven-wrapper\.sh/m);
+  const jobs = [...WORKFLOW.matchAll(/^ {2}([A-Z]\w+):$/gm)].map((match) => match[1]);
+  const running = jobs.filter((name) => /^\s*(run: )?\.\/mvnw /m.test(job(name)));
+  assert.deepEqual(running, ['Java', 'E2E', 'Build', 'Native']);
+  for (const name of running) {
+    const block = job(name);
+    assert.doesNotMatch(block, /maven-wrapper: "false"/);
+    const fetched = block.search(/setup-toolchain"|run: \.github\/scripts\/fetch-maven-wrapper\.sh/);
+    assert.ok(fetched >= 0 && fetched < block.search(/^\s*(run: )?\.\/mvnw /m), name);
+  }
 });
 
 test('the Rust cache key of Build is that of the action', () => {
