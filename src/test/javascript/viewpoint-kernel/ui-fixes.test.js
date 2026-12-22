@@ -5,27 +5,16 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, openFixture } = require('./harness');
+const { createApp, openFixture, run } = require('./harness');
 const { loadStylesheet, rulesOf, styleOf } = require('./stylesheet');
 const { readPage } = require('./editor-files');
+const { fakeLayout } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
+/** A layout shaped like ELK's answer, without ELK, and with no edge drawn (see diagram.test.js). */
+const layoutWithoutEdges = (graph) => fakeLayout(Object.assign({}, graph, { edges: [] }));
+
 const HTML = readPage();
 const sheet = loadStylesheet(HTML);
-
-/** A layout shaped like ELK's answer, without ELK (see diagram.test.js). */
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), { width: 900, height: 600, edges: [] });
-}
 
 /** Counts the redraws, and keeps the page from really drawing. */
 function countRenders(sandbox) {
@@ -36,7 +25,7 @@ function countRenders(sandbox) {
   return counter;
 }
 
-const click = (sandbox, action, attrs, inside, detail) => {
+const clickWith = (sandbox, action, attrs, inside, detail) => {
   const target = action
     ? { getAttribute: (name) => (name === 'data-action' ? action : (attrs || {})[name] || null), closest: () => null }
     : null;
@@ -89,7 +78,7 @@ test('the help opens and closes without a redraw: what was typed and not committ
   const renders = countRenders(sandbox);
   const dom = fakeHelpDom(sandbox);
 
-  click(sandbox, 'toggle-help');
+  clickWith(sandbox, 'toggle-help');
   assert.equal(run(sandbox, 'helpOpen'), true);
   assert.equal(dom.expanded, 'true');
   assert.match(dom.menu.html, /class="help-menu" role="dialog"/);
@@ -103,7 +92,7 @@ test('the help opens and closes without a redraw: what was typed and not committ
     return { valid: false };
   };
   run(sandbox, "currentPerspective = 'settings'; draftTyped = true;");
-  click(sandbox, 'save-all-changes');
+  clickWith(sandbox, 'save-all-changes');
   assert.equal(run(sandbox, 'helpOpen'), false);
   assert.equal(dom.menu, null);
   assert.equal(dom.expanded, 'false');
@@ -116,7 +105,7 @@ test('the help is reached and left with the keyboard, and Escape closes it alone
   const renders = countRenders(sandbox);
   const dom = fakeHelpDom(sandbox);
 
-  click(sandbox, 'toggle-help', {}, false, 0); // Enter or Space on the button: the click has no pointer
+  clickWith(sandbox, 'toggle-help', {}, false, 0); // Enter or Space on the button: the click has no pointer
   assert.equal(dom.focused, 'link', 'the focus goes into the menu');
   const listeners = sandbox.__documentListeners.keydown || [];
   assert.ok(
@@ -149,8 +138,8 @@ test('the help is reached and left with the keyboard, and Escape closes it alone
   };
   sandbox.handleHelpKeydown(other);
 
-  click(sandbox, 'toggle-help', {}, false, 0);
-  click(sandbox, 'toggle-help', {}, false, 0);
+  clickWith(sandbox, 'toggle-help', {}, false, 0);
+  clickWith(sandbox, 'toggle-help', {}, false, 0);
   assert.equal(dom.focused, 'button', 'closed from the keyboard with the button: the focus stays on it');
 });
 
@@ -245,7 +234,7 @@ test('fix-dangling ends in the edit form of the owner, whatever the hash handler
   const { sandbox, state } = await openFixture();
   const listener = sandbox.__windowListeners.hashchange[0];
   countRenders(sandbox);
-  click(sandbox, 'fix-dangling', { 'data-ref': 'shop.web.api' });
+  clickWith(sandbox, 'fix-dangling', { 'data-ref': 'shop.web.api' });
   assert.equal(state.selection.mode, 'edit');
   listener(); // the asynchronous hashchange that follows `location.hash = …`
   assert.equal(state.selection.mode, 'edit');
@@ -257,7 +246,7 @@ test('on the map, a fold button is drawn only where clicking it changes somethin
   const draw = (opened, pinned, options) => {
     const result = kernel.compute(sandbox.buildKernelInput('map', null, { opened, pinned }).input);
     const svg = sandbox.renderDiagramSvg(
-      fakeLayout(sandbox.buildElkGraph(result)),
+      layoutWithoutEdges(sandbox.buildElkGraph(result)),
       result,
       '',
       Object.assign({ map: true, opened, pinned }, options)
@@ -290,13 +279,13 @@ test('what a drawing is for is decided when it is asked for: leaving the map mea
   const { sandbox, kernel } = await openFixture();
   run(sandbox, "currentPerspective = 'elements';"); // the user has gone to the Elements perspective while the layout was computed
   const result = kernel.compute(sandbox.buildKernelInput('map', null, { opened: [] }).input);
-  const asked = sandbox.renderDiagramSvg(fakeLayout(sandbox.buildElkGraph(result)), result, '', {
+  const asked = sandbox.renderDiagramSvg(layoutWithoutEdges(sandbox.buildElkGraph(result)), result, '', {
     map: true,
     opened: [],
     pinned: []
   }).html;
   assert.match(asked, /data-action="toggle-fold"/, 'drawn for the map, with its buttons');
-  const elements = sandbox.renderDiagramSvg(fakeLayout(sandbox.buildElkGraph(result)), result, '').html;
+  const elements = sandbox.renderDiagramSvg(layoutWithoutEdges(sandbox.buildElkGraph(result)), result, '').html;
   assert.doesNotMatch(elements, /toggle-fold/, 'with nothing said it is drawn for the page as it is');
 });
 
@@ -341,7 +330,7 @@ test('closing a folder forgets what the page held about it, and a reload of the 
     `
     saveStatus = { state: 'success' }; mapPinned = ['shop.web']; mapHidden = ['mailer']; mapOpened = new Set(['shop']);
     diagramMaximized = true; diagramHideUnlinked = true; elementTab = 'deep'; diagramFacet = 'rest-only';
-    diagramCache = { key: 'k' }; diagramScene = { hasSvg: true }; treeExpandedApplications = false; navActiveKey = 'application:shop';
+    diagramCache = [{ key: 'k' }]; diagramScene = { hasSvg: true }; treeExpandedApplications = false; navActiveKey = 'application:shop';
     helpOpen = true; pendingDeleteConfirmation = { x: 1 }; rawYamlEditDraft = { relPath: 'a' }; currentPerspective = 'map';`
   );
   const seq = run(sandbox, 'diagramSeq');
@@ -370,7 +359,7 @@ test('closing a folder forgets what the page held about it, and a reload of the 
     hide: false,
     elementTab: 'details',
     facet: null,
-    cache: null,
+    cache: [],
     scene: null,
     apps: true,
     nav: null,
@@ -503,7 +492,7 @@ test('the files and the branches of the trees can be used with the keyboard', as
 test('the fold button is a sibling of the box, not a button inside a link', async () => {
   const { sandbox, kernel } = await openFixture();
   const result = kernel.compute(sandbox.buildKernelInput('map', null, { opened: ['shop'] }).input);
-  const svg = sandbox.renderDiagramSvg(fakeLayout(sandbox.buildElkGraph(result)), result, '', {
+  const svg = sandbox.renderDiagramSvg(layoutWithoutEdges(sandbox.buildElkGraph(result)), result, '', {
     map: true,
     opened: ['shop'],
     pinned: []
@@ -781,14 +770,14 @@ test('leaving a form with text typed and not saved asks first, and staying keeps
   const selection = () => JSON.stringify(run(sandbox, 'AppState.selection'));
 
   // nothing typed: no question
-  click(sandbox, 'select-element', { 'data-ref': 'customer' });
+  clickWith(sandbox, 'select-element', { 'data-ref': 'customer' });
   assert.equal(asked.length, 0);
   const before = selection();
 
   // typed, refused: nothing moves, the draft is still pending
   run(sandbox, 'draftTyped = true');
-  click(sandbox, 'select-element', { 'data-ref': 'shop' });
-  click(sandbox, 'set-perspective', { 'data-perspective': 'settings' });
+  clickWith(sandbox, 'select-element', { 'data-ref': 'shop' });
+  clickWith(sandbox, 'set-perspective', { 'data-perspective': 'settings' });
   assert.equal(asked.length, 2);
   assert.match(asked[0], /Attention/);
   assert.match(asked[0], /Save all changes/);
@@ -796,12 +785,12 @@ test('leaving a form with text typed and not saved asks first, and staying keeps
   assert.equal(run(sandbox, 'draftTyped'), true);
 
   // an action that keeps the form never asks
-  click(sandbox, 'save-all-changes');
+  clickWith(sandbox, 'save-all-changes');
   assert.equal(asked.length, 2);
 
   // typed, accepted: it leaves, and the draft is gone
   answer = true;
-  click(sandbox, 'select-element', { 'data-ref': 'shop' });
+  clickWith(sandbox, 'select-element', { 'data-ref': 'shop' });
   assert.equal(asked.length, 3);
   assert.notEqual(selection(), before);
   assert.equal(run(sandbox, 'draftTyped'), false);
@@ -888,7 +877,6 @@ test('a hovered or focused button of a button group rises above its neighbours, 
     '.perspective-tabs button[aria-pressed="true"]',
     '.page-tabs button[aria-pressed="true"]',
     '.viewpoint-switch button[aria-pressed="true"]',
-    '.changes-switch button[aria-pressed="true"]',
     '.right-tabs button[aria-pressed="true"]'
   ].join(', ');
   assert.equal(sheet.decl(pressed, 'background'), 'var(--accent)', 'the pressed perspective is highlighted');

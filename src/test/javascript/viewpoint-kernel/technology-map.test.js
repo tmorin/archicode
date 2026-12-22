@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { run, plain, startPage, click } = require('./library-page');
+const { run, plain, startPage, click, nodeOf: nodeOfSvg } = require('./library-page');
 
 const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
 
@@ -27,23 +27,7 @@ const boxLayers = (page) =>
     new Set(Array.from(page.scene().html.matchAll(/<g class="dg-node[^>]*? data-layer="([^"]*)"/g), (m) => m[1]))
   );
 /** The `g` of a box in the drawing on screen. */
-function nodeOf(page, id) {
-  const html = page.scene().html;
-  const at = html.indexOf('data-id="' + id + '"');
-  assert.ok(at > 0, id + ' is drawn');
-  const start = html.lastIndexOf('<g class="dg-node', at);
-  const ends = [
-    '<g class="dg-node',
-    '<g class="dg-links"',
-    '<g class="dg-link"',
-    '<g class="dg-fold"',
-    '<text class="dg-label"',
-    '</svg>'
-  ]
-    .map((m) => html.indexOf(m, start + 10))
-    .filter((i) => i > 0);
-  return html.slice(start, Math.min(...ends));
-}
+const nodeOf = (page, id) => nodeOfSvg(page.scene().html, id);
 
 // ---- draw ----
 

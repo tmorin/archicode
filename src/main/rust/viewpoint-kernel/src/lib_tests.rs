@@ -1142,6 +1142,47 @@ fn a_detailed_box_is_expandable_when_it_is_the_end_of_a_link_of_a_sibling() {
 }
 
 #[test]
+fn a_box_with_no_relationship_inside_it_is_not_expandable_and_one_with_a_relationship_inside_is() {
+    // `other` has a child nobody links to; `big.x` is where `a` reads; the oracle of compute_json compares every mark with a rebuild
+    let out = compute(json!({
+        "viewpoint": "overview", "layer": "application", "focal": "a",
+        "elements": [
+            { "reference": "a", "relationships": [{ "destination": "other" }, { "destination": "big.x" }] },
+            { "reference": "other", "parent": true }, { "reference": "other.c" },
+            { "reference": "big", "parent": true }, { "reference": "big.x" }
+        ]
+    }));
+    assert_eq!(item(&out, "other")["expandable"], false);
+    assert_eq!(item(&out, "big")["expandable"], true);
+}
+
+#[test]
+fn a_box_that_contains_the_focal_one_is_not_expandable_in_the_technology_layer_too() {
+    let out = compute(json!({
+        "viewpoint": "overview", "layer": "technology", "focal": "env.node",
+        "elements": [
+            { "reference": "env", "parent": true },
+            { "reference": "env.node", "parent": true, "relationships": [{ "destination": "other" }] },
+            { "reference": "env.node.vm" },
+            { "reference": "other", "parent": true }, { "reference": "other.x" }
+        ]
+    }));
+    assert_eq!(item(&out, "env.node")["expandable"], false);
+}
+
+#[test]
+fn a_map_node_that_hosts_applications_stays_a_candidate_when_its_children_are_hidden() {
+    let out = compute(json!({
+        "viewpoint": "map", "layer": "technology", "hidden": ["n.c"],
+        "elements": [
+            { "reference": "n", "parent": true, "applications": ["app"] }, { "reference": "n.c" }
+        ],
+        "app_elements": [{ "reference": "app" }]
+    }));
+    assert_eq!(item(&out, "n")["expandable"], true);
+}
+
+#[test]
 fn a_map_box_whose_children_are_all_hidden_is_not_expandable() {
     let out = compute(json!({
         "viewpoint": "map", "layer": "application", "hidden": ["p.c"],
@@ -2976,4 +3017,20 @@ fn every_case_of_the_highlight_table_has_a_test_and_the_other_way_round() {
     in_table.sort_unstable();
     tested.sort_unstable();
     assert_eq!(in_table, tested);
+}
+
+#[test]
+fn a_map_whose_links_and_highlight_name_the_same_relationship_marks_it_and_draws_it_once() {
+    let out = compute(json!({
+        "viewpoint": "map", "layer": "application",
+        "links": [{ "source": "a", "destination": "b", "label": "reads" }],
+        "highlight": [{ "source": "a", "destination": "b", "label": "reads" }],
+        "elements": [
+            { "reference": "a", "relationships": [{ "destination": "b", "label": "reads" }, { "destination": "b" }] },
+            { "reference": "b" }
+        ]
+    }));
+    assert!(out.get("error").is_none(), "{out}");
+    assert_eq!(highlighted_links(&out), vec!["a>b:reads".to_string()]);
+    assert_eq!(out["links"].as_array().unwrap().len(), 1, "{out}");
 }

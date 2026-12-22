@@ -25,7 +25,9 @@ function loadViewpointKernel() {
       if (typeof encoded !== 'string')
         throw new Error('The script ' + address + ' did not define the viewpoint kernel.');
       delete globalThis.ArchiCodeKernelWasm; // the string is about a megabyte: the bytes are all that is kept
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       const { instance } = await WebAssembly.instantiate(bytes, {});
       const x = instance.exports;
       const encoder = new TextEncoder();
@@ -52,15 +54,24 @@ function loadViewpointKernel() {
       };
       // contract 5: the seven words of a comparison are the kernel's, read once here (the answer does not depend on the input)
       adoptKernelStates(call('states', {}));
+      const showKernelWarnings = (result) => {
+        for (const warning of result.warnings || []) {
+          if (!kernelWarningsShown.has(warning)) {
+            kernelWarningsShown.add(warning);
+            console.warn('ArchiCode: ' + warning);
+          }
+        }
+      };
       const kernel = {
         compute(input) {
           const result = call('compute', input);
-          for (const warning of result.warnings || []) {
-            if (!kernelWarningsShown.has(warning)) {
-              kernelWarningsShown.add(warning);
-              console.warn('ArchiCode: ' + warning);
-            }
-          }
+          showKernelWarnings(result);
+          return result;
+        },
+        // several views of one model in one call: the input of `compute` and `requests: [{focal?, viewpoint?}]`; the answer is `{views}` (each view is what `compute` says) or one top-level `{error}`
+        computeMany(input) {
+          const result = call('compute_many', input);
+          for (const view of result.views || []) showKernelWarnings(view);
           return result;
         },
         // wave 015 (run 0095, issue #81): which elements of a layer have nothing to draw, for all of them in one call (see `quietReferencesThroughFacet`)

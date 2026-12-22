@@ -7,25 +7,11 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { layeredFiles, openLayered, compareWith } = require('./layered-folders');
+const { layeredFiles, openLayered, compareWith, element } = require('./layered-folders');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
-
-const element = (kind, parent, id, name, extra) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n  id: "' +
-  id +
-  '"\n  name: "' +
-  name +
-  '"\n' +
-  (extra || '');
 
 // the base: a shop with a legacy till and a reporting job, a warehouse
 const BASE = {
@@ -63,7 +49,7 @@ const PLATEAU_LIST = [
 ];
 
 /** The two states as layers (see layered-folders.js: siblings over an empty baseline), the target drawn and compared with the base on the band. */
-async function open(target, base) {
+async function openFolder(target, base) {
   const { sandbox, state } = await openLayered(
     createApp,
     memFolder,
@@ -74,13 +60,13 @@ async function open(target, base) {
 }
 
 test('the editor and the kernel it embeds speak contract version 5', async () => {
-  const { sandbox, kernel } = await open(TARGET);
+  const { sandbox, kernel } = await openFolder(TARGET);
   assert.equal(run(sandbox, 'KERNEL_CONTRACT_VERSION'), 5);
   assert.equal(kernel.compare({ base: {}, target: {}, on_one_chain: true }).version, 5);
 });
 
 test('the record of an element keeps what it replaces, and the kernel input carries it only with a comparison and only when there is one', async () => {
-  const { sandbox, state } = await open(TARGET);
+  const { sandbox, state } = await openFolder(TARGET);
   assert.deepEqual(plain(state.index.application.get('stock.till').replaces), ['shop.till']);
   assert.deepEqual(plain(state.index.application.get('shop').replaces), []);
   const input = plain(sandbox.comparisonInput());
@@ -100,7 +86,7 @@ test('the record of an element keeps what it replaces, and the kernel input carr
 });
 
 test('the comparison reports moved, split and merged elements, and the replaced ones are not removed', async () => {
-  const { sandbox } = await open(TARGET);
+  const { sandbox } = await openFolder(TARGET);
   const state = sandbox.comparisonState();
   assert.equal(state.problems, undefined);
   const changeOf = (reference) => state.records.get('application|' + reference);
@@ -130,7 +116,7 @@ test('the comparison reports moved, split and merged elements, and the replaced 
 });
 
 test('a union that has moved, split and merged elements is drawn without an error', async () => {
-  const { sandbox } = await open(TARGET);
+  const { sandbox } = await openFolder(TARGET);
   run(sandbox, "currentPerspective = 'map';");
   const kernel = await sandbox.loadViewpointKernel();
   const { input } = sandbox.buildKernelInput('map', 'shop', { opened: ['shop', 'stock'] });
@@ -144,7 +130,7 @@ test('a union that has moved, split and merged elements is drawn without an erro
 });
 
 test('a workspace without replaces compares as it did: same counts, no new key in the input, no warning', async () => {
-  const { sandbox } = await open(PLAIN_TARGET);
+  const { sandbox } = await openFolder(PLAIN_TARGET);
   assert.equal(JSON.stringify(sandbox.comparisonInput()).includes('replaces'), false);
   const state = sandbox.comparisonState();
   assert.deepEqual(
@@ -177,7 +163,7 @@ const E1_TARGET = {
 };
 
 test('E1: the removed node of a comparison deploys what replaced the application it deployed, and the deep view of the environment is drawn', async () => {
-  const { sandbox, kernel } = await open(E1_TARGET, E1_BASE);
+  const { sandbox, kernel } = await openFolder(E1_TARGET, E1_BASE);
   const answer = plain(kernel.compare(sandbox.comparisonInput()));
   assert.equal(answer.error, undefined);
   const removed = answer.elements.find((e) => e.layer === 'technology' && e.reference === 'e.n');

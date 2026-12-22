@@ -10,6 +10,7 @@ import io.morin.archicode.Warnings;
 import io.morin.archicode.rendering.Renderer;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.resource.workspace.Settings;
+import io.morin.archicode.viewpoint.ViewpointFactory;
 import io.morin.archicode.viewpoint.ViewpointServiceRepository;
 import io.morin.archicode.viewpoint.kernel.Comparison;
 import io.morin.archicode.viewpoint.kernel.KernelViewpointFactory;
@@ -362,6 +363,9 @@ public class GenerateViewsCommand implements Runnable {
         );
     }
 
+    /** How many built-in views are handed to the kernel at once: it bounds the answers kept in memory. */
+    private static final int PREFETCH_CHUNK = 32;
+
     @SneakyThrows
     private void renderBuiltinViews(
         @NonNull Workspace workspace,
@@ -381,7 +385,7 @@ public class GenerateViewsCommand implements Runnable {
             )
             .orElse(null);
 
-        index
+        val views = index
             .listAllElementReferences(element -> true)
             .stream()
             .flatMap(reference ->
@@ -407,15 +411,29 @@ public class GenerateViewsCommand implements Runnable {
                     .map(Optional::get)
             )
             .filter(view -> viewIds.isEmpty() || viewIds.contains(view.getId()))
-            .forEach(view -> {
+            .toList();
+        // by chunks: the kernel is asked once for the views of a chunk that one factory draws, and each view is then created and
+        // rendered in its own turn and in the order it has always had, so a failing view throws where it always did
+        for (var from = 0; from < views.size(); from += PREFETCH_CHUNK) {
+            val chunk = views.subList(from, Math.min(views.size(), from + PREFETCH_CHUNK));
+            val factories = new java.util.HashMap<String, ViewpointFactory>();
+            val byViewpoint = new LinkedHashMap<String, List<View>>();
+            for (val view : chunk) {
+                factories.computeIfAbsent(view.getViewpoint(), name ->
+                    viewpointServiceRepository
+                        .get(name)
+                        .createViewpointFactory(comparison, drawsOnlyChanges(comparison))
+                );
+                byViewpoint.computeIfAbsent(view.getViewpoint(), name -> new java.util.ArrayList<>()).add(view);
+            }
+            byViewpoint.forEach((name, group) -> factories.get(name).prefetch(workspace, group));
+            for (val view : chunk) {
                 if (log.isInfoEnabled()) {
                     log.info("render {}", view.getId());
                 }
-                val viewpoint = viewpointServiceRepository
-                    .get(view.getViewpoint())
-                    .createViewpointFactory(comparison, drawsOnlyChanges(comparison))
-                    .create(workspace, view);
+                val viewpoint = factories.get(view.getViewpoint()).create(workspace, view);
                 renderer.render(viewpoint, rendererName, outputDirPath);
-            });
+            }
+        }
     }
 }

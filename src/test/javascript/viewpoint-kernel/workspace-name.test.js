@@ -6,10 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run } = require('./harness');
 
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const MANIFEST = 'header:\n  kind: archicode.morin.io/system\ncontent:\n  id: s1\n  name: S1\n';
 
 function writableFolder(dir) {
@@ -32,7 +30,7 @@ function writableFolder(dir) {
 }
 
 /** A folder on disk with the given `settings` text (after `settings:`), loaded the way the editor loads a folder. */
-async function open(settingsYaml, folderName = 'my-folder') {
+async function openOnDisk(settingsYaml, folderName = 'my-folder') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'archicode-name-'));
   fs.mkdirSync(path.join(dir, 'manifests'));
   fs.writeFileSync(path.join(dir, 'manifests', 'app.s1.yaml'), MANIFEST);
@@ -52,10 +50,9 @@ async function open(settingsYaml, folderName = 'my-folder') {
 }
 
 const saved = (dir) => fs.readFileSync(path.join(dir, '.archicode.yaml'), 'utf8');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
 test('the name is read from the settings, and is empty when the key is absent, blank or not a text', async () => {
-  const { sandbox } = await open(null);
+  const { sandbox } = await openOnDisk(null);
   assert.equal(plain(sandbox.parseSettings(undefined)).name, '');
   assert.equal(plain(sandbox.parseSettings({})).name, '');
   assert.equal(plain(sandbox.parseSettings({ name: 'Shop' })).name, 'Shop');
@@ -66,7 +63,7 @@ test('the name is read from the settings, and is empty when the key is absent, b
 });
 
 test('a name round-trips through a save, in its place, with the other settings', async () => {
-  const { sandbox, state, dir } = await open(
+  const { sandbox, state, dir } = await openOnDisk(
     '  relationships:\n    default-synthetic-label: calls\n  name: Shop\n  views:\n    path: out\n'
   );
   assert.equal(state.workspace.settings.name, 'Shop');
@@ -80,7 +77,7 @@ test('a name round-trips through a save, in its place, with the other settings',
 });
 
 test('a name given to a workspace that had none is written first in the settings', async () => {
-  const { sandbox, state, dir } = await open('  views:\n    path: out\n');
+  const { sandbox, state, dir } = await openOnDisk('  views:\n    path: out\n');
   assert.equal(state.workspace.settings.name, '');
   state.workspace.settings.name = 'Shop';
   await sandbox.writeWorkspaceYaml();
@@ -90,12 +87,12 @@ test('a name given to a workspace that had none is written first in the settings
 });
 
 test('a workspace without a name does not get one in the file, and an emptied name leaves the file', async () => {
-  const none = await open('  views:\n    path: out\n');
+  const none = await openOnDisk('  views:\n    path: out\n');
   await none.sandbox.writeWorkspaceYaml();
   assert.ok(!('name' in plain(none.sandbox.parseYaml(saved(none.dir))).settings), 'absent stays absent');
   assert.ok(!('name' in plain(none.sandbox.serializeManagedSettings(none.state.workspace.settings))));
 
-  const named = await open('  name: Shop\n  views:\n    path: out\n');
+  const named = await openOnDisk('  name: Shop\n  views:\n    path: out\n');
   named.state.workspace.settings.name = '   ';
   await named.sandbox.writeWorkspaceYaml();
   const reread = plain(named.sandbox.parseYaml(saved(named.dir)));
@@ -104,7 +101,7 @@ test('a workspace without a name does not get one in the file, and an emptied na
 });
 
 test('a workspace whose settings are not a mapping still gets a name written with the other settings', async () => {
-  const { sandbox, state } = await open(null);
+  const { sandbox, state } = await openOnDisk(null);
   state.workspace.settings.name = 'Shop';
   const raw = plain(sandbox.serializeSettingsToRaw(state.workspace.settings, undefined));
   assert.equal(raw.name, 'Shop');
@@ -112,7 +109,7 @@ test('a workspace whose settings are not a mapping still gets a name written wit
 });
 
 test('the Settings screen has a Workspace section with the Name, between Appearance and Manifests', async () => {
-  const { sandbox } = await open('  name: Shop\n');
+  const { sandbox } = await openOnDisk('  name: Shop\n');
   const html = sandbox.renderSettingsViewHtml();
   const section = html.match(
     /<div class="edition-section" id="settings-workspace"><h3>Workspace<\/h3>([\s\S]*?)<\/div><\/div>/
@@ -131,7 +128,7 @@ test('the Settings screen has a Workspace section with the Name, between Appeara
 });
 
 test('typing a name in Settings goes through Save all changes, and marks the workspace modified', async () => {
-  const { sandbox, state, dir } = await open(null);
+  const { sandbox, state, dir } = await openOnDisk(null);
   // the form as Settings renders it: the name typed, the other fields as they were
   const fields = {
     'settings-name-input': { value: '  My shop ' },
@@ -159,7 +156,7 @@ test('typing a name in Settings goes through Save all changes, and marks the wor
 });
 
 test('typing in the Name field dirties the form, as any field of Settings (Save all changes lights up)', async () => {
-  const { sandbox } = await open(null);
+  const { sandbox } = await openOnDisk(null);
   run(sandbox, "currentPerspective = 'settings'");
   assert.equal(run(sandbox, 'draftTyped'), false);
   sandbox.handleAppInput({
@@ -174,7 +171,7 @@ test('typing in the Name field dirties the form, as any field of Settings (Save 
 });
 
 test('the top bar shows the name in place of the folder, and the folder is its tooltip', async () => {
-  const { sandbox } = await open('  name: Shop\n', 'archi');
+  const { sandbox } = await openOnDisk('  name: Shop\n', 'archi');
   const html = sandbox.renderTopPanelHtml();
   assert.match(html, /<span class="folder-name workspace-name" title="Folder: archi">Shop<\/span>/);
   assert.doesNotMatch(html, /folder-root-slash/, 'no root slash after a name');
@@ -182,20 +179,20 @@ test('the top bar shows the name in place of the folder, and the folder is its t
 });
 
 test('without a name the top bar is unchanged: the folder name and its slash', async () => {
-  const { sandbox } = await open('  views:\n    path: out\n', 'archi');
+  const { sandbox } = await openOnDisk('  views:\n    path: out\n', 'archi');
   const html = sandbox.renderTopPanelHtml();
   assert.match(
     html,
     /<span class="folder-name" title="Folder: archi \(a browser does not tell the full path of a folder\)">archi<span class="folder-root-slash">\/<\/span><\/span>/
   );
   assert.doesNotMatch(html, /workspace-name/);
-  const blank = await open('  name: "  "\n', 'archi');
+  const blank = await openOnDisk('  name: "  "\n', 'archi');
   assert.equal(blank.sandbox.renderTopPanelHtml(), html, 'a blank name is no name');
 });
 
 test('the name is escaped in the top bar, the tooltip, the title of the page and the Settings field', async () => {
   const nasty = '<img src=x onerror="a()"> & "q"';
-  const { sandbox, state } = await open(null, 'a"<b>');
+  const { sandbox, state } = await openOnDisk(null, 'a"<b>');
   state.workspace.settings.name = nasty;
   const top = sandbox.renderTopPanelHtml();
   assert.ok(!top.includes('<img'), 'markup in a name is text');
@@ -210,12 +207,12 @@ test('the name is escaped in the top bar, the tooltip, the title of the page and
 });
 
 test('the title of the page is the editor then the name, or the folder when there is no name', async () => {
-  const named = await open('  name: Shop\n', 'archi');
+  const named = await openOnDisk('  name: Shop\n', 'archi');
   assert.equal(named.sandbox.pageTitle(), 'ArchiCode Editor Shop');
   run(named.sandbox, 'render()');
   assert.equal(run(named.sandbox, 'document.title'), 'ArchiCode Editor Shop');
 
-  const unnamed = await open(null, 'archi');
+  const unnamed = await openOnDisk(null, 'archi');
   assert.equal(unnamed.sandbox.pageTitle(), 'ArchiCode Editor archi');
   unnamed.state.workspace.settings.name = 'Typed';
   assert.equal(unnamed.sandbox.pageTitle(), 'ArchiCode Editor Typed', 'follows the settings as they are edited');

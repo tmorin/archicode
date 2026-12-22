@@ -9,24 +9,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const BRIGHTCART = Object.fromEntries(
   Object.entries(walk(LAYERED, LAYERED, {})).filter(([file]) => !file.startsWith('shared/'))
@@ -61,19 +46,14 @@ const PILOT = Object.assign({}, BRIGHTCART, PILOT_FILES, {
 });
 const PILOT_GOES = Object.keys(PILOT_FILES).sort();
 
-async function open(files, options) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  assert.equal(state.layers.blocked, null, 'the plateaus can be drawn');
-  if (options && options.drawn) sandbox.drawPlateau(options.drawn);
-  if (options && options.compared) sandbox.compareWithPlateau(options.compared);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files, options) {
+  const opened = await openLayered(createApp, memFolder, files, {
+    check: true,
+    drawn: options && options.drawn,
+    compared: options && options.compared
+  });
+  assert.equal(opened.state.layers.blocked, null, 'the plateaus can be drawn');
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 /** Saves the folder: the files whose text changed, the files that are new, and the files removed. */
@@ -93,7 +73,7 @@ async function saved(opened) {
   };
 }
 
-const reopen = (opened) => open(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
+const reopen = (opened) => openFolder(Object.fromEntries(Array.from(opened.mem.files).map(([p, f]) => [p, f.text])));
 const drawing = (state) => ({
   plateau: state.layers.current,
   compare: state.layers.compare ? state.layers.compare.other : null
@@ -136,7 +116,7 @@ const snapshot = (state) => ({
 // ---- a plateau in the middle is deleted ----
 
 test('pilot, between inhouse and marketplace, is deleted from the dialog: marketplace goes under inhouse, the files of pilot go, and marketplace/plateau.yaml is the shipped file again', async () => {
-  const opened = await open(PILOT, { drawn: 'marketplace' });
+  const opened = await openFolder(PILOT, { drawn: 'marketplace' });
   const { sandbox, state } = opened;
   assert.deepEqual(parents(state).marketplace, 'pilot');
   const before = elementsOf(sandbox, state, 'marketplace');
@@ -214,7 +194,7 @@ test('pilot, between inhouse and marketplace, is deleted from the dialog: market
 });
 
 test('the dialog says which files go, which file changes, and what each plateau above loses, as the plan does', async () => {
-  const { sandbox } = await open(PILOT);
+  const { sandbox } = await openFolder(PILOT);
   sandbox.openPlateauDeleteDialog('pilot');
   const html = sandbox.renderAppDialogHtml();
   const said = text(html);
@@ -267,7 +247,7 @@ test('siblings and a chain: every plateau that overrides it goes under its paren
       '  override: "beta"\n  patches:\n    - operator: SET\n      target: "survey"\n      field: description\n      value: "Asks the customers."\n'
     )
   });
-  const opened = await open(files, { drawn: 'gamma', compared: 'beta' });
+  const opened = await openFolder(files, { drawn: 'gamma', compared: 'beta' });
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('pilot'));
   assert.deepEqual([plan.breaks, plan.blocking], [[], []]);
@@ -319,7 +299,7 @@ test('siblings and a chain: every plateau that overrides it goes under its paren
 });
 
 test('the past of a plateau that overrode it follows it to its new parent', async () => {
-  const opened = await open(PILOT, { drawn: 'marketplace' });
+  const opened = await openFolder(PILOT, { drawn: 'marketplace' });
   const { sandbox, state } = opened;
   sandbox.toggleCompareWithPast();
   assert.deepEqual(drawing(state), { plateau: 'marketplace', compare: 'pilot' });
@@ -328,7 +308,7 @@ test('the past of a plateau that overrode it follows it to its new parent', asyn
   assert.equal(state.layers.compare.mode, 'past');
   assert.equal(state.baseline.plateau.id, 'inhouse');
   // pilot drawn: the plateau it overrode is drawn, as for a leaf
-  const other = await open(PILOT, { drawn: 'pilot' });
+  const other = await openFolder(PILOT, { drawn: 'pilot' });
   assert.equal(other.sandbox.commitPlateauDelete('pilot', { listed: true }).drawn, 'inhouse');
   assert.deepEqual(drawing(other.state), { plateau: 'inhouse', compare: null });
 });
@@ -344,7 +324,7 @@ test('the root as the new parent: the line `override` is taken out, and saas/pla
       '  horizon: "2026-Q4"\n  override: "pilot"\n'
     )
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   const plan = plain(sandbox.plateauDeletion('pilot'));
   assert.equal(plan.parent, 'baseline');
@@ -373,7 +353,7 @@ test('a plateau that only headers name is deleted from the middle too: the plate
     'next/plateau.yaml': PLATEAU('next', '  name: "Next season"\n  override: "later"\n'),
     'next/app.dock.yaml': ELEMENT('system', 'next', '  id: dock\n  relationships:\n    - destination: ferry\n')
   };
-  const opened = await open(files, { drawn: 'later' });
+  const opened = await openFolder(files, { drawn: 'later' });
   const { sandbox, state } = opened;
   assert.equal(state.plateauTree.nodes.get('later').manifest, null, 'later has no manifest of kind plateau');
   const plan = plain(sandbox.plateauDeletion('later'));
@@ -400,7 +380,7 @@ test('a plateau that only headers name is deleted from the middle too: the plate
 });
 
 test('called with no dialog before it, the delete asks about the plateaus it changes first, as any write does', async () => {
-  const { sandbox, state } = await open(PILOT);
+  const { sandbox, state } = await openFolder(PILOT);
   const result = plain(sandbox.commitPlateauDelete('pilot'));
   assert.deepEqual(result, { pending: true, changed: ['marketplace'] });
   assert.equal(state.plateauTree.nodes.has('pilot'), true);
@@ -414,7 +394,7 @@ test('called with no dialog before it, the delete asks about the plateaus it cha
 // ---- what refuses it, and changes nothing ----
 
 test('inhouse, in the middle of the shipped Brightcart, cannot go: marketplace patches what it declares. The dialog says so and nothing changes', async () => {
-  const opened = await open(BRIGHTCART, { drawn: 'marketplace' });
+  const opened = await openFolder(BRIGHTCART, { drawn: 'marketplace' });
   const { sandbox, state } = opened;
   const before = snapshot(state);
   const plan = plain(sandbox.plateauDeletion('inhouse'));
@@ -459,7 +439,7 @@ test('a plateau above whose patch names an element of the deleted plateau refuse
       '  override: "pilot"\n  patches:\n    - operator: SET\n      target: "loyalty"\n      field: description\n      value: "Points for every order."\n'
     )
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   const before = snapshot(state);
   const plan = plain(sandbox.plateauDeletion('pilot'));
@@ -472,7 +452,7 @@ test('a plateau above whose patch names an element of the deleted plateau refuse
   );
   assert.deepEqual(snapshot(state), before);
   // a relationship towards an element of the deleted plateau is the layer check's sentence
-  const linked = await open(
+  const linked = await openFolder(
     Object.assign({}, PILOT, {
       'marketplace/application/review.yaml': ELEMENT(
         'system',
@@ -499,7 +479,7 @@ test('a step told at a plateau above that would lose what it draws refuses the d
         '    - viewpoint: map\n      layer: technology\n      properties:\n        pinned: [lab]\n      at: marketplace\n'
     )
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   const before = snapshot(state);
   const plan = plain(sandbox.plateauDeletion('pilot'));
@@ -529,14 +509,14 @@ test('a step that names the deleted plateau refuses it, as for a leaf', async ()
       '    - viewpoint: overview\n      properties:\n        element: customer\n      at: marketplace\n      against: pilot\n'
     )
   });
-  const { sandbox } = await open(files);
+  const { sandbox } = await openFolder(files);
   assert.deepEqual(plain(sandbox.plateauDeletion('pilot').blocking), [
     'the story `tour` (`stories/story.tour.yaml`) step 1 says `against: pilot`, which is not a plateau of this workspace (the plateaus are `baseline`, `inhouse`, `marketplace`, `saas`)'
   ]);
 });
 
 test('a write the checks refuse puts everything back, the `override` rewritten too', async () => {
-  const opened = await open(PILOT, { drawn: 'pilot' });
+  const opened = await openFolder(PILOT, { drawn: 'pilot' });
   const { sandbox, state } = opened;
   const before = snapshot(state);
   run(
@@ -554,7 +534,7 @@ test('a write the checks refuse puts everything back, the `override` rewritten t
 });
 
 test('a change of a plateau the dialog did not list is still asked', async () => {
-  const { sandbox, state } = await open(PILOT);
+  const { sandbox, state } = await openFolder(PILOT);
   const real = run(sandbox, 'judgeLayerWrite');
   sandbox.__realJudge = real;
   run(
@@ -567,7 +547,7 @@ test('a change of a plateau the dialog did not list is still asked', async () =>
 });
 
 test('the root still cannot go, and the kernel not loaded refuses a plateau in the middle but not a leaf', async () => {
-  const { sandbox } = await open(PILOT);
+  const { sandbox } = await openFolder(PILOT);
   assert.match(sandbox.plateauDeletion('baseline').refusal, /is the root of the plateaus/);
   run(sandbox, 'loadedKernel = null;');
   assert.match(

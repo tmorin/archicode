@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const EXPECTED = path.resolve(__dirname, '../../resources/likec4-expected');
@@ -35,14 +36,7 @@ test('the editor opens the workspace the import of the sample writes, with all i
   assert.ok(files['.archicode.yaml']);
   const expected = goldenElements(files);
   assert.ok(expected > 0);
-  const mem = memFolder(files);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'cloud' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { state } = await openLayered(createApp, memFolder, files, { name: 'cloud', check: true });
   assert.ok(state.manifestFiles.length > 0);
   for (const f of state.manifestFiles) assert.equal(f.error, null, f.relPath);
   assert.deepEqual(JSON.parse(JSON.stringify(state.duplicateReferences)), []);

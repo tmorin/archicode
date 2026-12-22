@@ -5,27 +5,14 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const ROOT = path.resolve(__dirname, '../../../..', 'src/test/resources/technology-typed');
 
-function filesOf(folder, workspaceFile) {
-  const files = { '.archicode.yaml': fs.readFileSync(path.join(ROOT, folder, workspaceFile), 'utf8') };
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(path.join(ROOT, folder, dir), { withFileTypes: true })) {
-      const rel = dir + '/' + entry.name;
-      if (entry.isDirectory()) walk(rel);
-      else files[rel] = fs.readFileSync(path.join(ROOT, folder, rel), 'utf8');
-    }
-  };
-  walk('manifests');
-  return files;
-}
-
-const typed = () => startPage({ only: filesOf('typed', 'typed.archicode.yaml') });
-const twin = () => startPage({ only: filesOf('twin', '.archicode.yaml') });
+const typed = () => startPage({ only: filesOf(path.join(ROOT, 'typed'), 'typed.archicode.yaml') });
+const twin = () => startPage({ only: filesOf(path.join(ROOT, 'twin'), '.archicode.yaml') });
 
 /** The rows of the tree, every branch unfolded: `{ ref, kind, title, text }` per row, in the order drawn. */
 function rowsOf(page, layer) {

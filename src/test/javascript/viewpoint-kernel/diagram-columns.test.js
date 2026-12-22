@@ -7,12 +7,9 @@
 // Written first, red: the page has no `resolveDiagramColumns` yet. Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain, run } = require('./harness');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 // through JSON: the page is another realm, its arrays and objects are not equal to ours by prototype
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const VIEWPOINTS = ['overview', 'detailed', 'deep', 'map'];
 

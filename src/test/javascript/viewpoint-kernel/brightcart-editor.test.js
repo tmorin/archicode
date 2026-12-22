@@ -12,13 +12,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(BRIGHTCART, 'layered');
 const expected = (name) => JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'expected', name + '.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const SIZES = expected('sizes').plateaus;
 const COMPARISONS = expected('comparisons').filter((c) => c.verified === 'archicode diff');

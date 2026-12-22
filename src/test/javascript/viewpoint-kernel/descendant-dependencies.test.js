@@ -7,19 +7,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart/layered');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 async function editor() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
   const handle = makeDirHandle(BRIGHTCART);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
+  const { sandbox } = await openLayered(createApp, null, null, { handle, name: 'layered', check: true, kernel: false });
   const kernel = await sandbox.loadViewpointKernel();
   sandbox.drawPlateau('baseline');
   return { sandbox, kernel };

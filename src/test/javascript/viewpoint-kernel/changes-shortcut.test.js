@@ -7,27 +7,18 @@
 // Everything here is invented (the Brightcart is a made-up shop). Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
-const { compareWith } = require('./layered-folders');
+const { createApp, makeDirHandle, run, LAYERED } = require('./harness');
+const { compareWith, openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
+const { click } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const plain = (value) => JSON.parse(JSON.stringify(value === undefined ? null : value));
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
 const HTML = readPage();
 
 /** The Brightcart, opened, with `drawn` drawn and compared with `against` on the band; `page` is the page on screen. */
 async function openBrightcart(drawn, against, page) {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'layered', check: true });
   sandbox.drawPlateau(drawn || 'inhouse');
   if (against !== null) compareWith(sandbox, against || 'saas');
   if (page === 'elements') run(sandbox, "currentPerspective = 'elements'; elementTab = 'details';");
@@ -40,16 +31,6 @@ async function openBrightcart(drawn, against, page) {
   return { sandbox, state };
 }
 
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
-}
 const next = (sandbox) => click(sandbox, { 'data-action': 'change-next' });
 const previous = (sandbox) => click(sandbox, { 'data-action': 'change-previous' });
 

@@ -111,6 +111,10 @@ let headerMenuOpen = false;
 
 let treeQuietCache = null;
 
+/** The last HTML of each tree builder (`treeHtmlMemo`); `treeMemoOff` builds every time (the tests' seam). */
+let treeHtmlMemos = {};
+let treeMemoOff = false;
+
 /**
  * What is selected on the page of a view in the Library: a box (an element) or a link of its diagram, read in the panel on the right. It
  * is the page's own, with the shapes of the Map's selection so that the same panels render it, and it is never `AppState.selection`:
@@ -165,8 +169,8 @@ let diagramScale = 'auto';
 /** Invalidates a slower, older layout when a newer one has been requested. */
 let diagramSeq = 0;
 
-/** The last computed diagram: { key, scene }, so an unrelated re-render does not recompute or flash it away. */
-let diagramCache = null;
+/** The last computed diagrams of the host, most recent first: [{ key, scene, index, baselineIndex }], so a state seen before is drawn with no kernel call and no layout. */
+let diagramCache = [];
 
 /** The diagram on screen (see `buildDiagramScene`), and the identity of what it shows (element | viewpoint | facet). */
 let diagramScene = null;

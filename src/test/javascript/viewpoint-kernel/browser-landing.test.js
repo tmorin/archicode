@@ -17,7 +17,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
-const { createApp, fakeIndexedDB, makeDirHandle, waitFor } = require('./harness');
+const { createApp, fakeIndexedDB, makeDirHandle, waitFor, plain, run } = require('./harness');
 const { readPage } = require('./editor-files');
 
 const BDB = 'archicode-browser-workspaces';
@@ -29,8 +29,6 @@ const THREE_FILES = Object.assign(
   SHOP_FILES
 );
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const encode = (text) => new TextEncoder().encode(text);
 const html = (sandbox) => run(sandbox, "document.getElementById('app').innerHTML");
 const unescaped = (text) =>
@@ -127,7 +125,7 @@ async function load(idb, options) {
 }
 
 /** A click on an element of the card, as the delegated handler of the page gets it. */
-function click(sandbox, action, workspace) {
+function clickAction(sandbox, action, workspace) {
   const attributes = { 'data-action': action };
   if (workspace !== undefined) attributes['data-workspace-id'] = workspace;
   const element = { getAttribute: (name) => (name in attributes ? attributes[name] : null) };
@@ -331,25 +329,25 @@ test('the actions of the list are routed by the click handler to the flows', asy
     { id: 'bw-b', name: 'Other' }
   ]);
   const sandbox = await ready(idb);
-  click(sandbox, 'new-browser-workspace');
+  clickAction(sandbox, 'new-browser-workspace');
   await waitFor(() => run(sandbox, 'landingNameDraft') !== null, 'the field to open');
   assert.equal(plain(run(sandbox, 'landingNameDraft')).for, 'new');
-  click(sandbox, 'cancel-browser-name');
+  clickAction(sandbox, 'cancel-browser-name');
   assert.equal(run(sandbox, 'landingNameDraft'), null);
 
-  click(sandbox, 'rename-browser-workspace', 'bw-b');
+  clickAction(sandbox, 'rename-browser-workspace', 'bw-b');
   assert.equal(plain(run(sandbox, 'landingNameDraft')).for, 'bw-b');
   sandbox.setBrowserNameDraft('Renamed');
-  click(sandbox, 'submit-browser-name');
+  clickAction(sandbox, 'submit-browser-name');
   await waitFor(() => workspaceNames(idb).includes('Renamed'), 'the rename');
   assert.deepEqual(workspaceNames(idb), ['Renamed', 'Shop']);
 
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   assert.equal(run(sandbox, 'landingPendingDelete'), 'bw-a');
-  click(sandbox, 'cancel-browser-workspace-question');
+  clickAction(sandbox, 'cancel-browser-workspace-question');
   assert.equal(run(sandbox, 'landingPendingDelete'), null);
 
-  click(sandbox, 'open-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'open-browser-workspace', 'bw-a');
   await waitFor(() => sandbox.__state().workspace, 'the workspace to open');
   assert.equal(sandbox.__state().folder.browserWorkspace, 'bw-a');
 });
@@ -357,10 +355,10 @@ test('the actions of the list are routed by the click handler to the flows', asy
 test('a new workspace is created from the field by its Create button', async () => {
   const idb = fakeIndexedDB();
   const sandbox = await ready(idb);
-  click(sandbox, 'new-browser-workspace');
+  clickAction(sandbox, 'new-browser-workspace');
   await waitFor(() => run(sandbox, 'landingNameDraft') !== null, 'the field to open');
   sandbox.setBrowserNameDraft('Made by a click');
-  click(sandbox, 'submit-browser-name');
+  clickAction(sandbox, 'submit-browser-name');
   await waitFor(() => sandbox.__state().workspace, 'the workspace to open');
   assert.deepEqual(workspaceNames(idb), ['Made by a click']);
 });
@@ -389,7 +387,7 @@ test('the name field is an input with the typed text, a Create and a Cancel, and
     assert.match(markup, /<input\b[^>]*value=" {2}shop"/, 'the typed text is kept');
     assert.ok(unescaped(markup).includes(problem), 'and the sentence is under the field');
   }
-  click(sandbox, 'cancel-browser-name');
+  clickAction(sandbox, 'cancel-browser-name');
   sandbox.render();
   assert.doesNotMatch(html(sandbox), /<input\b/, 'Cancel closes the field');
   assert.equal(workspaceNames(idb).join(), 'Shop');
@@ -416,7 +414,7 @@ test('the delete question names the workspace, its files and that nothing is und
   const idb = fakeIndexedDB();
   seedBrowser(idb, [{ id: 'bw-a', name: 'Shop', files: THREE_FILES }]);
   const sandbox = await ready(idb);
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   sandbox.render();
   const markup = html(sandbox);
   const text = cardText(sandbox);
@@ -442,21 +440,21 @@ test('Cancel and Escape change nothing; Delete removes the workspace and the foc
   const sandbox = await ready(idb);
   const before = fingerprint(idb, BDB);
 
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
-  click(sandbox, 'cancel-browser-workspace-question');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'cancel-browser-workspace-question');
   assert.equal(run(sandbox, 'landingPendingDelete'), null);
   assert.equal(fingerprint(idb, BDB), before);
   sandbox.render();
   assert.ok(button(html(sandbox), 'ask-delete-browser-workspace', 'bw-a'), 'the row is back');
 
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   const event = escape(sandbox);
   assert.equal(run(sandbox, 'landingPendingDelete'), null, 'Escape cancels');
   assert.equal(event.defaultPrevented, true);
   assert.equal(fingerprint(idb, BDB), before);
 
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
-  click(sandbox, 'delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'delete-browser-workspace', 'bw-a');
   await waitFor(() => workspaceNames(idb).length === 1, 'the delete');
   assert.deepEqual(workspaceNames(idb), ['Other']);
   await waitFor(() => run(sandbox, 'browserWorkspaces.length') === 1, 'the list');
@@ -483,7 +481,7 @@ test('the question names the row that was clicked when two names differ only by 
     { id: 'bw-b', name: 'shop' }
   ]); // seeded: the store would not have made them
   const sandbox = await ready(idb);
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-b');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-b');
   sandbox.render();
   const markup = html(sandbox);
   assert.ok(cardText(sandbox).includes('“shop”'));
@@ -512,10 +510,10 @@ test('a workspace name is text in the list, the question and every attribute', a
     assert.ok(cardText(sandbox).includes('<img src=x onerror=alert(1)>'), 'and it reads as the name');
   };
   check();
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   sandbox.render();
   check();
-  click(sandbox, 'cancel-browser-workspace-question');
+  clickAction(sandbox, 'cancel-browser-workspace-question');
   sandbox.renameBrowserWorkspaceRow('bw-b');
   sandbox.render();
   assert.match(html(sandbox), /<input\b[^>]*value="He said &quot;hi&quot; &amp; &lt;b&gt;left&lt;\/b&gt;"/);
@@ -538,8 +536,8 @@ test('a record that cannot be read is a row that says so, and only Delete works 
   assert.ok(button(markup, 'ask-delete-browser-workspace', 'bw-bad'));
   assert.ok(button(markup, 'open-browser-workspace', 'bw-a'), 'the others are fine');
 
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-bad');
-  click(sandbox, 'delete-browser-workspace', 'bw-bad');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-bad');
+  clickAction(sandbox, 'delete-browser-workspace', 'bw-bad');
   await waitFor(() => !('workspace:bw-bad' in browserRecords(idb)), 'the delete');
   assert.deepEqual(
     Object.keys(browserRecords(idb)).filter((k) => k.includes('bw-bad')),
@@ -608,7 +606,7 @@ test('the error card of a browser workspace goes back to the list, not to the fo
     'no Choose another folder for a workspace that is not a folder'
   );
   assert.ok(actions.some(([name, action]) => name === 'Try again' && action === 'retry-folder'));
-  click(sandbox, 'show-folders');
+  clickAction(sandbox, 'show-folders');
   await waitFor(() => sandbox.__state().folder === null, 'the list');
   assert.equal(sandbox.landingScreenConfig().kind, 'first-launch');
   assert.equal(run(sandbox, 'browserWorkspaces.length'), 2);

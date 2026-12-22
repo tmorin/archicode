@@ -35,11 +35,11 @@ function drawings(view) {
 }
 
 /** The page Environments or the page of a view, on a plateau of a workspace of the contract. */
-const open = (entry, view) => startPage({ dir: path.join(REPO, entry.workspace), plateau: view.plateau });
+const openPage = (entry, view) => startPage({ dir: path.join(REPO, entry.workspace), plateau: view.plateau });
 
 test('the contract names saved maps of each workspace, and every map of the example', async () => {
   for (const entry of CONTRACT.workspaces) {
-    const page = await open(entry, {});
+    const page = await openPage(entry, {});
     assert.equal(page.state.fatalError, null, entry.workspace);
     const maps = plain(
       run(
@@ -62,7 +62,7 @@ test('the editor draws the boxes and the links the contract of the command line 
   for (const entry of CONTRACT.workspaces) {
     for (const [id, expected] of Object.entries(entry.views)) {
       for (const drawing of drawings(expected)) {
-        const page = await open(entry, expected);
+        const page = await openPage(entry, expected);
         const view = page.sandbox.findSavedView(id);
         assert.equal(view.viewpoint, 'map', id);
         assert.equal(view.layer, 'technology', id);
@@ -85,7 +85,7 @@ test('the page Environments draws every view of the contract once its recipe is 
   for (const entry of CONTRACT.workspaces) {
     for (const [id, expected] of Object.entries(entry.views)) {
       for (const drawing of drawings(expected)) {
-        const page = await open(entry, expected);
+        const page = await openPage(entry, expected);
         const view = page.sandbox.findSavedView(id);
         if (drawing.properties) Object.assign((view.properties = view.properties || {}), drawing.properties);
         assert.equal(page.sandbox.applySavedView(view), null, id);

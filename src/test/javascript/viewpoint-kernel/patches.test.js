@@ -10,31 +10,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { readKernelWasm } = require('./kernel-wasm');
+const { loadEmbeddedKernel } = require('./kernel-wasm');
 const CASES = JSON.parse(fs.readFileSync(path.join(__dirname, 'patch-cases.json'), 'utf8'));
-
-/** The module of the file beside the page, instantiated as the page does. */
-async function loadEmbeddedKernel() {
-  const bytes = readKernelWasm();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  const x = instance.exports;
-  const call = (name, input) => {
-    const data = Buffer.from(typeof input === 'string' ? input : JSON.stringify(input), 'utf8');
-    const ptr = x.alloc(data.length);
-    new Uint8Array(x.memory.buffer, ptr, data.length).set(data);
-    const length = x[name](ptr, data.length);
-    const text = Buffer.from(new Uint8Array(x.memory.buffer, x.result_ptr(), length)).toString('utf8');
-    x.dealloc(ptr, data.length);
-    return text;
-  };
-  return {
-    bytes,
-    exports: x,
-    raw: (input) => call('apply_patches', input),
-    apply: (input) => JSON.parse(call('apply_patches', input)),
-    facet: (input) => JSON.parse(call('apply_facet', input))
-  };
-}
 
 /** `set`, `append` and `remove` at a JSON pointer: how a case says what its workspace is, from the base. */
 function edit(doc, step) {
@@ -155,8 +132,8 @@ test('the answer is the same bytes every time, and a patch keeps the order of th
       { operator: 'MERGE', 'json-path': "$.application..elements[?(@.id == 'tax')]", field: 'tags', value: { a: 'b' } }
     ]
   };
-  const first = kernel.raw(input);
-  assert.equal(first, kernel.raw(input));
+  const first = kernel.rawApply(input);
+  assert.equal(first, kernel.rawApply(input));
   assert.ok(
     first.indexOf('"name":"Demo"') < first.indexOf('"application"') &&
       first.indexOf('"application"') < first.indexOf('"styles"'),

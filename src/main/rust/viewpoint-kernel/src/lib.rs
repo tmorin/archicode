@@ -105,6 +105,10 @@
 //! a merged link as one) says `highlighted: true`, a key absent otherwise. `only_changes` drops the mark with the link. Read for `viewpoint: map` only. The technology layer
 //! refuses the key; an unknown end is `dangling reference: x` and joins `dangling`.
 //!
+//! `lenient_links: true` (additive, the version stays 5): a map drops, from `links` and `highlight`, each entry whose relationship no element of the input declares (an unknown end is
+//! the same case) instead of refusing it, and the output says `dropped: {links?, highlight?}`, the entries as given, each list left out when empty, the key left out when both are.
+//! The technology layer drops the entries no element backs and still refuses the others. `links` all dropped draws the whole map, as an input without `links` does.
+//!
 //! What changed (version 5, wave 014, issues #70 and #34). It is breaking for a host of `compare`, and for it only:
 //!   - `compare` takes `on_one_chain`, whether one of the two plateaus is the past of the other (an ancestor in the tree of plateaus, which only the host
 //!     knows). It is required: an input without it, or with `null`, is an `error` that says so. Between siblings the only two elements of a kind under a
@@ -131,6 +135,9 @@
 //! A sixth entry point says which elements have nothing to draw, `quiet` (issue #81, wave 015; additive, the number stays 5; see `quiet_json`):
 //!   input : the input of `compute` without `focal`, and `focals: [{reference, viewpoint?}]`
 //!   output: { version, quiet: [reference] } | { error }
+//! A seventh entry point answers several views of one model, `compute_many` (additive, the number stays 5; see `compute_many_json`):
+//!   input : the input of `compute` (its `viewpoint` and `focal` are the defaults), and `requests: [{focal?, viewpoint?}]`
+//!   output: { version, views: [the answer of `compute` for each request] } | { error }
 mod compare;
 mod facet;
 mod patch;
@@ -434,6 +441,11 @@ struct Input {
     /// the link that stands for one says `highlighted: true`. Absent, null or empty: nothing is marked. Kept as JSON for the same reason as `links` (see `map_highlight`).
     #[serde(default, deserialize_with = "null_as_default")]
     highlight: Vec<serde_json::Value>,
+    /// map of the application layer: drop, from `links` and `highlight`, the entries whose relationship no element of the input declares (an end the input lacks is the same case)
+    /// instead of refusing them, and say which in the output (`dropped`). In the technology layer the entries that no element backs are dropped as well, those that one backs
+    /// are still refused. Absent, null or false: an entry with no relationship is refused, and the output has no `dropped`.
+    #[serde(default, deserialize_with = "null_as_default")]
+    lenient_links: bool,
     /// map of the technology layer, with `app_elements`: draw the applications deployed on the nodes that are open, as boxes inside them (absent or null: true; false:
     /// the nodes only). Without `app_elements`, or in the map of the application layer, it changes nothing.
     #[serde(default)]
@@ -453,14 +465,26 @@ struct Input {
 }
 
 /// An entry of `links`: the relationship an element declares, named by its source, its destination and its label (none: the relationship with no label).
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct LinkRef {
     source: String,
     destination: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     label: Option<String>,
 }
+
+/// The entries `lenient_links` dropped from `links` and from `highlight`, as they were given.
+#[derive(Serialize, Default)]
+struct Dropped {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    links: Vec<LinkRef>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    highlight: Vec<LinkRef>,
+}
+
+/// The entries kept, and the entries dropped (always none unless `lenient_links`).
+type Split = (Vec<LinkRef>, Vec<LinkRef>);
 
 impl LinkRef {
     /// The label as the relationships are compared: trimmed, and none when empty.
@@ -477,12 +501,12 @@ fn normal_label(label: Option<&str>) -> Option<String> {
 }
 
 /// The entries of `links`, read; none when the input names none. Refused in the technology layer, then checked for shape.
-fn map_links(input: &Input) -> Result<Vec<LinkRef>, String> {
+fn map_links(input: &Input) -> Result<Split, String> {
     read_link_refs("links", &input.links, input)
 }
 
 /// The entries of `highlight`, read as those of `links` are.
-fn map_highlight(input: &Input) -> Result<Vec<LinkRef>, String> {
+fn map_highlight(input: &Input) -> Result<Split, String> {
     read_link_refs("highlight", &input.highlight, input)
 }
 
@@ -490,22 +514,46 @@ fn read_link_refs(
     key: &str,
     entries: &[serde_json::Value],
     input: &Input,
-) -> Result<Vec<LinkRef>, String> {
+) -> Result<Split, String> {
     if entries.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
-    if input.layer == "technology" {
-        return Err(format!(
+    let technology = input.layer == "technology";
+    let refuse = || {
+        Err(format!(
             "{key} is read in the map of the application layer only"
-        ));
+        ))
+    };
+    if technology && !input.lenient_links {
+        return refuse();
     }
-    entries
+    let refs = entries
         .iter()
         .map(|entry| {
             serde_json::from_value::<LinkRef>(entry.clone())
                 .map_err(|e| format!("invalid input: {e}"))
         })
-        .collect()
+        .collect::<Result<Vec<LinkRef>, String>>()?;
+    if !input.lenient_links {
+        return Ok((refs, Vec::new()));
+    }
+    let (kept, dropped): Split = refs.into_iter().partition(|link| declared(link, input));
+    if technology && !kept.is_empty() {
+        return refuse();
+    }
+    Ok((kept, dropped))
+}
+
+/// Whether an element of the input declares the relationship the entry names.
+fn declared(link: &LinkRef, input: &Input) -> bool {
+    input
+        .elements
+        .iter()
+        .filter(|e| e.reference == link.source)
+        .flat_map(|e| e.relationships.iter())
+        .any(|r| {
+            r.destination == link.destination && normal_label(r.label.as_deref()) == link.label()
+        })
 }
 
 fn default_label() -> String {
@@ -699,6 +747,9 @@ struct Output {
     /// what the caller should know without it being an error (a facet written in a syntax that is going away)
     #[serde(skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
+    /// `lenient_links`: the entries of `links` and `highlight` that were left out because no element declares their relationship (omitted when there are none)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    dropped: Option<Dropped>,
 }
 
 // ---- Level / reference helpers (Level.java, Workspace.Utilities) ----
@@ -707,7 +758,7 @@ fn parts(r: &str) -> Vec<&str> {
     r.split('.').collect()
 }
 fn level_from(r: &str) -> usize {
-    parts(r).len() - 1
+    r.split('.').count() - 1
 }
 /// Arrays.copyOf(parts, level + 1) joined with "." (Java pads with null).
 fn down_reference_to(r: &str, level: usize) -> String {
@@ -730,12 +781,8 @@ fn is_descendant_of(candidate: &str, reference: &str) -> bool {
         && candidate.starts_with(reference)
         && candidate.as_bytes()[reference.len()] == b'.'
 }
-fn starts_with_parts(actual: &[&str], expected: &[&str]) -> bool {
-    actual.len() >= expected.len() && actual[..expected.len()] == *expected
-}
 fn is_ancestor_of(candidate: &str, reference: &str) -> bool {
-    let (c, r) = (parts(candidate), parts(reference));
-    c.len() < r.len() && starts_with_parts(&r, &c)
+    is_descendant_of(reference, candidate)
 }
 fn level_down(l: usize) -> usize {
     l.saturating_sub(1)
@@ -777,6 +824,30 @@ struct Groomed {
     /// the same relationships, with the element that declares each of them
     natural_src: BTreeSet<OutRel>,
     synthetic_src: BTreeSet<OutRel>,
+}
+
+impl Groomed {
+    /// Adds one relationship, with the element that declares it, among the synthetic ones or the natural ones.
+    fn add(&mut self, rel: &Rel, declared: OutRel, synthetic: bool) {
+        if synthetic {
+            self.synthetic.insert(rel.clone());
+            self.synthetic_src.insert(declared);
+        } else {
+            self.natural.insert(rel.clone());
+            self.natural_src.insert(declared);
+        }
+    }
+}
+
+/// The group of `from -> to`, created empty on first use.
+fn groomed_entry(by_key: &mut BTreeMap<String, Groomed>, from: String, to: String) -> &mut Groomed {
+    by_key
+        .entry(format!("{} -> {}", from, to))
+        .or_insert_with(|| Groomed {
+            from: from.clone(),
+            to: to.clone(),
+            ..Default::default()
+        })
 }
 
 fn resolve_local_to(ml: &MetaLink, from_t: usize, to_t: usize) -> usize {
@@ -841,19 +912,7 @@ fn groom(
         }
         let from_upper = gfrom != ml.from;
         let to_upper = gto != ml.to;
-        let key = format!("{} -> {}", gfrom, gto);
-        let g = by_key.entry(key).or_insert_with(|| Groomed {
-            from: gfrom,
-            to: gto,
-            ..Default::default()
-        });
-        if from_upper || to_upper {
-            g.synthetic.insert(ml.rel.clone());
-            g.synthetic_src.insert(ml.declared());
-        } else {
-            g.natural.insert(ml.rel.clone());
-            g.natural_src.insert(ml.declared());
-        }
+        groomed_entry(&mut by_key, gfrom, gto).add(&ml.rel, ml.declared(), from_upper || to_upper);
     }
     by_key.into_values().collect()
 }
@@ -870,6 +929,8 @@ struct Shared<'a> {
     known: Known<'a>,
     app_known: OnceCell<Known<'a>>,
     rels: OnceCell<Vec<Vec<&'a Rel>>>,
+    links: OnceCell<Result<Split, String>>,
+    highlight: OnceCell<Result<Split, String>>,
     derived: OnceCell<Vec<Derived<'a>>>,
     local: OnceCell<Vec<Derived<'a>>>,
     main_above: OnceCell<HashSet<String>>,
@@ -884,6 +945,8 @@ impl<'a> Shared<'a> {
             known: elements.iter().map(|e| (e.reference.as_str(), e)).collect(),
             app_known: OnceCell::new(),
             rels: OnceCell::new(),
+            links: OnceCell::new(),
+            highlight: OnceCell::new(),
             derived: OnceCell::new(),
             local: OnceCell::new(),
             main_above: OnceCell::new(),
@@ -917,6 +980,16 @@ impl<'a> Shared<'a> {
         })
     }
 
+    /// The entries of `links` of the input, read once (`map_links`).
+    fn links(&self, input: &Input) -> &Result<Split, String> {
+        self.links.get_or_init(|| map_links(input))
+    }
+
+    /// The entries of `highlight` of the input, read once (`map_highlight`).
+    fn highlight(&self, input: &Input) -> &Result<Split, String> {
+        self.highlight.get_or_init(|| map_highlight(input))
+    }
+
     /// The dependencies between environments (`derived_dependencies`).
     fn derived(&self) -> &[Derived<'a>] {
         self.derived.get_or_init(|| {
@@ -948,36 +1021,26 @@ fn require(known: &Known, dest: &str) -> Result<(), String> {
     }
 }
 
-/// MetaLinkFinderForEgress: relationships leaving the subtree rooted at `root`.
-fn find_egress(shared: &Shared, root: &str) -> Result<Vec<MetaLink>, String> {
+/// MetaLinkFinderForEgress and MetaLinkFinderForIngress: the relationships leaving the subtree rooted at `root`, or coming from outside it and targeting it.
+fn find_links(shared: &Shared, root: &str, direction: Direction) -> Result<Vec<MetaLink>, String> {
     let mut out = Vec::new();
     for (e, rels) in shared.elements.iter().zip(shared.rels()) {
-        if e.reference == root || is_descendant_of(&e.reference, root) {
-            for r in rels {
-                if !is_descendant_of(&r.destination, root) {
-                    require(&shared.known, &r.destination)?;
-                    out.push(MetaLink {
-                        from: e.reference.clone(),
-                        to: r.destination.clone(),
-                        rel: (*r).clone(),
-                        application: None,
-                    });
-                }
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// MetaLinkFinderForIngress: relationships coming from outside the subtree and targeting it.
-fn find_ingress(shared: &Shared, root: &str) -> Result<Vec<MetaLink>, String> {
-    let mut out = Vec::new();
-    for (e, rels) in shared.elements.iter().zip(shared.rels()) {
-        if is_descendant_of(&e.reference, root) {
+        let in_subtree = e.reference == root || is_descendant_of(&e.reference, root);
+        let candidate = match direction {
+            Direction::Egress => in_subtree,
+            Direction::Ingress => !is_descendant_of(&e.reference, root),
+        };
+        if !candidate {
             continue;
         }
         for r in rels {
-            if r.destination == root || is_descendant_of(&r.destination, root) {
+            let wanted = match direction {
+                Direction::Egress => !is_descendant_of(&r.destination, root),
+                Direction::Ingress => {
+                    r.destination == root || is_descendant_of(&r.destination, root)
+                }
+            };
+            if wanted {
                 require(&shared.known, &r.destination)?;
                 out.push(MetaLink {
                     from: e.reference.clone(),
@@ -1090,8 +1153,8 @@ fn emit_links(
 fn overview(input: &Input, shared: &Shared, focal: &str) -> Result<Content, String> {
     let known = &shared.known;
     require(known, focal)?;
-    let mut egress = find_egress(shared, focal)?;
-    let mut ingress = find_ingress(shared, focal)?;
+    let mut egress = find_links(shared, focal, Direction::Egress)?;
+    let mut ingress = find_links(shared, focal, Direction::Ingress)?;
     if input.layer == "technology" {
         // the dependencies of the applications deployed in an environment on those of another one it uses are relationships
         // of the nodes that host them
@@ -1150,8 +1213,8 @@ fn overview(input: &Input, shared: &Shared, focal: &str) -> Result<Content, Stri
 /// "secondary" there), as links between the deployed applications when both boxes are drawn, else between the boxes they land on (`relationships`).
 fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
     let known = &shared.known;
-    let link_refs = map_links(input)?;
-    let highlight_refs = map_highlight(input)?;
+    let link_refs = &shared.links(input).as_ref().map_err(Clone::clone)?.0;
+    let highlight_refs = &shared.highlight(input).as_ref().map_err(Clone::clone)?.0;
     for reference in input
         .pinned
         .iter()
@@ -1169,8 +1232,8 @@ fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
         .iter()
         .map(|l| (l.source.as_str(), l.destination.as_str(), l.label()))
         .collect();
-    check_entries_match("links", &link_refs, input)?;
-    check_entries_match("highlight", &highlight_refs, input)?;
+    check_entries_match("links", link_refs, input)?;
+    check_entries_match("highlight", highlight_refs, input)?;
     let selecting = !link_refs.is_empty();
     let opened: HashSet<&str> = input.opened.iter().map(String::as_str).collect();
     let within = |x: &str, roots: &[String]| roots.iter().any(|r| x == r || is_descendant_of(x, r));
@@ -1215,8 +1278,8 @@ fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
 
     let mut by_key: BTreeMap<String, Groomed> = BTreeMap::new();
     if draw_links {
-        for e in &input.elements {
-            for r in e.relationships.iter().collect::<BTreeSet<_>>() {
+        for (e, rels) in input.elements.iter().zip(shared.rels()) {
+            for r in rels.iter().copied() {
                 if selecting
                     && !selected.contains(&(
                         e.reference.as_str(),
@@ -1240,20 +1303,7 @@ fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
                     continue; // inside a closed element
                 }
                 let grouped = from != e.reference || to != r.destination;
-                let g = by_key
-                    .entry(format!("{} -> {}", from, to))
-                    .or_insert_with(|| Groomed {
-                        from: from.clone(),
-                        to: to.clone(),
-                        ..Default::default()
-                    });
-                if grouped {
-                    g.synthetic.insert(r.clone());
-                    g.synthetic_src.insert(OutRel::of(&e.reference, r));
-                } else {
-                    g.natural.insert(r.clone());
-                    g.natural_src.insert(OutRel::of(&e.reference, r));
-                }
+                groomed_entry(&mut by_key, from, to).add(r, OutRel::of(&e.reference, r), grouped);
             }
         }
         if input.layer == "technology" {
@@ -1279,22 +1329,11 @@ fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
                 }
                 let grouped =
                     (!from_app_box && from != d.from_node) || (!to_app_box && to != d.to_node);
-                let g = by_key
-                    .entry(format!("{} -> {}", from, to))
-                    .or_insert_with(|| Groomed {
-                        from: from.clone(),
-                        to: to.clone(),
-                        ..Default::default()
-                    });
-                if grouped {
-                    g.synthetic.insert(d.rel.clone());
-                    g.synthetic_src
-                        .insert(OutRel::of_application(d.source, d.rel));
-                } else {
-                    g.natural.insert(d.rel.clone());
-                    g.natural_src
-                        .insert(OutRel::of_application(d.source, d.rel));
-                }
+                groomed_entry(&mut by_key, from, to).add(
+                    d.rel,
+                    OutRel::of_application(d.source, d.rel),
+                    grouped,
+                );
             }
         }
     }
@@ -1345,16 +1384,7 @@ fn map(input: &Input, shared: &Shared) -> Result<Content, String> {
 /// Every entry of `key` must name a relationship that an element of the layer declares (decided on the model, before any filter).
 fn check_entries_match(key: &str, entries: &[LinkRef], input: &Input) -> Result<(), String> {
     for (n, link) in entries.iter().enumerate() {
-        let matches = input
-            .elements
-            .iter()
-            .filter(|e| e.reference == link.source)
-            .flat_map(|e| e.relationships.iter())
-            .any(|r| {
-                r.destination == link.destination
-                    && normal_label(r.label.as_deref()) == link.label()
-            });
-        if !matches {
+        if !declared(link, input) {
             let label = match link.label() {
                 Some(l) => format!("the label `{l}`"),
                 None => "no label".to_string(),
@@ -1370,23 +1400,21 @@ fn check_entries_match(key: &str, entries: &[LinkRef], input: &Input) -> Result<
 
 /// Marks the links that stand for a relationship `highlight` names: the relationship is declared by `source`, towards `destination`, with the label (none: no label).
 /// Run on the links as drawn (merged, folded), so that a grouped link is marked when any relationship it stands for is.
-fn mark_highlighted(links: &mut [OutLink], input: &Input) {
+fn mark_highlighted(links: &mut [OutLink], input: &Input, shared: &Shared) {
     if input.viewpoint != "map" || input.highlight.is_empty() {
         return;
     }
-    let named: HashSet<(String, String, Option<String>)> = map_highlight(input)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|h| {
-            let label = h.label();
-            (h.source, h.destination, label)
-        })
+    let named: HashSet<(&str, &str, Option<String>)> = shared
+        .highlight(input)
+        .iter()
+        .flat_map(|split| split.0.iter())
+        .map(|h| (h.source.as_str(), h.destination.as_str(), h.label()))
         .collect();
     for link in links.iter_mut() {
         link.highlighted = link.relationships.iter().any(|r| {
             named.contains(&(
-                r.from.clone(),
-                r.destination.clone(),
+                r.from.as_str(),
+                r.destination.as_str(),
                 normal_label(r.label.as_deref()),
             ))
         });
@@ -1414,7 +1442,7 @@ fn deployed_ids(input: &Input) -> Vec<(String, String, String)> {
     let short = |node: &str, app: &str| {
         format!(
             "{}_{}",
-            parts(node).last().copied().unwrap_or(""),
+            node.rsplit('.').next().unwrap_or(""),
             app.replace('.', "_")
         )
     };
@@ -1470,8 +1498,8 @@ fn deep(input: &Input, shared: &Shared) -> Result<(Content, Vec<String>), String
     let mut metas = Vec::new();
     for e in &input.elements {
         if e.reference == focal || is_descendant_of(&e.reference, focal) {
-            metas.extend(find_egress(shared, &e.reference)?);
-            metas.extend(find_ingress(shared, &e.reference)?);
+            metas.extend(find_links(shared, &e.reference, Direction::Egress)?);
+            metas.extend(find_links(shared, &e.reference, Direction::Ingress)?);
         }
     }
     let mut refs = vec![focal.to_string()];
@@ -1718,7 +1746,7 @@ fn deep_technology(input: &Input, shared: &Shared) -> Result<Content, String> {
         let node = known
             .get(r.as_str())
             .ok_or_else(|| format!("dangling reference: {r}"))?;
-        let node_id = parts(r).last().copied().unwrap_or("");
+        let node_id = r.rsplit('.').next().unwrap_or("");
         for app in node.applications.iter().collect::<BTreeSet<_>>() {
             if !app_known.contains_key(app.as_str()) {
                 return Err(format!("dangling application reference: {app}"));
@@ -2123,50 +2151,36 @@ fn build_in(input: &Input, shared: &Shared) -> Result<(Vec<OutItem>, Vec<OutLink
             (items, links)
         };
     let (items, mut links) = collapse(items, merge_links(links), input);
-    mark_highlighted(&mut links, input);
+    mark_highlighted(&mut links, input, shared);
     Ok(annotate(items, links, input, shared))
 }
 
 /// Flags the items that hide children of the model, and whose opening changes the view: a leaf of the view whose element
 /// has children, that is not folded. Whether opening it (`expanded`, or `opened` in the map) changes anything is asked
 /// to the view itself, so that a box is never offered when the focal element, a fold or the links make it a no-op.
+/// A cheap test (`Opening`) first answers for the boxes that cannot open anything; only the others are rebuilt.
 fn mark_expandable(items: &mut [OutItem], links: &[OutLink], input: &mut Input) {
-    let with_children: HashSet<String> = input
-        .elements
-        .iter()
-        .filter(|e| e.reference.contains('.'))
-        .map(|e| down_reference(&e.reference))
-        .collect();
-    let shown_parents: HashSet<String> = items.iter().filter_map(|i| i.parent.clone()).collect();
+    let candidates = expandable_candidates(items, input);
+    if candidates.is_empty() {
+        return;
+    }
     let map = input.viewpoint == "map";
-    // the map of the technology layer: a node that hosts applications has children to show too
-    let hosts: HashSet<String> = if applies_applications(input) {
-        input
-            .elements
-            .iter()
-            .filter(|e| !e.applications.is_empty())
-            .map(|e| e.reference.clone())
-            .collect()
-    } else {
-        HashSet::new()
-    };
-    let shown: Vec<OutItem> = items.to_vec();
+    let opening = Opening::new(input);
+    let mut shown: Option<Vec<OutItem>> = None;
     // the lists of boxes to open change from one try to the next, the elements do not
     let shared = Shared::new(&input.elements, &input.app_elements);
-    for item in items.iter_mut() {
-        if item.collapsed
-            || item.id != item.reference
-            || !(with_children.contains(&item.id) || hosts.contains(&item.id))
-            || shown_parents.contains(&item.id)
-        {
+    for index in candidates {
+        if opening.opens_nothing(&items[index].id, input) {
             continue;
         }
+        let shown = shown.get_or_insert_with(|| items.to_vec());
+        let id = items[index].id.clone();
         let opened = if map {
             &mut input.opened
         } else {
             &mut input.expanded
         };
-        opened.push(item.id.clone());
+        opened.push(id);
         let opens = build_in(input, &shared);
         let opened = if map {
             &mut input.opened
@@ -2174,7 +2188,138 @@ fn mark_expandable(items: &mut [OutItem], links: &[OutLink], input: &mut Input) 
             &mut input.expanded
         };
         opened.pop();
-        item.expandable = matches!(opens, Ok((i, l)) if i != shown || l != links);
+        items[index].expandable = matches!(opens, Ok((i, l)) if i != *shown || l != links);
+    }
+}
+
+/// The indexes of the items that could be opened: a leaf of the view, not folded, whose element has children (or hosts
+/// applications, in the map of the technology layer).
+fn expandable_candidates(items: &[OutItem], input: &Input) -> Vec<usize> {
+    let with_children: HashSet<String> = input
+        .elements
+        .iter()
+        .filter(|e| e.reference.contains('.'))
+        .map(|e| down_reference(&e.reference))
+        .collect();
+    let shown_parents: HashSet<&str> = items.iter().filter_map(|i| i.parent.as_deref()).collect();
+    // the map of the technology layer: a node that hosts applications has children to show too
+    let applications = applies_applications(input);
+    let hosts: HashSet<&str> = if applications {
+        input
+            .elements
+            .iter()
+            .filter(|e| !e.applications.is_empty())
+            .map(|e| e.reference.as_str())
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    items
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| {
+            !item.collapsed
+                && item.id == item.reference
+                && (with_children.contains(&item.id) || hosts.contains(item.id.as_str()))
+                && !shown_parents.contains(item.id.as_str())
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
+/// What decides, without building the view, that opening a box changes nothing. It answers "nothing" or "cannot say",
+/// never "something": a box it cannot decide is rebuilt with the box opened.
+struct Opening {
+    map: bool,
+    /// the map of the technology layer that draws applications on the nodes: a node that hosts some draws them once open
+    hosts: HashSet<String>,
+    /// not the map, the layer of the application: the boxes that are a strict ancestor of an end of a relationship
+    above_ends: Option<HashSet<String>>,
+}
+
+impl Opening {
+    fn new(input: &Input) -> Self {
+        let map = input.viewpoint == "map";
+        let hosts = if applies_applications(input) {
+            input
+                .elements
+                .iter()
+                .filter(|e| !e.applications.is_empty())
+                .map(|e| e.reference.clone())
+                .collect()
+        } else {
+            HashSet::new()
+        };
+        // the grooming of the links is the only reader of `expanded`, and it brings an end down to the box only when the end is inside it;
+        // the technology layer also has the dependencies of its nodes, which are not looked at here
+        let above_ends = (!map && input.layer != "technology").then(|| {
+            let mut above = HashSet::new();
+            for e in &input.elements {
+                for end in std::iter::once(&e.reference)
+                    .chain(e.relationships.iter().map(|r| &r.destination))
+                {
+                    let mut rest = end.as_str();
+                    while let Some(i) = rest.rfind('.') {
+                        rest = &rest[..i];
+                        if !above.insert(rest.to_string()) {
+                            break;
+                        }
+                    }
+                }
+            }
+            above
+        });
+        Opening {
+            map,
+            hosts,
+            above_ends,
+        }
+    }
+
+    fn opens_nothing(&self, id: &str, input: &Input) -> bool {
+        if self.map {
+            // the box shows its descendants once open: when each of them is hidden, the view is the same
+            !self.hosts.contains(id)
+                && input
+                    .elements
+                    .iter()
+                    .filter(|e| is_descendant_of(&e.reference, id))
+                    .all(|e| {
+                        input
+                            .hidden
+                            .iter()
+                            .any(|h| e.reference == *h || is_descendant_of(&e.reference, h))
+                    })
+        } else {
+            // the focal box, or one that contains it, is never brought down to its children
+            id == input.focal
+                || is_ancestor_of(id, &input.focal)
+                || self.above_ends.as_ref().is_some_and(|a| !a.contains(id))
+        }
+    }
+}
+
+/// The marks of `mark_expandable` as they were before the cheap test: one rebuild per candidate. The oracle of the tests.
+#[cfg(test)]
+fn mark_expandable_by_rebuild(items: &mut [OutItem], links: &[OutLink], input: &mut Input) {
+    let shown: Vec<OutItem> = items.to_vec();
+    let shared = Shared::new(&input.elements, &input.app_elements);
+    let map = input.viewpoint == "map";
+    for index in expandable_candidates(items, input) {
+        let opened = if map {
+            &mut input.opened
+        } else {
+            &mut input.expanded
+        };
+        opened.push(items[index].id.clone());
+        let opens = build_in(input, &shared);
+        let opened = if map {
+            &mut input.opened
+        } else {
+            &mut input.expanded
+        };
+        opened.pop();
+        items[index].expandable = matches!(opens, Ok((i, l)) if i != shown || l != links);
     }
 }
 
@@ -2289,6 +2434,57 @@ pub fn quiet_json(input: &str) -> String {
     result.unwrap_or_else(|e| serde_json::json!({ "error": e }).to_string())
 }
 
+/// One view of a prepared input: build it, mark the boxes that can open (but for the deep viewpoint), add the stereotypes. `compute` and `compute_many` both go
+/// through it, so that the two cannot say different things for the same input. An error is the one of `build`.
+fn view_of(input: &mut Input, warnings: Vec<String>) -> Result<Output, String> {
+    let (mut items, links) = build(input)?;
+    if input.viewpoint != "deep" {
+        #[cfg(test)]
+        let mut by_rebuild = items.clone();
+        mark_expandable(&mut items, &links, input);
+        #[cfg(test)]
+        {
+            mark_expandable_by_rebuild(&mut by_rebuild, &links, input);
+            let marks = |v: &[OutItem]| v.iter().map(|i| i.expandable).collect::<Vec<_>>();
+            assert_eq!(
+                marks(&items),
+                marks(&by_rebuild),
+                "the cheap test and the rebuild mark different boxes"
+            );
+        }
+    }
+    add_stereotypes(&mut items, input);
+    let dropped = dropped_entries(input);
+    Ok(Output {
+        version: CONTRACT_VERSION,
+        items,
+        links,
+        warnings,
+        dropped,
+    })
+}
+
+/// The entries `lenient_links` left out of a map (the view was built, so the entries are readable); none when nothing was dropped.
+fn dropped_entries(input: &Input) -> Option<Dropped> {
+    if input.viewpoint != "map" || !input.lenient_links {
+        return None;
+    }
+    let dropped = Dropped {
+        links: map_links(input).map(|s| s.1).unwrap_or_default(),
+        highlight: map_highlight(input).map(|s| s.1).unwrap_or_default(),
+    };
+    (!dropped.links.is_empty() || !dropped.highlight.is_empty()).then_some(dropped)
+}
+
+/// The text of an error, with the entries of the lists the map could not find when it is the view that failed.
+fn error_text(error: &str, dangling: &[String]) -> String {
+    let mut out = serde_json::json!({ "error": error });
+    if !dangling.is_empty() {
+        out["dangling"] = serde_json::json!(dangling);
+    }
+    out.to_string()
+}
+
 pub fn compute_json(input: &str) -> String {
     // the entries of `pinned`, `opened` and `hidden` that the map cannot find, when it fails on one of them (see `dangling_in_lists`)
     let mut dangling: Vec<String> = Vec::new();
@@ -2296,30 +2492,67 @@ pub fn compute_json(input: &str) -> String {
         .map_err(|e| format!("invalid input: {e}"))
         .and_then(|mut input| {
             let warnings = prepare(&mut input)?;
-            let (mut items, links) = build(&input).inspect_err(|_| {
+            view_of(&mut input, warnings).inspect_err(|_| {
                 dangling = dangling_in_lists(&input);
-            })?;
-            if input.viewpoint != "deep" {
-                mark_expandable(&mut items, &links, &mut input);
-            }
-            add_stereotypes(&mut items, &input);
-            Ok(Output {
-                version: CONTRACT_VERSION,
-                items,
-                links,
-                warnings,
             })
         })
         .and_then(|out| {
             serde_json::to_string(&out).map_err(|e| format!("cannot write the view: {e}"))
         });
-    result.unwrap_or_else(|e| {
-        let mut out = serde_json::json!({ "error": e });
-        if !dangling.is_empty() {
-            out["dangling"] = serde_json::json!(dangling);
-        }
-        out.to_string()
-    })
+    result.unwrap_or_else(|e| error_text(&e, &dangling))
+}
+
+/// What a request of `compute_many` may name: the element and the viewpoint; each is the one of the input when it says none. Any other key is refused, so the
+/// fields a request can change grow only on purpose.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ManyRequest {
+    #[serde(default, deserialize_with = "null_as_default")]
+    focal: Option<String>,
+    #[serde(default, deserialize_with = "null_as_default")]
+    viewpoint: Option<String>,
+}
+
+/// Several views of one model (the seventh entry point; additive, the number stays 5): the input of `compute`, whose `viewpoint` and `focal` are the defaults of
+/// each request, and `requests: [{focal?, viewpoint?}]`. The input is read once, the `change`s are checked once and the facet is applied once; then the view of each request is what `compute` answers for the input with that `viewpoint` and `focal`
+/// (`{version, items, links, warnings}`, or `{error}` with `dangling` for a map), in the order given. An input that cannot be read, a `change` that is not
+/// a word, a facet that fails and a `requests` that is missing or holds another key than the two are the one top-level `{error}`.
+pub fn compute_many_json(input: &str) -> String {
+    let result = serde_json::from_str::<serde_json::Value>(input)
+        .map_err(|e| format!("invalid input: {e}"))
+        .and_then(|mut value| {
+            let requests = value
+                .as_object_mut()
+                .and_then(|object| object.remove("requests"))
+                .ok_or_else(|| "invalid input: missing field `requests`".to_string())?;
+            let requests = serde_json::from_value::<Vec<ManyRequest>>(requests)
+                .map_err(|e| format!("invalid input: {e}"))?;
+            let mut input = serde_json::from_value::<Input>(value)
+                .map_err(|e| format!("invalid input: {e}"))?;
+            let warnings = prepare(&mut input)?;
+            let default_viewpoint = input.viewpoint.clone();
+            let default_focal = input.focal.clone();
+            let mut views: Vec<String> = Vec::with_capacity(requests.len());
+            for request in requests {
+                input.viewpoint = request
+                    .viewpoint
+                    .unwrap_or_else(|| default_viewpoint.clone());
+                input.focal = request.focal.unwrap_or_else(|| default_focal.clone());
+                let view = view_of(&mut input, warnings.clone())
+                    .map_err(|e| (e, dangling_in_lists(&input)))
+                    .and_then(|out| {
+                        serde_json::to_string(&out)
+                            .map_err(|e| (format!("cannot write the view: {e}"), Vec::new()))
+                    })
+                    .unwrap_or_else(|(e, dangling)| error_text(&e, &dangling));
+                views.push(view);
+            }
+            Ok(format!(
+                "{{\"version\":{CONTRACT_VERSION},\"views\":[{}]}}",
+                views.join(",")
+            ))
+        });
+    result.unwrap_or_else(|e| error_text(&e, &[]))
 }
 
 /// The entries of `pinned`, `opened` and `hidden` (in this order, each once) that are not elements of the layer, when the
@@ -2339,8 +2572,9 @@ fn dangling_in_lists(input: &Input) -> Vec<String> {
     // the ends of the links come after the three lists; an input whose links cannot be read has none to list
     let ends: Vec<String> = map_links(input)
         .unwrap_or_default()
+        .0
         .into_iter()
-        .chain(map_highlight(input).unwrap_or_default())
+        .chain(map_highlight(input).unwrap_or_default().0)
         .flat_map(|l| [l.source, l.destination])
         .collect();
     input
@@ -2388,55 +2622,27 @@ unsafe fn respond(ptr: *const u8, len: usize, f: fn(&str) -> String) -> usize {
     }
 }
 
-/// The viewpoint kernel: see `compute_json`.
-///
-/// # Safety
-///
-/// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
-#[no_mangle]
-pub unsafe extern "C" fn compute(ptr: *const u8, len: usize) -> usize {
-    respond(ptr, len, compute_json)
+/// Defines an entry point that reads its input through `respond`: the summary is the first line of its doc, the `# Safety` section is the same for all.
+macro_rules! export {
+    ($summary:literal $name:ident $f:ident) => {
+        #[doc = $summary]
+        ///
+        /// # Safety
+        ///
+        /// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
+        #[no_mangle]
+        pub unsafe extern "C" fn $name(ptr: *const u8, len: usize) -> usize {
+            respond(ptr, len, $f)
+        }
+    };
 }
 
-/// The facets: see `apply_facet_json`.
-///
-/// # Safety
-///
-/// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
-#[no_mangle]
-pub unsafe extern "C" fn apply_facet(ptr: *const u8, len: usize) -> usize {
-    respond(ptr, len, apply_facet_json)
-}
-
-/// The comparison of two plateaus: see `compare_json`.
-///
-/// # Safety
-///
-/// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
-#[no_mangle]
-pub unsafe extern "C" fn compare(ptr: *const u8, len: usize) -> usize {
-    respond(ptr, len, compare_json)
-}
-
-/// Which elements have nothing to draw (contract 5, issue #81): see `quiet_json`.
-///
-/// # Safety
-///
-/// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
-#[no_mangle]
-pub unsafe extern "C" fn quiet(ptr: *const u8, len: usize) -> usize {
-    respond(ptr, len, quiet_json)
-}
-
-/// The patches of a plateau: see `apply_patches_json`.
-///
-/// # Safety
-///
-/// `ptr` must point to `len` bytes that the caller owns and can read for the whole call (the buffer of `alloc`).
-#[no_mangle]
-pub unsafe extern "C" fn apply_patches(ptr: *const u8, len: usize) -> usize {
-    respond(ptr, len, apply_patches_json)
-}
+export! { "The viewpoint kernel: see `compute_json`." compute compute_json }
+export! { "The facets: see `apply_facet_json`." apply_facet apply_facet_json }
+export! { "The comparison of two plateaus: see `compare_json`." compare compare_json }
+export! { "Which elements have nothing to draw (contract 5, issue #81): see `quiet_json`." quiet quiet_json }
+export! { "Several views of one model (contract 5, additive): see `compute_many_json`." compute_many compute_many_json }
+export! { "The patches of a plateau: see `apply_patches_json`." apply_patches apply_patches_json }
 
 /// The seven state words (contract 5): see `states_json`. The input is not read (not even checked to be UTF-8), so it takes the same two arguments as
 /// the other entry points and any caller may send anything.
@@ -2469,6 +2675,12 @@ mod abi_tests;
 
 #[cfg(test)]
 mod change_tests;
+
+#[cfg(test)]
+mod lenient_tests;
+
+#[cfg(test)]
+mod many_tests;
 
 #[cfg(test)]
 mod patch_tests;

@@ -65,6 +65,29 @@ class KernelContractViolationsTest {
         }
     }
 
+    /** What {@code create} says after {@code prefetch} got {@code many} for the whole request, and {@code compute} says no. */
+    private String failureAfterPrefetch(String many) {
+        val workspace = workspace();
+        val view = ResourceFixtures.createDeepViewBuilder("v", "sys_a").layer(View.Layer.APPLICATION).build();
+        val factory = viewpointServiceRepository.get("deep").createViewpointFactory();
+        try (val kernels = mockStatic(ViewpointKernel.class)) {
+            val kernel = mock(ViewpointKernel.class);
+            kernels.when(ViewpointKernel::getInstance).thenReturn(kernel);
+            when(kernel.computeMany(org.mockito.ArgumentMatchers.anyString())).thenReturn(many);
+            when(kernel.compute(org.mockito.ArgumentMatchers.anyString())).thenReturn(
+                "{\"error\":\"said by compute\"}"
+            );
+            factory.prefetch(workspace, java.util.List.of(view));
+            return assertThrows(ArchiCodeException.class, () -> factory.create(workspace, view)).getMessage();
+        }
+    }
+
+    @Test
+    void shouldAskForEachViewAloneWhenTheKernelRefusesTheWholeRequest() {
+        assertEquals("said by compute", failureAfterPrefetch("{\"error\":\"the whole request\"}"));
+        assertEquals("said by compute", failureAfterPrefetch("{\"views\":[]}"), "an answer that lacks a view");
+    }
+
     private static final String ITEMS_A_AND_B =
         "[{\"id\":\"a\",\"reference\":\"sys_a\",\"parent\":null},{\"id\":\"b\",\"reference\":\"sys_b\",\"parent\":null}]";
 

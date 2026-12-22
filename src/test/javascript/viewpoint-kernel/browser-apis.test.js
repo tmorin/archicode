@@ -56,10 +56,10 @@ const DENIED_STYLE = [
   ]
 ];
 
-function walk(dir, out = []) {
+function listFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
+    if (entry.isDirectory()) listFiles(full, out);
     else out.push(full);
   }
   return out;
@@ -73,7 +73,7 @@ const stripScriptComments = (text) =>
     .filter((line) => !/^\s*\/\//.test(line))
     .join('\n');
 
-const files = walk(SRC);
+const files = listFiles(SRC);
 const scripts = files.filter((f) => /\.(m?js)$/.test(f));
 const read = (f) => fs.readFileSync(f, 'utf8');
 

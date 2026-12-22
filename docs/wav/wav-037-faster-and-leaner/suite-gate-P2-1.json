@@ -1,0 +1,14 @@
+{
+  "command": "JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) flock /tmp/archicode-gate.lock scripts/bench.sh --base-tag archicode-0.28.0",
+  "cwd": ".",
+  "duration_s": 292,
+  "exit_code": 0,
+  "finished": "2026-12-21T07:39:11Z",
+  "log": "/tmp/run-management-suite-suite-gate-P2-1-97da633b.log",
+  "pid": 1853547,
+  "started": "2026-12-21T07:34:19Z",
+  "started_epoch": 1797838459.1860356,
+  "state": "finished",
+  "tree": "030863db02b5e7df44d0ee6137566575afb8c0ad",
+  "tree_before": "030863db02b5e7df44d0ee6137566575afb8c0ad"
+}

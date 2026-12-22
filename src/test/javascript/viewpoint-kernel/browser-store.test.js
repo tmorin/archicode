@@ -20,16 +20,13 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
-const vm = require('node:vm');
-const { createApp, fakeIndexedDB, waitFor } = require('./harness');
+const { createApp, fakeIndexedDB, waitFor, plain, run } = require('./harness');
 
 const DB = 'archicode-browser-workspaces';
 const FIRST_DB = 'archicode-standalone-editor';
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const sha = (bytes) => crypto.createHash('sha256').update(Buffer.from(bytes)).digest('hex');
 const shaOfText = (text) => sha(Buffer.from(text, 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value)); // for summaries and records without bytes; never for a file record
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** A page of the editor with the host's File and a navigator.storage stub, on the given IndexedDB (its own when none). */
@@ -67,10 +64,10 @@ async function listed(handle) {
   return out;
 }
 
-async function walk(handle, prefix = '') {
+async function hashesOf(handle, prefix = '') {
   const out = {};
   for await (const [name, entry] of handle.entries()) {
-    if (entry.kind === 'directory') Object.assign(out, await walk(entry, prefix + name + '/'));
+    if (entry.kind === 'directory') Object.assign(out, await hashesOf(entry, prefix + name + '/'));
     else out[prefix + name] = sha(await (await entry.getFile()).arrayBuffer());
   }
   return out;
@@ -459,8 +456,8 @@ test('two workspaces do not see each other, and an id that begins like another i
   const b = await create(sb, 'Beta', { 'same.yaml': 'beta' });
   const rootA = rootOf(sb, a);
   const rootB = rootOf(sb, b);
-  assert.deepEqual(Object.keys(await walk(rootA)).sort(), ['only-a.yaml', 'same.yaml']);
-  assert.deepEqual(Object.keys(await walk(rootB)), ['same.yaml']);
+  assert.deepEqual(Object.keys(await hashesOf(rootA)).sort(), ['only-a.yaml', 'same.yaml']);
+  assert.deepEqual(Object.keys(await hashesOf(rootB)), ['same.yaml']);
   const writable = await (await rootA.getFileHandle('same.yaml')).createWritable();
   await writable.write('alpha edited');
   await writable.close();

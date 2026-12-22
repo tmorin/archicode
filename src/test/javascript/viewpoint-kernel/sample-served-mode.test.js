@@ -14,8 +14,7 @@
 // Run with: node --test src/test/javascript/viewpoint-kernel/sample-served-mode.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp, fakeIndexedDB, waitFor } = require('./harness');
+const { createApp, fakeIndexedDB, waitFor, run } = require('./harness');
 const { TOKEN, fakeServer } = require('./served-fake');
 
 const FDB = 'archicode-standalone-editor';
@@ -28,7 +27,6 @@ const SAMPLE_FILES = {
   'manifests/app.s2.yaml': SYSTEM('s2', 'S2')
 };
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const codec = createApp();
 function bundleTextOf(files) {
   const list = Object.entries(files).map(([file, text]) => ({
@@ -39,7 +37,7 @@ function bundleTextOf(files) {
 }
 
 /** A click on an element with this action, as the delegated handler of the page gets it. */
-function click(sandbox, action, workspace) {
+function clickAction(sandbox, action, workspace) {
   const attributes = { 'data-action': action };
   if (workspace !== undefined) attributes['data-workspace-id'] = workspace;
   const element = { getAttribute: (name) => (name in attributes ? attributes[name] : null) };
@@ -91,7 +89,7 @@ test('opening the sample, an edit saved, an export, a reset and the way back sen
   const treeBefore = server.treeHash();
   const mark = server.requests.length;
 
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   const opened = workspaceRecords(idb);
   assert.equal(opened.length, 1);
@@ -112,12 +110,12 @@ test('opening the sample, an edit saved, an export, a reset and the way back sen
     'saved in the browser'
   );
 
-  click(sandbox, 'workspace-export');
+  clickAction(sandbox, 'workspace-export');
   await waitFor(() => box.downloads.length === 1, 'the export');
   assert.equal(box.downloads[0].fileName, 'brightcart-bundle.yaml');
 
-  click(sandbox, 'workspace-ask-reset');
-  click(sandbox, 'workspace-confirm-reset');
+  clickAction(sandbox, 'workspace-ask-reset');
+  clickAction(sandbox, 'workspace-confirm-reset');
   await waitFor(
     () =>
       browserWorkspaceOpen(sandbox) &&
@@ -134,7 +132,7 @@ test('opening the sample, an edit saved, an export, a reset and the way back sen
   );
 
   const back = server.requests.length;
-  click(sandbox, 'back-to-served-folder');
+  clickAction(sandbox, 'back-to-served-folder');
   await waitFor(() => servedFolderOpen(sandbox), 'the served folder');
   assert.ok(fsRequests(server, back).length > 0, 'the served folder is read again');
   const writes = server.requests.filter((r) => r.method !== 'GET');
@@ -150,7 +148,7 @@ test('choosing the sample with unsaved changes asks the confirm of Back to the s
   const mark = server.requests.length;
 
   box.answer = false;
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(box.confirms.length, 1, 'asked once');
   assert.match(box.confirms[0], /unsaved/);
@@ -160,7 +158,7 @@ test('choosing the sample with unsaved changes asks the confirm of Back to the s
   assert.ok(sandbox.hasUnsavedChanges(), 'with its edit');
 
   box.answer = true;
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   assert.equal(box.confirms.length, 2);
   assert.deepEqual(
@@ -174,31 +172,31 @@ test('a typed draft counts as unsaved for the confirm, and nothing pending asks 
   const draft = await served();
   run(draft.sandbox, 'draftTyped = true');
   draft.box.answer = false;
-  click(draft.sandbox, 'workspace-open-sample');
+  clickAction(draft.sandbox, 'workspace-open-sample');
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(draft.box.confirms.length, 1, 'asked for a typed draft');
   assert.equal(workspaceRecords(draft.idb).length, 0);
   assert.ok(servedFolderOpen(draft.sandbox));
 
   const clear = await served();
-  click(clear.sandbox, 'workspace-open-sample');
+  clickAction(clear.sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(clear.sandbox), 'the sample to open');
   assert.equal(clear.box.confirms.length, 0, 'nothing pending, no question');
 });
 
 test('Back to the served folder asks the confirm for unsaved edits of the sample and keeps them when refused', async () => {
   const { sandbox, box } = await served();
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   rename(sandbox, 's1', 'Edited');
   box.answer = false;
-  click(sandbox, 'back-to-served-folder');
+  clickAction(sandbox, 'back-to-served-folder');
   await new Promise((resolve) => setTimeout(resolve, 30));
   assert.equal(box.confirms.length, 1);
   assert.ok(browserWorkspaceOpen(sandbox), 'still in the sample');
   assert.ok(sandbox.hasUnsavedChanges());
   box.answer = true;
-  click(sandbox, 'back-to-served-folder');
+  clickAction(sandbox, 'back-to-served-folder');
   await waitFor(() => servedFolderOpen(sandbox), 'the served folder');
   assert.equal(sandbox.hasUnsavedChanges(), false, 'the state of the sample is dropped');
 });
@@ -210,7 +208,7 @@ test('the close slot follows workspaceIsServedFolder(): nothing for the served f
   let bar = sandbox.renderTopPanelHtml();
   assert.doesNotMatch(bar, /close-folder|back-to-served-folder/, 'there is no other folder to close');
 
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   assert.equal(sandbox.isServedByArchiCode(), true, 'the page still has a server');
   assert.equal(sandbox.workspaceIsServedFolder(), false, 'what is open is not its folder');
@@ -223,7 +221,7 @@ test('the help sentence follows workspaceIsServedFolder(): the served folder, th
   const { sandbox } = await served();
   run(sandbox, 'helpOpen = true');
   assert.match(sandbox.renderHelpMenuHtml(), /folder served by <code>archicode editor serve<\/code>/);
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   run(sandbox, 'helpOpen = true');
   const help = sandbox.renderHelpMenuHtml();
@@ -234,7 +232,7 @@ test('the help sentence follows workspaceIsServedFolder(): the served folder, th
 test('the other nine reads of isServedByArchiCode() stay as they were while the sample is open: folder access, no list, no remembered folder, no card', async () => {
   const { server, idb, sandbox } = await served();
   const foldersBefore = JSON.stringify(idb.dump(FDB));
-  click(sandbox, 'workspace-open-sample');
+  clickAction(sandbox, 'workspace-open-sample');
   await waitFor(() => browserWorkspaceOpen(sandbox), 'the sample to open');
   const mark = server.requests.length;
 

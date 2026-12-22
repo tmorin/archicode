@@ -6,14 +6,12 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { openFixture } = require('./harness');
-const vm = require('node:vm');
+const { openFixture, plain, run } = require('./harness');
 const { readPage } = require('./editor-files');
+const { fakeLayout } = require('./library-page');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
 const NONE = { kind: 'none', key: null, mode: 'view' };
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const linkSelection = (from, to, extra) =>
   Object.assign({ kind: 'link', key: from + ' -> ' + to, from, to, layer: 'application', mode: 'view' }, extra);
 const functionSource = (name) =>
@@ -21,27 +19,6 @@ const functionSource = (name) =>
     HTML.indexOf('function ' + name + '('),
     HTML.indexOf('\nfunction ', HTML.indexOf('function ' + name + '(') + 1)
   );
-
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
 
 /** Two links from `a` to `b` (twins), one back, and one from `a` to `c`: four links, three pairs. */
 function drawnWithTwins(sandbox) {

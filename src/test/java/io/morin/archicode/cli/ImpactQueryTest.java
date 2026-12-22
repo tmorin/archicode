@@ -7,12 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.MapperFactory;
+import io.morin.archicode.cli.CliHarness.Result;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
@@ -37,24 +34,10 @@ class ImpactQueryTest {
     @Inject
     MapperFactory mapperFactory;
 
-    private record Result(int exit, String out, String err) {}
-
     private Result run(String workspace, String... args) {
         val all = new ArrayList<String>(List.of("query", "impact", "-w", workspace));
         all.addAll(List.of(args));
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(all.toArray(String[]::new));
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
+        return CliHarness.run(factory, errorOutput, all.toArray(String[]::new));
     }
 
     @SneakyThrows

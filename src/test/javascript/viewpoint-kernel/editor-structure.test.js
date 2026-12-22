@@ -9,8 +9,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run } = require('./harness');
+const { openLayered: openWorkspace } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 const { click } = require('./library-page');
 const { loadStylesheet } = require('./stylesheet');
@@ -21,31 +21,20 @@ const LAYERED = path.join(BRIGHTCART, 'layered');
 const COMPARISONS = new Map(
   JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'expected', 'comparisons.json'), 'utf8')).map((c) => [c.id, c])
 );
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 async function openLayered() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, null, null, { handle, name: 'layered', check: true });
   return { sandbox, state };
 }
 
 async function openFiles(files, settings) {
-  const mem = memFolder(
-    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files)
+  const { sandbox, state, mem } = await openWorkspace(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files),
+    {}
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
   return { sandbox, state, mem };
 }
 
@@ -575,12 +564,12 @@ test('a workspace with no other plateau has the Plateaus page too: baseline alon
 });
 
 test('a workspace with settings.plateaus opens no page: it is refused with the one sentence, so there is no list of plateaus to show and no selector', async () => {
-  const mem = memFolder({ '.archicode.yaml': 'settings:\n  plateaus: []\n' });
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+  const { sandbox, state } = await openWorkspace(
+    createApp,
+    memFolder,
+    { '.archicode.yaml': 'settings:\n  plateaus: []\n' },
+    { kernel: false }
+  );
   assert.match(state.fatalError, /^Could not read\/parse \.archicode\.yaml: `settings\.plateaus` no longer exists/);
   assert.equal(state.workspace, null);
   assert.doesNotMatch(sandbox.renderShellHtml(), /id="plateau-band"|data-action="set-plateau"|id="page-tabs"/);
@@ -646,14 +635,7 @@ test('the layered Brightcart with two stories and a view added to the ones it sh
     'stories/story.seller.yaml': story('seller_story', 'seller'),
     'stories/view.cart.yaml': VIEW('cart_view', 'commerce.cart')
   });
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, memFolder, files, { name: 'layered', check: true });
   assert.deepEqual(Array.from(state.plateauTree.ids), ['baseline', 'inhouse', 'marketplace', 'saas']);
   for (const drawn of state.plateauTree.ids) {
     sandbox.drawPlateau(drawn);

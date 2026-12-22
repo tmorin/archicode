@@ -6,12 +6,10 @@
 // Everything is invented (a ferry company). Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
-const vm = require('node:vm');
+const { createApp, plain, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
+const { openLayered } = require('./layered-folders');
 
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const SYSTEM = (id, extra, plateau) =>
   'header:\n  kind: "archicode.morin.io/system"\n' +
   (plateau ? '  plateau: ' + plateau + '\n' : '') +
@@ -61,23 +59,19 @@ const FERRY = {
   'latest/app.ferry.pier.yaml': CONTAINER('pier', 'ferry', 'latest')
 };
 
-async function open(files, settings) {
-  const mem = memFolder(
-    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files)
+async function openFolder(files, settings) {
+  return openLayered(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files),
+    {}
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  return { sandbox, state, mem };
 }
 
 const stepsOf = (sandbox, id) => sandbox.findStory(id).steps;
 
 test('a step that names a plateau that is none, or that compares a plateau with itself, is told; `against` alone is read', async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',
@@ -114,7 +108,7 @@ test('a step that names a plateau that is none, or that compares a plateau with 
 });
 
 test('a workspace with no plateau refuses a step that names one, in the story and nowhere else', async () => {
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     'app.ferry.yaml': SYSTEM('ferry'),
     'story.tour.yaml': STORY(
       'tour',
@@ -133,7 +127,7 @@ test('a workspace with no plateau refuses a step that names one, in the story an
 });
 
 test('the stories of .archicode.yaml are looked at too', async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     FERRY,
     'settings:\n  manifests:\n    paths: ["./**"]\nstories:\n  - id: old\n    steps:\n      - viewpoint: overview\n        properties:\n          element: ferry\n        at: nowhere\n'
   );
@@ -143,7 +137,7 @@ test('the stories of .archicode.yaml are looked at too', async () => {
 });
 
 test("a step is looked at in its own plateau: a name that plateau lacks says so, a name that only the step's plateau has does not fail it", async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'view.dock.yaml': VIEW('dock_view', 'ferry.dock'),
       'view.office.yaml': VIEW('office_view', 'ferry.office'),
@@ -193,7 +187,7 @@ test('a plateau the kernel refuses cannot be drawn: a step told at it, or compar
       '  patches:\n    - operator: SET\n      target: nope\n      field: name\n      value: x\n'
     )
   });
-  const { sandbox } = await open(
+  const { sandbox } = await openFolder(
     Object.assign(files, {
       'story.tour.yaml': STORY(
         'tour',
@@ -217,7 +211,7 @@ test('the story editor writes `at` and `against` in the step, and takes them out
     'tour',
     '    # the first look\n    - viewpoint: overview\n      properties:\n        element: ferry\n      text: Hello\n'
   );
-  const { sandbox, state, mem } = await open(Object.assign({}, FERRY, { 'story.tour.yaml': text }));
+  const { sandbox, state, mem } = await openFolder(Object.assign({}, FERRY, { 'story.tour.yaml': text }));
   const file = () => state.manifestFiles.find((f) => f.relPath === 'story.tour.yaml');
   assert.equal(sandbox.setStepPlateau('tour', 0, 'at', 'later'), true);
   assert.equal(sandbox.setStepPlateau('tour', 0, 'against', 'baseline'), true);
@@ -240,7 +234,7 @@ test('the story editor writes `at` and `against` in the step, and takes them out
 });
 
 test('the story editor lists the plateaus, and the plateau a step names that does not exist, flagged', async () => {
-  const { sandbox } = await open(
+  const { sandbox } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',
@@ -259,7 +253,7 @@ test('the story editor lists the plateaus, and the plateau a step names that doe
   );
   assert.match(html, /The plateau “lost” is not a plateau of this workspace\./);
   // a workspace with no plateau offers none, unless the step already names one
-  const flat = await open({
+  const flat = await openFolder({
     'app.ferry.yaml': SYSTEM('ferry'),
     'story.tour.yaml': STORY('tour', '    - viewpoint: overview\n      properties:\n        element: ferry\n')
   });
@@ -267,7 +261,7 @@ test('the story editor lists the plateaus, and the plateau a step names that doe
 });
 
 test("keeping a step's own view as a named view keeps the plateaus of the step", async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',
@@ -308,7 +302,7 @@ const TOUR = STORY(
 );
 
 test('a step is drawn in its plateau and, with `against`, as a comparison; a step that names none is drawn as the reader had it', async () => {
-  const { sandbox, state } = await open(Object.assign({}, FERRY, { 'story.tour.yaml': TOUR }));
+  const { sandbox, state } = await openFolder(Object.assign({}, FERRY, { 'story.tour.yaml': TOUR }));
   sandbox.drawPlateau('latest');
   assert.deepEqual(drawing(state), { plateau: 'latest', against: null, mode: null });
 
@@ -362,7 +356,7 @@ test('a step is drawn in its plateau and, with `against`, as a comparison; a ste
 });
 
 test('a plateau chosen on the band in the middle of a story is the new home of the steps that name none, and "Back to this step" draws the step again', async () => {
-  const { sandbox, state } = await open(Object.assign({}, FERRY, { 'story.tour.yaml': TOUR }));
+  const { sandbox, state } = await openFolder(Object.assign({}, FERRY, { 'story.tour.yaml': TOUR }));
   sandbox.goToStoryStep('tour', 1);
   assert.equal(drawing(state).plateau, 'later');
   sandbox.drawPlateau('latest'); // the reader draws another plateau
@@ -381,7 +375,7 @@ test('a plateau chosen on the band in the middle of a story is the new home of t
 });
 
 test('a step that names a plateau that is none draws nothing else, and the story is told in a workspace with no plateau as it was', async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',
@@ -396,7 +390,7 @@ test('a step that names a plateau that is none draws nothing else, and the story
     sandbox.renderStoryBarHtml(),
     /cannot be shown: The plateau “lates” is not a plateau of this workspace\./
   );
-  const flat = await open({
+  const flat = await openFolder({
     'app.ferry.yaml': SYSTEM('ferry'),
     'story.tour.yaml': STORY('tour', '    - viewpoint: overview\n      properties:\n        element: ferry\n')
   });
@@ -411,14 +405,8 @@ test('the example of the manual (domain_plateaus) tells a story with steps at pl
   const path = require('node:path');
   const { makeDirHandle } = require('./harness');
   const dir = path.resolve(__dirname, '../../../doc/examples/domain_plateaus');
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(dir);
-  state.folder = { handle, name: 'domain_plateaus' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'domain_plateaus', check: true });
   const story = sandbox.findStory('migration');
   const steps = sandbox.storySteps(story);
   assert.equal(steps.length, 4);
@@ -450,7 +438,7 @@ test('the example of the manual (domain_plateaus) tells a story with steps at pl
 test('a story kept in .archicode.yaml is repaired in the page: the mistake it told goes with the edit, and a workspace with no plateau says the steps apart from the names', async () => {
   const settings =
     'settings:\n  manifests:\n    paths: ["./**"]\nstories:\n  - id: old\n    steps:\n      - viewpoint: overview\n        properties:\n          element: ferry\n        at: gone\n';
-  const { sandbox, state } = await open(FERRY, settings);
+  const { sandbox, state } = await openFolder(FERRY, settings);
   assert.equal(sandbox.entryProblemsOf(state.workspace.settings).length, 1);
   assert.equal(sandbox.setStepPlateau('old', 0, 'at', 'later'), true);
   assert.deepEqual(
@@ -460,7 +448,7 @@ test('a story kept in .archicode.yaml is repaired in the page: the mistake it to
   );
   assert.equal(state.workspace.settingsDirty, true);
   // a workspace that has no plateau: the band is shown, and says what is wrong with the steps, not that an element exists in no plateau
-  const flat = await open({
+  const flat = await openFolder({
     'app.ferry.yaml': SYSTEM('ferry'),
     'story.tour.yaml': STORY(
       'tour',
@@ -474,7 +462,7 @@ test('a story kept in .archicode.yaml is repaired in the page: the mistake it to
 });
 
 test('an item with no value in the steps takes no number, and a plateau written as a number or a word is read as the text it is', async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',
@@ -488,7 +476,7 @@ test('an item with no value in the steps takes no number, and a plateau written 
 });
 
 test('a tree that is wrong draws baseline only: a step told there is fine, a step told elsewhere, or compared, says why', async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'lates/plateau.yaml': PLATEAU('lates', 'nowhere'),
       'story.tour.yaml': STORY(
@@ -507,7 +495,7 @@ test('a tree that is wrong draws baseline only: a step told there is fine, a ste
 });
 
 test("a step that cannot be drawn does not take the story's home away: a plateau the reader draws after it is the home of the next steps", async () => {
-  const { sandbox, state } = await open(
+  const { sandbox, state } = await openFolder(
     Object.assign({}, FERRY, {
       'story.tour.yaml': STORY(
         'tour',

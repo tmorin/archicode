@@ -10,14 +10,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const vm = require('node:vm');
-const { FIXTURE, createApp, fakeIndexedDB, makeDirHandle, waitFor } = require('./harness');
+const { FIXTURE, createApp, fakeIndexedDB, makeDirHandle, waitFor, plain, run } = require('./harness');
 const { readPage } = require('./editor-files');
 
 const DB = 'archicode-standalone-editor';
 const MANIFEST = 'header:\n  kind: archicode.morin.io/system\ncontent:\n  id: s1\n  name: S1\n';
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value)); // the page's arrays and objects are of another realm
 const html = (sandbox) => run(sandbox, "document.getElementById('app').innerHTML");
 const records = (idb) => (idb.dump(DB) || { stores: { handles: {} } }).stores.handles;
 const folderRecords = (idb) =>

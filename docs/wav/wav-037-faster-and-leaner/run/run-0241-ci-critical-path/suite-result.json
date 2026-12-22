@@ -1,0 +1,14 @@
+{
+  "command": "export JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) && ./mvnw test-compile pmd:check && ./mvnw verify -DskipITs=false && npm run test:unit && npm run format:check && npm run lint",
+  "cwd": ".",
+  "duration_s": 1415,
+  "exit_code": 0,
+  "finished": "2026-12-20T17:40:25Z",
+  "log": "/tmp/run-management-suite-suite-result-ce96a64c.log",
+  "pid": 4000384,
+  "started": "2026-12-20T17:16:51Z",
+  "started_epoch": 1797787011.0972726,
+  "state": "finished",
+  "tree": "12dc2b9df2fe3f339e78d8683fa2163e53d2103c",
+  "tree_before": "12dc2b9df2fe3f339e78d8683fa2163e53d2103c"
+}

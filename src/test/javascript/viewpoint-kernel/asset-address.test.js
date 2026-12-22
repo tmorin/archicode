@@ -2,10 +2,7 @@
 // assetAddress(name) reads the <meta name="archicode-asset:NAME"> of the page; loadElk() gives null when there is none.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
+const { createApp, run } = require('./harness');
 
 /** A page whose document holds the given metas (name -> content) and the given base address. */
 function pageWith(metas, baseURI) {

@@ -27,7 +27,8 @@ function stepHighlightSentence(step) {
   const asked = linkEntriesOf(view.properties.highlight, 'highlight').entries;
   if (!asked.length || !AppState.index) return '';
   const index = AppState.index.application;
-  const shown = drawnLinkEntries(asked, [index, AppState.baseline && AppState.baseline.index.application]);
+  const models = [index, AppState.baseline && AppState.baseline.index.application].filter(Boolean);
+  const shown = asked.filter((entry) => models.some((model) => linkEntryExists(entry, model)));
   if (!shown.length) return '';
   const nameOf = (reference) => {
     const record = index.get(reference) || (AppState.baseline && AppState.baseline.index.application.get(reference));

@@ -9,6 +9,9 @@ const REPO = path.resolve(__dirname, '../../../..');
 const { PAGE: HTML, ASSETS_DIR } = require('./editor-files');
 const KERNEL = path.join(ASSETS_DIR, 'viewpoint_kernel.js');
 const KERNEL_ADDRESS = 'http://editor.test/assets/viewpoint_kernel.js';
+const LAYERED = path.join(REPO, 'src/test/resources/brightcart/layered');
+const run = (sandbox, code) => vm.runInContext(code, sandbox);
+const plain = (value) => JSON.parse(JSON.stringify(value));
 const FIXTURE = path.join(REPO, 'src/test/resources/viewpoint-kernel/workspace');
 
 function notFound(p) {
@@ -355,7 +358,8 @@ function createApp(options = {}) {
   const oldBlock = html.match(/<script type="application\/[^"]+" id="(viewpoint-kernel-[a-z]+)">([^<]+)<\/script>/);
   // the kernel is a script beside the page, which a classic <script> loads (a page opened from a disk may not fetch a file): the
   // sandbox answers the meta that names it, and runs the committed script in the page when the page appends the element
-  const kernelScript = fs.readFileSync(KERNEL, 'utf8');
+  // `options.kernelScriptPath`: the kernel script of another build, for the page given in `options.html`
+  const kernelScript = fs.readFileSync(options.kernelScriptPath || KERNEL, 'utf8');
   const pageFetch = options.fetch;
   const noFetch = (url, ...rest) =>
     pageFetch ? pageFetch(url, ...rest) : Promise.reject(new TypeError('no fetch in this page'));
@@ -553,4 +557,4 @@ async function openFixture() {
   return { sandbox, state, kernel };
 }
 
-module.exports = { FIXTURE, createApp, fakeIndexedDB, makeDirHandle, openFixture, waitFor };
+module.exports = { LAYERED, run, plain, FIXTURE, createApp, fakeIndexedDB, makeDirHandle, openFixture, waitFor };

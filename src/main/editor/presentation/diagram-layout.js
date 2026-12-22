@@ -1014,18 +1014,26 @@ async function markElementTabs() {
     const kernel = await loadViewpointKernel();
     const current = elementTab === 'details' ? 'details' : effectiveDiagramViewpoint(record);
     const empty = {};
-    for (const id of ['overview', 'detailed', 'deep']) {
-      if (id === current || (id === 'detailed' && LEAF_KINDS.includes(record.kind))) continue;
-      const { input } = buildKernelInput(id, record.reference, { facet });
-      const result = kernel.compute(input);
-      if (result.error) {
-        if (facet && facetRemovesElement(kernel, id, record.reference, undefined, result.error)) empty[id] = true;
-        continue;
-      }
-      const ghosts = buildDiagramGhosts(result, record.reference, input.layer);
-      empty[id] = diagramHasNothingToDraw({
-        items: result.items.concat(ghosts.items),
-        links: result.links.concat(ghosts.links)
+    const asked = ['overview', 'detailed', 'deep'].filter(
+      (id) => id !== current && !(id === 'detailed' && LEAF_KINDS.includes(record.kind))
+    );
+    if (asked.length) {
+      // one input for the tabs, one call: the kernel prepares the model once and draws a view for each request
+      const { input } = buildKernelInput(asked[0], record.reference, { facet });
+      const many = kernel.computeMany(
+        Object.assign({}, input, { requests: asked.map((viewpoint) => ({ viewpoint })) })
+      );
+      asked.forEach((id, i) => {
+        const result = many.error ? many : many.views[i];
+        if (result.error) {
+          if (facet && facetRemovesElement(kernel, id, record.reference, undefined, result.error)) empty[id] = true;
+          return;
+        }
+        const ghosts = buildDiagramGhosts(result, record.reference, input.layer);
+        empty[id] = diagramHasNothingToDraw({
+          items: result.items.concat(ghosts.items),
+          links: result.links.concat(ghosts.links)
+        });
       });
     }
     const live = document.querySelector('.viewpoint-switch');

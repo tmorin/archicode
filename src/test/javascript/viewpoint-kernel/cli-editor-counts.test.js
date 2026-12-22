@@ -8,11 +8,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const FIXTURE = path.resolve(__dirname, '../../resources/plateau-comparison');
 const EXPECTED = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'expected-counts.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** The row of the table as the contract writes it: what a reviewer needs to recognise it, whatever the side that printed it. */
 function contractRow(row) {
@@ -27,14 +27,12 @@ function contractRow(row) {
 }
 
 async function editorOnTheFixture() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
   const handle = makeDirHandle(FIXTURE);
-  state.folder = { handle, name: 'plateau-comparison' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, null, null, {
+    handle,
+    name: 'plateau-comparison',
+    check: true
+  });
   await sandbox.drawPlateau(EXPECTED.plateau);
   await sandbox.compareWithPlateau(EXPECTED.baseline);
   assert.equal(state.layers.current, EXPECTED.plateau);

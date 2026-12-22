@@ -60,13 +60,14 @@
         </properties>
     </rule>
 
-    <!-- CompareObjectsWithEquals with three types that are compared by identity on purpose: 4 findings in main. `ElementIndex` is the
+    <!-- CompareObjectsWithEquals with four types that are compared by identity on purpose: 5 findings in main. `ElementIndex` is the
          index of a layer (two layers can be equal and still be two: DanglingReferences, KernelViewpointFactory), `Comparison` is the key
          of a cache (the one comparison: KernelViewpointFactory) and `Comparison.Row` is a record, so two equal rows are still two rows
-         (GapReport tells a row from the others that look like it). Enums and classes are the rule's own default. -->
+         (GapReport tells a row from the others that look like it) and `JsonNode` is the graph of an index, shared by every view of a layer, so
+         the inputs of two views are told to share it without reading its hundreds of elements (KernelViewpointFactory). Enums and classes are the rule's own default. -->
     <rule ref="rulesets/java/quickstart.xml/CompareObjectsWithEquals">
         <properties>
-            <property name="typesThatCompareByReference" value="java.lang.Enum,java.lang.Class,io.morin.archicode.workspace.ElementIndex,io.morin.archicode.viewpoint.kernel.Comparison,io.morin.archicode.viewpoint.kernel.Comparison$Row"/>
+            <property name="typesThatCompareByReference" value="java.lang.Enum,java.lang.Class,io.morin.archicode.workspace.ElementIndex,io.morin.archicode.viewpoint.kernel.Comparison,io.morin.archicode.viewpoint.kernel.Comparison$Row,com.fasterxml.jackson.databind.JsonNode"/>
         </properties>
     </rule>
 </ruleset>

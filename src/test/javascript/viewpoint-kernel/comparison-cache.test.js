@@ -9,30 +9,14 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { inPlateau, layeredFiles, openLayered, compareWith } = require('./layered-folders');
+const { inPlateau, layeredFiles, openLayered, compareWith, element, rel } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
 // ---- an invented ferry company in three plateaus ----
-
-const element = (kind, parent, id, name, extra) =>
-  'header:\n  kind: "archicode.morin.io/' +
-  kind +
-  '"\n' +
-  (parent ? '  parent: "' + parent + '"\n' : '') +
-  '  version: "1"\ncontent:\n  id: "' +
-  id +
-  '"\n  name: "' +
-  name +
-  '"\n' +
-  (extra || '');
-const rel = (destination, label) =>
-  '  relationships:\n    - destination: "' + destination + '"\n      label: "' + label + '"\n';
 
 const FLEET_NOW = {
   'app.fleet.yaml': element('system', null, 'fleet', 'Fleet'),
@@ -67,7 +51,7 @@ const PLATEAU_LIST = [
  * The page on the invented company as layers (see layered-folders.js: three siblings over an empty baseline), `later` drawn, compared with `now` (or with nothing) on the band,
  * with a spy on the kernel's `compare` and on `JSON.stringify`.
  */
-async function open(compareTo = 'now') {
+async function openSpied(compareTo = 'now') {
   const { sandbox, state, mem } = await openLayered(
     createApp,
     memFolder,
@@ -110,7 +94,7 @@ const changed = (state) => state.counts.elements.changed;
 // ---- 1. A plain render serialises nothing ----
 
 test('a render with a comparison on keeps the answer of the kernel and serialises neither model', async () => {
-  const { sandbox, spy } = await open();
+  const { sandbox, spy } = await openSpied();
   const first = sandbox.comparisonState();
   assert.equal(first.counts.elements.removed, 1, 'the radio desk is gone, the beacon feed is new');
   const before = spy.compares;
@@ -127,7 +111,7 @@ test('a render with a comparison on keeps the answer of the kernel and serialise
 });
 
 test('what the test looks for is real: serialising the input of the comparison is seen by it', async () => {
-  const { sandbox, spy } = await open();
+  const { sandbox, spy } = await openSpied();
   run(sandbox, 'JSON.stringify(comparisonInput())');
   assert.equal(spy.takeModelSerialisations(), 1);
 });
@@ -135,7 +119,7 @@ test('what the test looks for is real: serialising the input of the comparison i
 // ---- 2. Each way to change a model asks the kernel again, once, and gets the right answer ----
 
 test('a load asks again, once, and a plain render after it does not', async () => {
-  const { sandbox, state, mem, spy } = await open();
+  const { sandbox, state, mem, spy } = await openSpied();
   const first = sandbox.comparisonState();
   mem.put(
     'plateaus/30_later/app.fleet.radio.yaml',
@@ -153,7 +137,7 @@ test('a load asks again, once, and a plain render after it does not', async () =
 });
 
 test('an edit of the plateau drawn asks again: a rename, a created element, a deleted one, a change of a file', async () => {
-  const { sandbox, state, spy } = await open();
+  const { sandbox, state, spy } = await openSpied();
   const answers = [sandbox.comparisonState()];
   const version = () => run(sandbox, 'modelVersion');
   let seen = version();
@@ -199,7 +183,7 @@ test('an edit of the plateau drawn asks again: a rename, a created element, a de
 });
 
 test('an edit of the settings moves the version too (the models are rebuilt from them)', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openSpied();
   const before = run(sandbox, 'modelVersion');
   sandbox.commitSettingsEdit((settings) => {
     settings.relationships.defaultSyntheticLabel = 'uses';
@@ -208,7 +192,7 @@ test('an edit of the settings moves the version too (the models are rebuilt from
 });
 
 test('Cancel (the folder is read again from disk) asks again, and what was edited is gone from the answer', async () => {
-  const { sandbox, state, spy } = await open();
+  const { sandbox, state, spy } = await openSpied();
   sandbox.commitElementEdit('fleet.dock', (node) => {
     node.name = 'Dock planner, v2';
   });
@@ -220,7 +204,7 @@ test('Cancel (the folder is read again from disk) asks again, and what was edite
 });
 
 test('a change of the comparison on the band asks again, and the folder read again from the disk (Cancel, Reload) is the only way the disk is seen', async () => {
-  const { sandbox, state, mem, spy } = await open('now');
+  const { sandbox, state, mem, spy } = await openSpied('now');
   const first = sandbox.comparisonState();
   assert.equal(first.base.id, 'now');
   let before = spy.compares;
@@ -252,7 +236,7 @@ test('a change of the comparison on the band asks again, and the folder read aga
 });
 
 test('a change of plateau asks again, for the plateau now drawn', async () => {
-  const { sandbox, state, spy } = await open('now');
+  const { sandbox, state, spy } = await openSpied('now');
   assert.equal(sandbox.comparisonState().target.id, 'later');
   const before = spy.compares;
   sandbox.drawPlateau('next');
@@ -266,7 +250,7 @@ test('a change of plateau asks again, for the plateau now drawn', async () => {
 // ---- 3. The choke point ----
 
 test('the version decides: a record changed in place is seen once `modelsChanged()` is called, and not before', async () => {
-  const { sandbox, state, spy } = await open();
+  const { sandbox, state, spy } = await openSpied();
   const first = sandbox.comparisonState();
   state.index.application.get('fleet.dock').name = 'Dock planner, changed in place';
   assert.equal(
@@ -283,7 +267,7 @@ test('the version decides: a record changed in place is seen once `modelsChanged
 });
 
 test('a model that is replaced without the bump is not served from the cache either (the net under a forgotten call)', async () => {
-  const { sandbox, spy } = await open();
+  const { sandbox, spy } = await openSpied();
   const first = sandbox.comparisonState();
   const before = spy.compares;
   run(sandbox, 'AppState.index = Object.assign({}, AppState.index);');

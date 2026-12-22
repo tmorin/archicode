@@ -7,24 +7,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const vm = require('node:vm');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'field-removal-cases.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const caseOf = (id) => DOCUMENT.cases.find((c) => c.id === id);
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null, 'the folder opens: ' + state.fatalError);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files) {
+  const opened = await openLayered(createApp, memFolder, files, { check: 'the folder opens' });
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 const rowsOf = (changes) =>
@@ -45,7 +38,7 @@ async function saved(opened, relPath) {
 for (const c of DOCUMENT.cases) {
   for (const want of c.resolved) {
     test(c.id + ': ' + want.field + ' of ' + want.reference + ' in ' + want.plateau + ' (' + c.what + ')', async () => {
-      const { sandbox, state } = await open(c.files);
+      const { sandbox, state } = await openFolder(c.files);
       sandbox.drawPlateau(want.plateau);
       const record = state.index[want.layer].get(want.reference);
       const got = record[want.field];
@@ -54,7 +47,7 @@ for (const c of DOCUMENT.cases) {
   }
   for (const comparison of c.comparisons) {
     test(c.id + ': ' + comparison.plateau + ' compared with ' + comparison.against, async () => {
-      const { sandbox, state } = await open(c.files);
+      const { sandbox, state } = await openFolder(c.files);
       sandbox.drawPlateau(comparison.plateau);
       sandbox.compareWithPlateau(comparison.against);
       assert.equal(state.baseline.plateau.id, comparison.against);
@@ -68,7 +61,7 @@ for (const c of DOCUMENT.cases) {
 }
 
 test('the origin of a field a plateau took out says so, and the patch is a change of that field, not a removal', async () => {
-  const { sandbox, state } = await open(caseOf('F01').files);
+  const { sandbox, state } = await openFolder(caseOf('F01').files);
   sandbox.drawPlateau('lean');
   const record = state.index.application.get('shop');
   assert.equal(
@@ -100,7 +93,7 @@ test('a REMOVE of a kind, an id or an element that does not exist is told by the
       'field: description',
       'field: ' + field
     );
-    const { sandbox, state } = await open(files);
+    const { sandbox, state } = await openFolder(files);
     sandbox.drawPlateau('lean');
     assert.deepEqual(plain(state.layerProblems), [sentence]);
   }
@@ -110,7 +103,7 @@ test('a REMOVE of a kind, an id or an element that does not exist is told by the
 
 test('clearing a text the plateau inherits writes one REMOVE patch at the end, and nothing else; the plateaus that stand on it ask first', async () => {
   const files = caseOf('F01').files;
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('leaner');
   // `leaner` stands on `lean`, which has no patch on the description of `shop`: the REMOVE goes in the plateau drawn
@@ -136,7 +129,7 @@ test('clearing a text the plateau inherits writes one REMOVE patch at the end, a
 });
 
 test('the same edit in a plateau other plateaus stand on opens the dialog of the plateaus it changes, and writes the patch when the author says yes', async () => {
-  const opened = await open(caseOf('F01').files);
+  const opened = await openFolder(caseOf('F01').files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('lean');
   edit(sandbox, 'shop.web', (n) => {
@@ -174,7 +167,7 @@ test('the same edit in a plateau other plateaus stand on opens the dialog of the
 });
 
 test('a new text after the field was taken out changes that patch in place: one patch, REMOVE becomes SET; the text the plateau inherits takes the patch out', async () => {
-  const opened = await open(caseOf('F01').files);
+  const opened = await openFolder(caseOf('F01').files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('lean');
   assert.equal(
@@ -227,7 +220,7 @@ test('a new text after the field was taken out changes that patch in place: one 
 });
 
 test('a plateau that sets the field again after one that took it out gets it back; clearing it there leaves what the plateau below says', async () => {
-  const opened = await open(caseOf('F02').files);
+  const opened = await openFolder(caseOf('F02').files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('back');
   assert.equal(state.index.application.get('shop').description, 'Sells again.');
@@ -242,11 +235,11 @@ test('a plateau that sets the field again after one that took it out gets it bac
 });
 
 test('a field of the technology layer, and a name, are taken out the same way', async () => {
-  const opened = await open(caseOf('F05').files);
+  const opened = await openFolder(caseOf('F05').files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('baseline');
   assert.equal(state.index.technology.get('prod.vm').description, 'The machine.');
-  const second = await open(
+  const second = await openFolder(
     Object.assign({}, caseOf('F05').files, {
       'manifests/anon/plateau.yaml': caseOf('F05').files['manifests/anon/plateau.yaml'].replace(
         /patches:[\s\S]*$/,
@@ -280,7 +273,7 @@ test('clearing a field an element declares in the plateau drawn still takes the 
     'manifests/lean/extra.yaml':
       'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\n  plateau: lean\ncontent:\n  id: "extra"\n  name: "Extra"\n  description: "Only in lean."\n'
   });
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('lean');
   edit(
@@ -303,7 +296,7 @@ test('clearing a field an element declares in the plateau drawn still takes the 
 
 test('an inherited list is still emptied with a SET of the empty list, and a list does not get a REMOVE', async () => {
   const files = Object.assign({}, caseOf('F01').files);
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox, state } = opened;
   sandbox.drawPlateau('leaner');
   edit(sandbox, 'shop.api', (n) => {
@@ -317,7 +310,7 @@ test('two patches on a text, written by hand: clearing it turns the last whole-v
     'manifests/two/plateau.yaml':
       'header:\n  kind: "archicode.morin.io/plateau"\n  version: "1"\ncontent:\n  id: "two"\n  patches:\n    - operator: SET\n      target: shop\n      field: description\n      value: "First."\n    - operator: SET\n      target: shop\n      field: description\n      value: "Second."\n'
   });
-  const { sandbox, state } = await open(files);
+  const { sandbox, state } = await openFolder(files);
   sandbox.drawPlateau('two');
   assert.equal(state.index.application.get('shop').description, 'Second.');
   edit(sandbox, 'shop', (n) => {

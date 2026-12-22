@@ -6,12 +6,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, run } = require('./harness');
 const { loadStylesheet, rulesOf, styleOf, declarationsOf } = require('./stylesheet');
 const { readPage } = require('./editor-files');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
 
 // ---- helpers: markup ----

@@ -2,24 +2,14 @@
 // The story player played in Node (wave 021, run 0153, #153): a page on a copy of a shipped folder in memory (the real `render()` over the real kernel, a fake layout), and, around it,
 // the pieces of a browser the player needs and the harness has not: a container (`#story-player`) whose markup is parsed into the buttons and the list a test can click, focus and
 // tab through, a canvas with an SVG to frame, the live region, the focus (`document.activeElement`) and `inert` on #app. Used by story-player-modal.test.js.
-const fs = require('node:fs');
 const path = require('node:path');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const LAYERED = path.join(REPO, 'src/test/resources/brightcart/layered');
 const DOMAIN_PLATEAUS = path.join(REPO, 'src/doc/examples/domain_plateaus');
 
-/** Every file of a folder, as a path -> text object. */
-function filesOf(dir, prefix = '') {
-  const out = {};
-  for (const entry of fs.readdirSync(path.join(dir, prefix), { withFileTypes: true })) {
-    const rel = prefix ? prefix + '/' + entry.name : entry.name;
-    if (entry.isDirectory()) Object.assign(out, filesOf(dir, rel));
-    else out[rel] = fs.readFileSync(path.join(dir, rel), 'utf8');
-  }
-  return out;
-}
 const FILES = new Map();
 const shippedFiles = (dir) => {
   if (!FILES.has(dir)) FILES.set(dir, filesOf(dir));

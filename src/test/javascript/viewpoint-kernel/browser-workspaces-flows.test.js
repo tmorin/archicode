@@ -21,8 +21,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, fakeIndexedDB, makeDirHandle, waitFor } = require('./harness');
+const { createApp, fakeIndexedDB, makeDirHandle, waitFor, plain, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
 
 const BDB = 'archicode-browser-workspaces';
@@ -31,8 +30,6 @@ const SYSTEM = 'header:\n  kind: archicode.morin.io/system\n  version: "1"\ncont
 const WORKSPACE_YAML = '# A workspace.\nsettings:\n  name: Shop\n';
 const SHOP_FILES = { '.archicode.yaml': WORKSPACE_YAML, 'manifests/app.s1.yaml': SYSTEM };
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value)); // the page's arrays and objects are of another realm
 const encode = (text) => new TextEncoder().encode(text);
 
 /** The records of CTR-2 for some workspaces: `[{ id, name, files: { path: text }, openedAt }]`, and the pointer `last`. */

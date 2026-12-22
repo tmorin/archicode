@@ -12,6 +12,9 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde_json_path = { version = "0.7", default-features = false, features = ["functions"] }
 
 [profile.release]
+# "z", not "3" or "s": the command line runs the kernel compiled by Chicory into Java classes, and there "3" and "s" make
+# `views generate` slower (441 elements: 34 s and 30 s, against 12 s with "z" and 28 s for the 0.28.0 jar), although they are
+# faster in V8 on the kernel rows of scripts/bench.mjs; the table is in the run document of the kernel hot paths.
 opt-level = "z"
 lto = true
 codegen-units = 1

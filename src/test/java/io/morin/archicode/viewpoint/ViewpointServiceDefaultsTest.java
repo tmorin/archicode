@@ -37,6 +37,15 @@ class ViewpointServiceDefaultsTest {
     }
 
     @Test
+    void shouldHaveNothingToGetReadyBeforeTheViewsAreCreated() {
+        var workspace = org.mockito.Mockito.mock(io.morin.archicode.workspace.Workspace.class);
+
+        FACTORY.prefetch(workspace, java.util.List.of());
+
+        org.mockito.Mockito.verifyNoInteractions(workspace);
+    }
+
+    @Test
     void shouldBuildNoViewOfItsOwn() {
         assertEquals(
             java.util.Optional.empty(),

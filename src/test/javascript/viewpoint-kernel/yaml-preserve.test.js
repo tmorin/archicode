@@ -4,11 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const app = createApp();
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const parse = (text) => plain(app.parseYaml(text));
 const patch = (text, value) => app.patchYamlText(text, value);
 

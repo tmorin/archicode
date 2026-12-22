@@ -7,38 +7,15 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
 const { click } = require('./library-page');
-const { chooseOnBand } = require('./layered-folders');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { chooseOnBand, openLayered: openWorkspace } = require('./layered-folders');
 
 const LAYERED_FILES = walk(LAYERED, LAYERED, {});
 
 async function openIn(files) {
-  const mem = memFolder(Object.assign({}, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state, mem } = await openWorkspace(createApp, memFolder, Object.assign({}, files), { check: true });
   // The harness has no layout engine, so a page that draws a diagram cannot be drawn whole: `render()` is its last step, which writes the address (`syncHashFromState`).
   sandbox.render = () => {
     sandbox.syncHashFromState();

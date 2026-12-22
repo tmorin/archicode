@@ -1,12 +1,14 @@
 package io.morin.archicode.cli;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.Warnings;
 import io.morin.archicode.resource.view.View;
 import io.morin.archicode.viewpoint.kernel.Comparison;
 import io.morin.archicode.viewpoint.kernel.KernelViewpointFactory;
 import io.morin.archicode.viewpoint.kernel.MapLinks;
-import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.Workspace;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import lombok.experimental.UtilityClass;
@@ -18,6 +20,8 @@ import lombok.val;
  */
 @UtilityClass
 class ViewInPlateau {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /**
      * A view belongs to no plateau (issue #100), and a plateau may not have an element it names. The load has checked that the
@@ -31,17 +35,9 @@ class ViewInPlateau {
      *
      * @param named   how a skip names what is not drawn: {@code `v`} for a view, {@code story/3} for a step
      * @param subject how the warning about a map drawn without some entries names it: {@code the view `v`}, {@code the step story/3}
+     * @param comparison the comparison the view is drawn in, asked only when a link needs it, since a link may name a relationship
+     *                   that only the plateau compared with has (it is drawn as removed); may answer {@code null}
      * @return whether the view is to be drawn
-     */
-    static boolean canBeDrawn(Warnings warnings, Workspace workspace, View view, String named, String subject) {
-        return canBeDrawn(warnings, workspace, view, named, subject, () -> null);
-    }
-
-    /**
-     * As above, for a view drawn in a comparison: a link may name a relationship that only the plateau compared with has (it is
-     * drawn as removed).
-     *
-     * @param comparison the comparison the view is drawn in, asked only when a link needs it; may answer {@code null}
      */
     static boolean canBeDrawn(
         Warnings warnings,
@@ -83,7 +79,7 @@ class ViewInPlateau {
             return true;
         }
         val missing = new java.util.TreeSet<String>();
-        val pinned = new java.util.ArrayList<String>();
+        val pinned = new ArrayList<String>();
         for (val list : List.of("pinned", "opened", "hidden")) {
             if (properties != null) {
                 properties.path(list).forEach(entry -> {
@@ -99,7 +95,7 @@ class ViewInPlateau {
             }
         }
         if (missing.isEmpty()) {
-            return partsCanBeDrawn(warnings, index, view, named, subject, plateau, comparison, highlighted);
+            return partsCanBeDrawn(warnings, workspace, view, named, subject, plateau, comparison, highlighted);
         }
         val names = String.join(
             ", ",
@@ -124,13 +120,13 @@ class ViewInPlateau {
             return false;
         }
         warnings.warn("%s is drawn without %s, which the plateau `%s` does not have", subject, names, plateau);
-        return partsCanBeDrawn(warnings, index, view, named, subject, plateau, comparison, highlighted);
+        return partsCanBeDrawn(warnings, workspace, view, named, subject, plateau, comparison, highlighted);
     }
 
     /** The {@code links} decide whether the map is drawn; the {@code highlight} only says what it lacks (wave 026, run 0198). */
     private static boolean partsCanBeDrawn(
         Warnings warnings,
-        ElementIndex index,
+        Workspace workspace,
         View view,
         String named,
         String subject,
@@ -138,66 +134,46 @@ class ViewInPlateau {
         Supplier<Comparison> comparison,
         Supplier<Comparison> highlighted
     ) {
-        if (!linksCanBeDrawn(warnings, index, view, named, subject, plateau, comparison)) {
-            return false;
+        if (view.getLayer() == View.Layer.TECHNOLOGY) {
+            return true; // the kernel refuses the links of a map of the technology layer
         }
-        val entries = MapLinks.wellFormed(view.getProperties(), MapLinks.HIGHLIGHT);
-        if (entries.isEmpty() || view.getLayer() == View.Layer.TECHNOLOGY) {
-            return true;
+        val links = MapLinks.wellFormed(view.getProperties(), MapLinks.KEY);
+        if (!links.isEmpty()) {
+            val absent = dropped(workspace, view, comparison.get(), "links");
+            if (!absent.isEmpty() && absent.size() == links.size()) {
+                warnings.warn("skip %s: none of its links is in the plateau `%s`", named, plateau);
+                return false;
+            }
+            absent.forEach(entry -> warnings.warn(drawnWithout("the link", subject, plateau, entry)));
         }
-        val compared = highlighted.get();
-        entries
-            .stream()
-            .filter(entry -> !MapLinks.exists(index, entry))
-            .filter(entry -> compared == null || !MapLinks.existsInUnion(compared, entry))
-            .forEach(entry ->
-                warnings.warn(
-                    "%s is drawn without the highlight `%s -> %s`, which the plateau `%s` does not have",
-                    subject,
-                    entry.get("source").asText(),
-                    entry.get("destination").asText(),
-                    plateau
-                )
+        if (!MapLinks.wellFormed(view.getProperties(), MapLinks.HIGHLIGHT).isEmpty()) {
+            dropped(workspace, view, highlighted.get(), MapLinks.HIGHLIGHT).forEach(entry ->
+                warnings.warn(drawnWithout("the highlight", subject, plateau, entry))
             );
+        }
         return true;
     }
 
-    /**
-     * The {@code links} of a map (issue #143): an entry whose relationship the plateau lacks is left out, with a warning; a
-     * map none of whose links is there is skipped. The map of the technology layer reads no links (the kernel refuses them).
-     */
-    private static boolean linksCanBeDrawn(
-        Warnings warnings,
-        ElementIndex index,
-        View view,
-        String named,
-        String subject,
-        String plateau,
-        Supplier<Comparison> comparison
-    ) {
-        val entries = MapLinks.wellFormed(view.getProperties());
-        if (entries.isEmpty() || view.getLayer() == View.Layer.TECHNOLOGY) {
-            return true;
-        }
-        val compared = comparison.get();
-        val absent = entries
-            .stream()
-            .filter(entry -> !MapLinks.exists(index, entry))
-            .filter(entry -> compared == null || !MapLinks.existsInUnion(compared, entry))
-            .toList();
-        if (absent.size() == entries.size()) {
-            warnings.warn("skip %s: none of its links is in the plateau `%s`", named, plateau);
-            return false;
-        }
-        absent.forEach(entry ->
-            warnings.warn(
-                "%s is drawn without the link `%s -> %s`, which the plateau `%s` does not have",
-                subject,
-                entry.get("source").asText(),
-                entry.get("destination").asText(),
-                plateau
-            )
+    private static String drawnWithout(String what, String subject, String plateau, JsonNode entry) {
+        return "%s is drawn without %s `%s -> %s`, which the plateau `%s` does not have".formatted(
+            subject,
+            what,
+            entry.path("source").asText(),
+            entry.path("destination").asText(),
+            plateau
         );
-        return true;
+    }
+
+    /**
+     * The entries of {@code key} that the kernel drops from the map of the view (one dry call, in the comparison given, which
+     * adds the relationships that only the plateau compared with had); none when the kernel refuses the view, which the draw says.
+     */
+    private static List<JsonNode> dropped(Workspace workspace, View view, Comparison comparison, String key) {
+        val list = new KernelViewpointFactory(KernelViewpointFactory.MAP, MAPPER, comparison, false)
+            .droppedEntries(workspace, view)
+            .path(key);
+        val entries = new ArrayList<JsonNode>();
+        list.forEach(entries::add);
+        return entries;
     }
 }

@@ -8,6 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { createApp } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const app = createApp({});
@@ -256,12 +257,12 @@ test(".archicode.yaml: the keys and the shapes of the settings, the styles and t
 });
 
 test('a .archicode.yaml the editor refuses is a fatal error that says the sentence, and the folder is not opened', async () => {
-  const mem = memFolder({ '.archicode.yaml': 'settings:\n  foo: 1\n' });
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+  const { state } = await openLayered(
+    createApp,
+    memFolder,
+    { '.archicode.yaml': 'settings:\n  foo: 1\n' },
+    { kernel: false }
+  );
   assert.equal(
     state.fatalError,
     'Could not read/parse .archicode.yaml: unknown key `foo` (known: current, facets, manifests, name, node-types, relationships, views) at `settings.foo`'

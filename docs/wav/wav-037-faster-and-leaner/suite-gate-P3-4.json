@@ -1,0 +1,14 @@
+{
+  "command": "JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) flock /tmp/archicode-gate.lock npm run test:unit",
+  "cwd": ".",
+  "duration_s": 2260,
+  "exit_code": 0,
+  "finished": "2026-12-22T00:17:54Z",
+  "log": "/tmp/run-management-suite-suite-gate-P3-4-97da633b.log",
+  "pid": 2921246,
+  "started": "2026-12-21T23:40:15Z",
+  "started_epoch": 1797896415.1254938,
+  "state": "finished",
+  "tree": "52ba7bd2386383dac84c6d164bea0100604bf44b",
+  "tree_before": "52ba7bd2386383dac84c6d164bea0100604bf44b"
+}

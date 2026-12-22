@@ -308,6 +308,19 @@ function toKernelFacet(facet) {
   };
 }
 
+/** True when an element of a kernel input declares the relationship an entry of `links` or `highlight` names (the union of the two plateaus in a comparison). */
+function linkEntryDeclared(entry, elements) {
+  const label = normalLinkLabel(entry.label);
+  return elements.some(
+    (element) =>
+      element.reference === entry.source &&
+      (element.relationships || []).some(
+        (relationship) =>
+          relationship.destination === entry.destination && normalLinkLabel(relationship.label) === label
+      )
+  );
+}
+
 /**
  * The kernel input for one viewpoint of one element, from the current in-memory model.
  * options.layer — only needed when an application element and a technology element share a reference (the
@@ -352,12 +365,20 @@ function buildKernelInput(viewpoint, reference, options) {
     input.opened = Array.from(opts.opened || []);
     input.pinned = Array.from(opts.pinned || []);
     input.hidden = Array.from(opts.hidden || []);
-    // the relationships the Map of the application layer is narrowed to; absent when none (the whole map)
-    if (layer === 'application' && opts.links && opts.links.length)
-      input.links = opts.links.map((link) => Object.assign({}, link));
-    // the relationships drawn heavy (wave 026, run 0200): absent when none, so an input without a highlight is the input of before
-    if (layer === 'application' && opts.highlight && opts.highlight.length)
-      input.highlight = opts.highlight.map((link) => Object.assign({}, link));
+    // the relationships the Map of the application layer is narrowed to, and those drawn heavy; each absent when none, so an input without them is that of the whole map
+    if (layer === 'application') {
+      for (const [key, asked] of [
+        ['links', opts.links || []],
+        ['highlight', opts.highlight || []]
+      ]) {
+        // The kernel drops the entries the model drawn lacks (`lenient_links`). It applies the facet first, though, and would drop without a word an entry whose end the facet
+        // removes: through a facet the entries the model lacks are left out here, and the kernel refuses the others by name.
+        const entries = opts.facet ? asked.filter((entry) => linkEntryDeclared(entry, main.elements)) : asked;
+        if (!entries.length) continue;
+        input[key] = entries.map((entry) => Object.assign({}, entry));
+        if (!opts.facet) input.lenient_links = true;
+      }
+    }
     // what the Map of the technology layer draws besides its elements: absent is drawn (the kernel's own default)
     if (layer === 'technology') for (const part of MAP_PARTS) if (opts[part] === false) input[part] = false;
   }

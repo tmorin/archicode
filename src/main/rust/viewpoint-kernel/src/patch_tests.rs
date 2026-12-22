@@ -626,3 +626,46 @@ fn a_workspace_that_is_a_list_is_refused_before_any_patch() {
         r#"{"error":"invalid input: `workspace` is a list, not an object"}"#
     );
 }
+
+// ---- the walk that drops what points at a removed element is made only when something may point at it ----
+
+#[test]
+fn an_entry_written_by_a_patch_between_two_removals_is_dropped_by_the_next_one() {
+    let append = |target: &str, field: &str, value: Value| json!({ "operator": "ADD", "target": target, "field": field, "value": value });
+    let set = |target: &str, field: &str, value: Value| json!({ "operator": "SET", "target": target, "field": field, "value": value });
+    // a removal reads what the entries point at, then a patch writes one that points at an element still there, then that element goes
+    same_as_one_by_one(vec![
+        remove("b.c.d"),
+        append("b", "relationships", json!({ "destination": "dup" })),
+        remove("dup"),
+        remove("dup"),
+    ]);
+    same_as_one_by_one(vec![
+        remove("b.c.d"),
+        set("keep", "relationships", json!([{ "destination": "b.c" }])),
+        remove("b.c"),
+    ]);
+    same_as_one_by_one(vec![
+        remove_layer("env.n", "technology"),
+        set("env2", "uses", json!(["env"])),
+        remove_layer("env", "technology"),
+    ]);
+    same_as_one_by_one(vec![
+        remove("a.x"),
+        set("dup", "applications", json!(["keep"])),
+        remove("keep"),
+    ]);
+}
+
+#[test]
+fn a_removal_nothing_points_at_drops_nothing_and_one_that_is_pointed_at_reports_it() {
+    let workspace = counted_workspace();
+    let out: Value = serde_json::from_str(&apply_patches_json(
+        &json!({ "workspace": workspace, "patches": [remove("b.c.d"), remove("a.x"), remove("keep")] }).to_string(),
+    ))
+    .unwrap();
+    // `b.c.d` is pointed at by `a.x`, which goes next; `keep` is pointed at by `a` and by the node `env.n`
+    let dropped = |i: usize| out["patches"][i]["dropped"].as_array().unwrap().len();
+    assert_eq!((dropped(0), dropped(1), dropped(2)), (1, 0, 2), "{out}");
+    assert_eq!(out["patches"][0]["dropped"][0]["reference"], "a.x");
+}

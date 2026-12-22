@@ -5,15 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
+import io.morin.archicode.cli.CliHarness.Result;
 import io.morin.archicode.cli.ErrorOutput;
 import io.morin.archicode.viewpoint.kernel.PlateauComparer;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import lombok.SneakyThrows;
@@ -43,8 +40,6 @@ class ReplacedElementsViewsTest {
 
     @TempDir
     Path dir;
-
-    private record Result(int exit, String out, String err) {}
 
     @SneakyThrows
     private void write(String file, String text) {
@@ -187,19 +182,7 @@ class ReplacedElementsViewsTest {
     }
 
     private Result run(String... args) {
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(args);
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
+        return CliHarness.run(factory, errorOutput, args);
     }
 
     @Test

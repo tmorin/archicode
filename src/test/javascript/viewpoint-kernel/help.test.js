@@ -4,11 +4,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, openFixture } = require('./harness');
+const { createApp, openFixture, run } = require('./harness');
 
 /** `const` and `let` of the page are not properties of its sandbox: read and write them from inside. */
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
 const MANUAL = fs.readFileSync(path.resolve(__dirname, '../../../doc/README.adoc'), 'utf8');
 

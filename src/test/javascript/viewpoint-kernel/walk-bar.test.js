@@ -4,34 +4,18 @@
 // `src/test/resources/replaces-large-pair/`, read as the editor reads a folder. Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, run, LAYERED } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { compareWith } = require('./layered-folders');
+const { compareWith, openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
+const { click } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const HARBOUR = path.resolve(__dirname, '../../resources/replaces-large-pair');
 
-function filesOf(root, base) {
-  const out = {};
-  for (const name of fs.readdirSync(path.join(root, base || ''))) {
-    const relative = base ? base + '/' + name : name;
-    if (fs.statSync(path.join(root, relative)).isDirectory()) Object.assign(out, filesOf(root, relative));
-    else out[relative] = fs.readFileSync(path.join(root, relative), 'utf8');
-  }
-  return out;
-}
-
 async function openHarbour() {
-  const mem = memFolder(filesOf(HARBOUR));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox } = await openLayered(createApp, memFolder, filesOf(HARBOUR), {});
   sandbox.drawPlateau('after-declared');
   compareWith(sandbox, 'before');
   return sandbox;
@@ -102,34 +86,15 @@ test('REQ-4: a list with no change renders no walk bar', async () => {
 // The layered Brightcart (`src/test/resources/brightcart/layered/`), plateau `inhouse` compared with `saas`: 69 changes, and two filters that leave a few. The pages are read through their own
 // functions (`renderPlateausPerspectiveHtml`, `renderMapPerspectiveHtml`, `renderElementsPerspectiveHtml`, `renderLibraryPerspectiveHtml`), as `changes-shortcut.test.js` reads them: the harness has no layout engine.
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
 const HTML = readPage();
 const CSS = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>')).replace(/\/\*[\s\S]*?\*\//g, '');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
 async function openBrightcart(against) {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox } = await openLayered(createApp, null, null, { handle, name: 'layered', check: true });
   sandbox.drawPlateau('inhouse');
   if (against) compareWith(sandbox, against);
   return sandbox;
-}
-
-/** A click as handleAppClick reads it: the nearest data-action element, with these attributes. */
-function click(sandbox, attributes) {
-  const target = { getAttribute: (name) => (name in attributes ? attributes[name] : null), closest: () => null };
-  sandbox.handleAppClick({
-    target: { closest: (selector) => (selector === '[data-action]' ? target : null) },
-    preventDefault() {},
-    stopPropagation() {},
-    detail: 1
-  });
 }
 
 const PAGES = {

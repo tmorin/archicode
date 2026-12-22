@@ -1,0 +1,14 @@
+{
+  "command": "JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) flock /tmp/archicode-gate.lock scripts/byte-identity.sh",
+  "cwd": ".",
+  "duration_s": 1815,
+  "exit_code": 0,
+  "finished": "2026-12-21T08:04:34Z",
+  "log": "/tmp/run-management-suite-suite-gate-P2-2-97da633b.log",
+  "pid": 1853586,
+  "started": "2026-12-21T07:34:19Z",
+  "started_epoch": 1797838459.3503754,
+  "state": "finished",
+  "tree": "030863db02b5e7df44d0ee6137566575afb8c0ad",
+  "tree_before": "030863db02b5e7df44d0ee6137566575afb8c0ad"
+}

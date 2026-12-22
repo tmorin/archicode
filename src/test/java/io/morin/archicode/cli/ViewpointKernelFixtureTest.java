@@ -1,5 +1,6 @@
 package io.morin.archicode.cli;
 
+import io.morin.archicode.TestFolders;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.file.Files;
@@ -27,20 +28,6 @@ class ViewpointKernelFixtureTest {
     GenerateViewsCommand generateViewsCommand;
 
     @SneakyThrows
-    private static void copy(Path from, Path to) {
-        try (Stream<Path> files = Files.walk(from)) {
-            for (val file : files.toList()) {
-                val target = to.resolve(from.relativize(file).toString());
-                if (Files.isDirectory(file)) {
-                    Files.createDirectories(target);
-                } else {
-                    Files.copy(file, target);
-                }
-            }
-        }
-    }
-
-    @SneakyThrows
     private static List<Path> listFiles(Path root) {
         try (Stream<Path> files = Files.walk(root)) {
             return files.filter(Files::isRegularFile).map(root::relativize).sorted().toList();
@@ -51,7 +38,7 @@ class ViewpointKernelFixtureTest {
     @Test
     void shouldGenerateTheCommittedViews(@TempDir Path workspaceDir) {
         Files.copy(FIXTURE.resolve(".archicode.yaml"), workspaceDir.resolve(".archicode.yaml"));
-        copy(FIXTURE.resolve("manifests"), workspaceDir.resolve("manifests"));
+        TestFolders.copyTree(FIXTURE.resolve("manifests"), workspaceDir.resolve("manifests"));
 
         val archiCode = new ArchiCode();
         archiCode.workspaceFilePath = workspaceDir.resolve(".archicode.yaml");

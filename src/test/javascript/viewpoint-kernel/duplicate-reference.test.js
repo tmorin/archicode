@@ -5,12 +5,9 @@
 // or two stories, with the same id. Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain, run } = require('./harness');
 const { memFolder, fixtureFiles } = require('./mem-folder');
-
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
+const { openLayered } = require('./layered-folders');
 
 const system = (id, name, elements) =>
   'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "' +
@@ -40,9 +37,11 @@ const story = (id) =>
   '"\n  name: "S"\n  steps: []\n';
 
 /** A workspace of the given manifests (path -> text), the manifests folders being `manifests` and `shared`. */
-async function open(files) {
+async function openFolder(files) {
   // a text file in each folder, so that the folder exists (it is not a manifest)
-  const mem = memFolder(
+  return openLayered(
+    createApp,
+    memFolder,
     Object.assign(
       {
         'manifests/.keep.txt': '',
@@ -50,19 +49,15 @@ async function open(files) {
         '.archicode.yaml': 'settings:\n  manifests:\n    paths:\n      - manifests\n      - shared\n'
       },
       files
-    )
+    ),
+    { kernel: false, check: true }
   );
-  const sandbox = createApp();
-  await sandbox.loadWorkspace(mem.handle);
-  const state = sandbox.__state();
-  assert.equal(state.fatalError, null);
-  return { sandbox, state, mem };
 }
 
 const messages = (state) => plain(state.duplicateReferences).map((d) => d.message);
 
 test('two different copies of a reference are reported with both files', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/b.yaml': system('shop', 'The shop')
   });
@@ -72,7 +67,7 @@ test('two different copies of a reference are reported with both files', async (
 });
 
 test('two identical copies are reported as well', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/b.yaml': system('shop', 'Shop')
   });
@@ -82,14 +77,17 @@ test('two identical copies are reported as well', async () => {
 });
 
 test('the files are named from the folder of the workspace, whichever manifests folder they are in', async () => {
-  const { state } = await open({ 'shared/z.yaml': system('shop', 'Shop'), 'manifests/a.yaml': system('shop', 'Shop') });
+  const { state } = await openFolder({
+    'shared/z.yaml': system('shop', 'Shop'),
+    'manifests/a.yaml': system('shop', 'Shop')
+  });
   assert.deepEqual(messages(state), [
     'the reference `shop` is declared twice: in `manifests/a.yaml` and `shared/z.yaml`'
   ]);
 });
 
 test('an element nested in a file and a manifest placed under its parent by header.parent are one reference', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/shop.yaml': system('shop', 'Shop', [container('web', 'Web')]),
     'manifests/web.yaml': containerUnder('shop', 'web', 'Web again')
   });
@@ -99,14 +97,14 @@ test('an element nested in a file and a manifest placed under its parent by head
 });
 
 test('an element nested twice in one file is told with that file', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/shop.yaml': system('shop', 'Shop', [container('web', 'Web'), container('web', 'Web')])
   });
   assert.deepEqual(messages(state), ['the reference `shop.web` is declared twice in `manifests/shop.yaml`']);
 });
 
 test('several declarations and several references are all told, by reference, whatever the order of the files', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/c.yaml': system('shop', 'C', [container('web', 'C')]),
     'manifests/a.yaml': system('shop', 'A', [container('web', 'A')]),
     'manifests/b.yaml': system('shop', 'B'),
@@ -121,7 +119,7 @@ test('several declarations and several references are all told, by reference, wh
 });
 
 test('the same reference in the application and the technology layers is no duplicate', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/n.yaml': node('shop', 'Shop node')
   });
@@ -129,12 +127,12 @@ test('the same reference in the application and the technology layers is no dupl
 });
 
 test('a workspace without duplicates reports nothing, and the fixture is one', async () => {
-  const { state } = await open(fixtureFiles());
+  const { state } = await openFolder(fixtureFiles());
   assert.deepEqual(messages(state), []);
 });
 
 test('two views, or two stories, with the same id are reported; a view and a story with one id are not', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/view.v1.yaml': view('v1'),
     'manifests/view.v1b.yaml': view('v1'),
     'manifests/story.s1.yaml': story('s1'),
@@ -149,7 +147,7 @@ test('two views, or two stories, with the same id are reported; a view and a sto
 });
 
 test('the words are those of the command line: the unit cases of the message', async () => {
-  const { sandbox } = await open({});
+  const { sandbox } = await openFolder({});
   assert.equal(
     sandbox.duplicateReferenceMessage('x', ['a.yaml', 'a.yaml', 'a.yaml']),
     'the reference `x` is declared 3 times in `a.yaml`'
@@ -161,7 +159,7 @@ test('the words are those of the command line: the unit cases of the message', a
 });
 
 test('the duplicate is told in Elements and in Files, and each file that takes part carries the error', async () => {
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/b.yaml': system('shop', 'The shop'),
     'manifests/c.yaml': system('mail', 'Mail')
@@ -194,15 +192,18 @@ test('the duplicate is told in Elements and in Files, and each file that takes p
 });
 
 test('the Elements navigation carries the banner, and a workspace without duplicate none', async () => {
-  const dup = await open({ 'manifests/a.yaml': system('shop', 'Shop'), 'manifests/b.yaml': system('shop', 'Shop') });
+  const dup = await openFolder({
+    'manifests/a.yaml': system('shop', 'Shop'),
+    'manifests/b.yaml': system('shop', 'Shop')
+  });
   assert.ok(dup.sandbox.renderElementsPerspectiveHtml().left.includes('nav-duplicate-note'));
-  const ok = await open({ 'manifests/a.yaml': system('shop', 'Shop') });
+  const ok = await openFolder({ 'manifests/a.yaml': system('shop', 'Shop') });
   assert.ok(!ok.sandbox.renderElementsPerspectiveHtml().left.includes('nav-duplicate-note'));
   assert.equal(ok.sandbox.renderDuplicateReferencesHtml(), '');
 });
 
 test('fixing the duplicate in the editor clears the report, and making one raises it', async () => {
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/b.yaml': system('mail', 'Mail')
   });
@@ -216,7 +217,7 @@ test('fixing the duplicate in the editor clears the report, and making one raise
 });
 
 test('a closed and reopened folder starts from no duplicate', async () => {
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     'manifests/a.yaml': system('shop', 'Shop'),
     'manifests/b.yaml': system('shop', 'Shop')
   });
@@ -237,7 +238,7 @@ test('no diagram is drawn from a model with a duplicate; one with only a duplica
       true
     ]
   ]) {
-    const { sandbox, state } = await open(files);
+    const { sandbox, state } = await openFolder(files);
     assert.equal(state.duplicateReferences.length, 1);
     const canvas = { id: 'diagram-canvas' };
     sandbox.document.getElementById = (id) => (id === 'diagram-canvas' ? canvas : null);

@@ -7,14 +7,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const CASES = JSON.parse(fs.readFileSync(path.join(REPO, 'src/test/resources/editor-yaml/emitter-cases.json'), 'utf8'));
 const app = createApp();
 
 /** A value of the sandbox, brought into this realm, so that deepStrictEqual compares prototypes of one realm. */
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const parse = (text) => plain(app.parseYaml(text));
 const serializeAtK = (value) => app.serializeYamlValue({ k: value }, 0);
 

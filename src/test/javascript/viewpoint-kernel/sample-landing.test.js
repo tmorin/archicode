@@ -21,9 +21,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const os = require('node:os');
-const { createApp, fakeIndexedDB, makeDirHandle, waitFor } = require('./harness');
+const { createApp, fakeIndexedDB, makeDirHandle, waitFor, plain, run } = require('./harness');
 const { TOKEN, fakeServer } = require('./served-fake');
 const { readPage, SAMPLES_DIR } = require('./editor-files');
 
@@ -44,8 +43,6 @@ const ADDRESS = '#/timeline/applications?plateau=marketplace&compare=past&sample
 const MARKUP_NAME = '<img src=x onerror=alert(1)>';
 const QUOTE_NAME = 'x" autofocus onfocus="alert(1)';
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const encode = (text) => new TextEncoder().encode(text);
 const html = (sandbox) => run(sandbox, "document.getElementById('app').innerHTML");
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -167,7 +164,7 @@ async function load(idb, options = {}) {
   return made;
 }
 
-function click(sandbox, action, workspace) {
+function clickAction(sandbox, action, workspace) {
   const attributes = { 'data-action': action };
   if (workspace !== undefined) attributes['data-workspace-id'] = workspace;
   const element = { getAttribute: (name) => (name in attributes ? attributes[name] : null) };
@@ -442,9 +439,9 @@ test('the unsupported card is for a page with neither a picker nor a store; a pi
 
 test('the actions of the card are routed to the flows: the sample opens, the import asks the picker', async () => {
   const { sandbox, log } = await ready(fakeIndexedDB());
-  click(sandbox, 'import-bundle');
+  clickAction(sandbox, 'import-bundle');
   assert.equal(log.pickers.length, 1, 'the picker is asked in the turn of the click');
-  click(sandbox, 'open-sample');
+  clickAction(sandbox, 'open-sample');
   await waitFor(
     () => sandbox.__state().folder && sandbox.__state().folder.browserWorkspace && sandbox.__state().workspace,
     'the sample'
@@ -471,7 +468,7 @@ test('a row has Export between Rename and Delete, named after the workspace; its
   assert.doesNotMatch(textOf(other), /Last exported: never/);
   assert.match(textOf(other), /Last exported: \S/);
 
-  click(sandbox, 'export-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'export-browser-workspace', 'bw-a');
   await waitFor(() => log.downloads.length === 1, 'the export');
   assert.equal(log.downloads[0].fileName, 'shop-bundle.yaml');
   await waitFor(
@@ -496,7 +493,7 @@ test('the delete question says when the workspace was last exported, offers Expo
   const idb = fakeIndexedDB();
   seedBrowser(idb, [{ id: 'bw-a', name: 'Shop' }]);
   const { sandbox, log } = await ready(idb);
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   sandbox.render();
   let markup = html(sandbox);
   assert.match(
@@ -513,7 +510,7 @@ test('the delete question says when the workspace was last exported, offers Expo
   assert.match(run(sandbox, 'landingFocusSelector'), /cancel-browser-workspace-question/);
   assert.doesNotMatch(button(markup, 'delete-browser-workspace', 'bw-a'), /autofocus|id="landing-primary"/);
 
-  click(sandbox, 'export-browser-workspace-first', 'bw-a');
+  clickAction(sandbox, 'export-browser-workspace-first', 'bw-a');
   await waitFor(() => log.downloads.length === 1, 'the export');
   await waitFor(() => browserRecords(idb)['workspace:bw-a'].lastExportAt > 0, 'the time');
   await sandbox.refreshBrowserWorkspaces();
@@ -592,24 +589,24 @@ test('the menu opens and closes without a redraw; Escape and a click elsewhere c
     renders += 1;
     return realRender(...args);
   };
-  click(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'toggle-workspace-menu');
   assert.equal(run(sandbox, 'workspaceMenuOpen'), true);
-  click(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'toggle-workspace-menu');
   assert.equal(run(sandbox, 'workspaceMenuOpen'), false);
-  click(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'toggle-workspace-menu');
   clickElsewhere(sandbox, true);
   assert.equal(run(sandbox, 'workspaceMenuOpen'), true, 'a click on the menu itself keeps it');
   clickElsewhere(sandbox, false);
   assert.equal(run(sandbox, 'workspaceMenuOpen'), false, 'a click elsewhere closes it');
-  click(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'toggle-workspace-menu');
   const event = escape(sandbox);
   assert.equal(run(sandbox, 'workspaceMenuOpen'), false, 'Escape closes it');
   assert.equal(event.defaultPrevented, true);
   assert.equal(renders, 0, 'none of this drew the page again');
   assert.equal(escape(sandbox).defaultPrevented, false, 'Escape with the menu closed is left alone');
 
-  click(sandbox, 'toggle-workspace-menu');
-  click(sandbox, 'workspace-export');
+  clickAction(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'workspace-export');
   assert.equal(run(sandbox, 'workspaceMenuOpen'), false, 'choosing an item closes the menu');
 });
 
@@ -622,8 +619,8 @@ test('Reset is a question inside the menu that names the workspace, says what is
     ArrayBuffer.isView(value) ? Buffer.from(value).toString('base64') : value
   );
 
-  click(sandbox, 'toggle-workspace-menu');
-  click(sandbox, 'workspace-ask-reset');
+  clickAction(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'workspace-ask-reset');
   assert.equal(run(sandbox, 'workspaceMenuQuestion'), 'reset-sample');
   assert.equal(run(sandbox, 'workspaceMenuOpen'), true, 'asking keeps the menu open');
   const menu = menuOf(sandbox);
@@ -644,11 +641,11 @@ test('Reset is a question inside the menu that names the workspace, says what is
   assert.equal(event.defaultPrevented, true);
   assert.equal(run(sandbox, 'workspaceMenuQuestion'), null, 'Escape drops the question');
   assert.equal(run(sandbox, 'workspaceMenuOpen'), false, 'and closes the menu');
-  click(sandbox, 'toggle-workspace-menu');
-  click(sandbox, 'workspace-ask-reset');
-  click(sandbox, 'workspace-cancel-question');
+  clickAction(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'workspace-ask-reset');
+  clickAction(sandbox, 'workspace-cancel-question');
   assert.equal(run(sandbox, 'workspaceMenuQuestion'), null);
-  click(sandbox, 'workspace-ask-reset');
+  clickAction(sandbox, 'workspace-ask-reset');
   clickElsewhere(sandbox, false);
   assert.equal(run(sandbox, 'workspaceMenuQuestion'), null, 'a click elsewhere cancels it');
   assert.equal(sandbox.countUnsavedChanges(), 2, 'the edits are still there');
@@ -663,10 +660,10 @@ test('Reset is a question inside the menu that names the workspace, says what is
 
 test('the question without unsaved changes does not mention them, and Reset in the menu does the reset', async () => {
   const { idb, sandbox, log } = await openedSample();
-  click(sandbox, 'toggle-workspace-menu');
-  click(sandbox, 'workspace-ask-reset');
+  clickAction(sandbox, 'toggle-workspace-menu');
+  clickAction(sandbox, 'workspace-ask-reset');
   assert.doesNotMatch(textOf(menuOf(sandbox)), /unsaved/);
-  click(sandbox, 'workspace-confirm-reset');
+  clickAction(sandbox, 'workspace-confirm-reset');
   await waitFor(
     () =>
       log.fetches.length === 2 &&
@@ -688,7 +685,7 @@ test('Export from the menu is refused while changes are unsaved, with the senten
   const item = button(menuOf(sandbox), 'workspace-export');
   assert.match(item, /aria-disabled="true"/);
   assert.match(textOf(menuOf(sandbox)), /Save your changes first: the file holds what is saved\./);
-  click(sandbox, 'workspace-export');
+  clickAction(sandbox, 'workspace-export');
   await pause(30);
   assert.equal(log.downloads.length, 0, 'nothing was exported');
   assert.equal(run(sandbox, 'bundleNotice'), 'Save your changes first: the file holds what is saved.');
@@ -703,7 +700,7 @@ test('Export from the menu is refused while changes are unsaved, with the senten
   sandbox.setWorkspaceMenuOpen(true);
   assert.doesNotMatch(button(menuOf(sandbox), 'workspace-export'), /aria-disabled="true"/);
   assert.doesNotMatch(textOf(menuOf(sandbox)), /Save your changes first/);
-  click(sandbox, 'workspace-export');
+  clickAction(sandbox, 'workspace-export');
   await waitFor(() => log.downloads.length === 1, 'the export');
   assert.equal(log.downloads[0].fileName, 'brightcart-bundle.yaml');
   await waitFor(
@@ -718,7 +715,7 @@ test('a typed draft that is not committed counts as unsaved for Export, as it do
   run(sandbox, 'draftTyped = true');
   sandbox.setWorkspaceMenuOpen(true);
   assert.match(button(menuOf(sandbox), 'workspace-export'), /aria-disabled="true"/);
-  click(sandbox, 'workspace-export');
+  clickAction(sandbox, 'workspace-export');
   await pause(30);
   assert.equal(log.downloads.length, 0);
   assert.equal(run(sandbox, 'bundleNotice'), 'Save your changes first: the file holds what is saved.');
@@ -729,7 +726,7 @@ test('Export is allowed from the card, where nothing is open', async () => {
   seedBrowser(idb, [{ id: 'bw-a', name: 'Shop' }]);
   const { sandbox, log } = await ready(idb);
   assert.equal(sandbox.countUnsavedChanges(), 0);
-  click(sandbox, 'export-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'export-browser-workspace', 'bw-a');
   await waitFor(() => log.downloads.length === 1, 'the export');
 });
 
@@ -751,10 +748,10 @@ test('a name or a settings.name with markup or quotes is text everywhere: the ca
   };
   safe(html(sandbox), 'the card');
   assert.ok(html(sandbox).includes('&lt;img src=x onerror=alert(1)&gt;'), 'the name is there, as text');
-  click(sandbox, 'ask-delete-browser-workspace', 'bw-a');
+  clickAction(sandbox, 'ask-delete-browser-workspace', 'bw-a');
   sandbox.render();
   safe(html(sandbox), 'the delete question');
-  click(sandbox, 'cancel-browser-workspace-question');
+  clickAction(sandbox, 'cancel-browser-workspace-question');
 
   await sandbox.openBrowserWorkspace('bw-c');
   sandbox.setWorkspaceMenuOpen(true);

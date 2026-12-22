@@ -11,42 +11,17 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run, LAYERED } = require('./harness');
+const { openLayered: openWorkspace } = require('./layered-folders');
 const { readPage } = require('./editor-files');
-const { readKernelWasm } = require('./kernel-wasm');
+const { loadEmbeddedKernel } = require('./kernel-wasm');
 
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-async function loadEmbeddedKernel() {
-  const bytes = readKernelWasm();
-  const { instance } = await WebAssembly.instantiate(bytes, {});
-  const x = instance.exports;
-  return (name, input) => {
-    const data = Buffer.isBuffer(input)
-      ? input
-      : Buffer.from(typeof input === 'string' ? input : JSON.stringify(input), 'utf8');
-    const ptr = x.alloc(data.length);
-    new Uint8Array(x.memory.buffer, ptr, data.length).set(data);
-    const length = x[name](ptr, data.length);
-    const text = Buffer.from(new Uint8Array(x.memory.buffer, x.result_ptr(), length)).toString('utf8');
-    x.dealloc(ptr, data.length);
-    return JSON.parse(text);
-  };
-}
+/** The entry points of the embedded module as one function: the name of the entry and its input, the answer parsed. */
+const loadJsonKernel = async () => (await loadEmbeddedKernel()).json;
 
 async function openLayered() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, null, null, { handle, name: 'layered', check: true });
   return { sandbox, state };
 }
 
@@ -60,7 +35,7 @@ const pairs = (answer) => answer.candidates.map((c) => [c.from, c.to, c.reasons.
 // ---- the module ----
 
 test('the kernel asks whether the plateaus are on one chain and takes no default: an input without it is refused with one sentence', async () => {
-  const call = await loadEmbeddedKernel();
+  const call = await loadJsonKernel();
   const base = side(node('partners.commerce-live', 'Commerce platform'));
   const target = side(node('partners.tax-live', 'Tax service'));
   for (const input of [
@@ -81,7 +56,7 @@ test('the kernel asks whether the plateaus are on one chain and takes no default
 });
 
 test('on a chain two nodes alone under a parent are a candidate for the parent; between siblings they are not, and the table and the counts do not move', async () => {
-  const call = await loadEmbeddedKernel();
+  const call = await loadJsonKernel();
   const base = side(node('partners.commerce-live', 'Commerce platform'));
   const target = side(node('partners.tax-live', 'Tax service'));
   const chain = call('compare', { base, target, on_one_chain: true });
@@ -95,7 +70,7 @@ test('on a chain two nodes alone under a parent are a candidate for the parent; 
 });
 
 test('between siblings a pair keeps the reasons that are not the parent', async () => {
-  const call = await loadEmbeddedKernel();
+  const call = await loadJsonKernel();
   const container = (reference, name, description) => ({
     reference,
     parent: false,
@@ -221,7 +196,7 @@ test('the counts of the band are those of a plateau and the one it overrides: a 
 // ---- the state words, said once ----
 
 test('the kernel says the seven state words once, in a fixed order, and ignores what it is sent', async () => {
-  const call = await loadEmbeddedKernel();
+  const call = await loadJsonKernel();
   const said = call('states', {});
   assert.deepEqual(plain(said), {
     version: 5,
@@ -240,7 +215,7 @@ test('the page keeps no list of the state words: its four arrays are filled from
   for (const name of names)
     assert.deepEqual(plain(run(sandbox, name)), [], name + ' is empty until the kernel is loaded');
   await sandbox.loadViewpointKernel();
-  const said = (await loadEmbeddedKernel())('states', {});
+  const said = (await loadJsonKernel())('states', {});
   assert.deepEqual(plain(run(sandbox, 'RELATIONSHIP_STATES')), said.relationship);
   assert.deepEqual(plain(run(sandbox, 'IDENTITY_STATES')), said.identity);
   assert.deepEqual(plain(run(sandbox, 'CHANGE_STATES')), said.relationship.concat(said.identity));
@@ -262,7 +237,7 @@ test('the page keeps no list of the state words: its four arrays are filled from
 });
 
 test('an item says it holds a change when the kernel computed it; the word written by hand on a box that holds nothing is not the state', async () => {
-  const call = await loadEmbeddedKernel();
+  const call = await loadJsonKernel();
   const elements = [
     { reference: 'box', parent: true, change: 'none', qualifiers: ['contains-changes'], relationships: [] },
     { reference: 'sys', parent: true, change: 'none', relationships: [] },

@@ -61,18 +61,14 @@ test('a step with its own recipe: the step key wins over properties.highlight of
   assert.deepEqual(alone.properties.highlight, [ORDERS], 'no key: the recipe as it was');
 });
 
-test('the recipe of a view carries its highlight, filtered by the model drawn like links are', async () => {
+test('the recipe of a view carries its highlight as asked, like links', async () => {
   const page = await openWorkspace(BOOKSHOP, 'to-be');
   const view = addMapView(page, 'in_tobe', { opened: ['shop'], links: [MAILS, PAYS], highlight: [MAILS, PAYS] });
   const recipe = recipeOf(page, view);
-  assert.deepEqual(recipe.mapState.highlight, [PAYS], 'the mailer is not in the to-be plateau');
-  assert.deepEqual(recipe.mapState.links, [PAYS]);
+  assert.deepEqual(recipe.mapState.highlight, [MAILS, PAYS], 'the kernel drops the mailer, not in the to-be plateau');
+  assert.deepEqual(recipe.mapState.links, [MAILS, PAYS]);
   const ghost = addMapView(page, 'ghost', { links: [PAYS], highlight: [MAILS] });
-  assert.equal(
-    'highlight' in recipeOf(page, ghost).mapState || recipeOf(page, ghost).mapState.highlight.length === 0,
-    true,
-    'an entry the plateau lacks makes no highlight, and never makes "nothing is drawn"'
-  );
+  assert.deepEqual(recipeOf(page, ghost).mapState.highlight, [MAILS], 'the entry is given as asked');
   assert.equal(run(page.sandbox, 'viewProblem(findSavedView("ghost"))'), null);
 });
 
@@ -81,6 +77,12 @@ test('the kernel is given highlight only when it is not empty, and only for the 
   const input = (options) =>
     plain(run(page.sandbox, 'buildKernelInput("map", "", ' + JSON.stringify(options) + ').input'));
   assert.deepEqual(input({ layer: 'application', links: [ORDERS], highlight: [ORDERS] }).highlight, [ORDERS]);
+  assert.equal(
+    input({ layer: 'application', links: [ORDERS] }).lenient_links,
+    true,
+    'the kernel drops the entries no element declares'
+  );
+  assert.equal('lenient_links' in input({ layer: 'application' }), false);
   assert.equal('highlight' in input({ layer: 'application', links: [ORDERS], highlight: [] }), false);
   assert.equal(
     'highlight' in input({ layer: 'application', links: [ORDERS] }),
@@ -90,11 +92,11 @@ test('the kernel is given highlight only when it is not empty, and only for the 
   assert.equal('highlight' in input({ layer: 'technology', highlight: [ORDERS] }), false);
 });
 
-test('the live state: currentMapState gives the entries of mapHighlight the model has, and the folder reset forgets it', async () => {
+test('the live state: currentMapState gives the entries of mapHighlight as asked, and the folder reset forgets it', async () => {
   const page = await openWorkspace(BOOKSHOP, 'to-be');
   await page.go('map');
   run(page.sandbox, 'mapHighlight = ' + JSON.stringify([PAYS, MAILS]) + ';');
-  assert.deepEqual(plain(run(page.sandbox, 'currentMapState().highlight')), [PAYS]);
+  assert.deepEqual(plain(run(page.sandbox, 'currentMapState().highlight')), [PAYS, MAILS]);
   assert.deepEqual(plain(run(page.sandbox, 'mapHighlight')), [PAYS, MAILS], 'the author’s choice is not rewritten');
   const snapshot = run(page.sandbox, 'snapshotWriteState()');
   run(page.sandbox, 'mapHighlight = [];');

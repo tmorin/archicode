@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
 const INIT = path.resolve(__dirname, '../../../main/resources/init');
@@ -24,14 +25,7 @@ function written() {
 test('the editor opens the workspace init writes, with the elements, the relationship and the view', async () => {
   const files = written();
   assert.equal(Object.keys(files).length, 4);
-  const mem = memFolder(files);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'fresh' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, memFolder, files, { name: 'fresh', check: true });
   for (const f of state.manifestFiles) assert.equal(f.error, null, f.relPath);
   assert.deepEqual(JSON.parse(JSON.stringify(state.duplicateReferences)), []);
   assert.deepEqual(Array.from(state.index.application.keys()).sort(), ['customer', 'shop', 'shop.web']);

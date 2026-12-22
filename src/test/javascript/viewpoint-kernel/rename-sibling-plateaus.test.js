@@ -9,24 +9,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
+const { plainText: text } = require('./library-page');
 
 /** The layered Brightcart as a path -> text object, shipped views and stories included. */
 const BRIGHTCART = walk(LAYERED, LAYERED, {});
@@ -50,17 +36,9 @@ const FORK_ON_COMMERCE_SAAS = Object.assign({}, BRIGHTCART, {
   'inhouse/application/commerce-saas.yaml': system('commerce-saas', 'inhouse')
 });
 
-async function open(files, drawn) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  if (drawn) sandbox.drawPlateau(drawn);
-  return { sandbox, state, mem, original: Object.assign({}, files) };
+async function openFolder(files, drawn) {
+  const opened = await openLayered(createApp, memFolder, files, { check: true, drawn });
+  return Object.assign(opened, { original: Object.assign({}, files) });
 }
 
 /** Saves the folder and tells what changed on disk: path -> text for a file that changed or is new, and the files that went. */
@@ -107,21 +85,13 @@ function sayYes(sandbox) {
   }
   return met;
 }
-const text = (html) =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&');
 const status = (sandbox) => plain(run(sandbox, 'saveStatus'));
 const dirty = (state) => Array.from(state.manifestFiles.filter((f) => f.dirty).map((f) => f.relPath)).sort();
 
 // ---- the fork: `saas` and `inhouse` both have `commerce` ----
 
 test('the fixture is a fork: saas and inhouse do not stack, and marketplace stands on inhouse', async () => {
-  const { state } = await open(FORK_ON_COMMERCE, 'inhouse');
+  const { state } = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   assert.equal(state.plateauTree.nodes.get('saas').parent, 'baseline');
   assert.equal(state.plateauTree.nodes.get('inhouse').parent, 'baseline');
   assert.equal(state.plateauTree.nodes.get('marketplace').parent, 'inhouse');
@@ -129,7 +99,7 @@ test('the fixture is a fork: saas and inhouse do not stack, and marketplace stan
 });
 
 test('renaming an element a sibling plateau still declares opens a dialog before anything is rewritten: the plateau, and the shipped view that would break there', async () => {
-  const opened = await open(FORK_ON_COMMERCE, 'inhouse');
+  const opened = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   const { sandbox, state } = opened;
   assert.equal(saveForm(sandbox, 'commerce', 'billing'), false, 'the save waits for the answer');
   const dialog = dialogOf(sandbox);
@@ -153,7 +123,7 @@ test('renaming an element a sibling plateau still declares opens a dialog before
 });
 
 test('the dialog names the plateau, the old and the new reference, the view and where it breaks, and says what to do instead', async () => {
-  const { sandbox } = await open(FORK_ON_COMMERCE, 'inhouse');
+  const { sandbox } = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   saveForm(sandbox, 'commerce', 'billing');
   const html = sandbox.renderAppDialogHtml();
   assert.match(html, /role="dialog" aria-modal="true"/);
@@ -177,7 +147,7 @@ test('the dialog names the plateau, the old and the new reference, the view and 
 });
 
 test('"Rename anyway" writes what a rename has always written: the same files, byte for byte, as the same rename on the workspace without the sibling', async () => {
-  const forked = await open(FORK_ON_COMMERCE, 'inhouse');
+  const forked = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   assert.equal(saveForm(forked.sandbox, 'commerce', 'billing'), false);
   // marketplace stands on inhouse and inherits `commerce`, so the dialog of the plateaus a write changes follows (run 0082), as it always did; the first answer is ours
   assert.deepEqual(sayYes(forked.sandbox), ['rename-siblings', 'layer-confirm']);
@@ -186,7 +156,7 @@ test('"Rename anyway" writes what a rename has always written: the same files, b
   assert.equal(forked.state.index.application.has('commerce'), false);
   const out = await saved(forked);
   // the control: the same rename where no plateau keeps the reference (the low-level write, which asks nothing of ours)
-  const control = await open(BRIGHTCART, 'inhouse');
+  const control = await openFolder(BRIGHTCART, 'inhouse');
   control.sandbox.commitElementEdit(
     'commerce',
     (n) => {
@@ -215,7 +185,7 @@ test('"Rename anyway" writes what a rename has always written: the same files, b
 });
 
 test('the views and the steps the dialog lists are the ones the rename rewrites, and only those', async () => {
-  const opened = await open(FORK_ON_COMMERCE_SAAS, 'saas');
+  const opened = await openFolder(FORK_ON_COMMERCE_SAAS, 'saas');
   const { sandbox } = opened;
   assert.equal(saveForm(sandbox, 'commerce-saas', 'commerce-hosted'), false);
   const impact = plain(dialogOf(sandbox).impact);
@@ -231,7 +201,7 @@ test('the views and the steps the dialog lists are the ones the rename rewrites,
 });
 
 test('a plateau that only inherits the reference counts as one that declares it, and says where it comes from', async () => {
-  const { sandbox } = await open(FORK_ON_COMMERCE_SAAS, 'saas');
+  const { sandbox } = await openFolder(FORK_ON_COMMERCE_SAAS, 'saas');
   saveForm(sandbox, 'commerce-saas', 'commerce-hosted');
   assert.deepEqual(
     plain(dialogOf(sandbox).impact.plateaus).map((p) => [p.id, p.declaredIn]),
@@ -250,7 +220,7 @@ test('a plateau that only inherits the reference counts as one that declares it,
 });
 
 test('"Cancel" writes nothing: the manifests, the views and the page are as they were', async () => {
-  const opened = await open(FORK_ON_COMMERCE, 'inhouse');
+  const opened = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   const { sandbox, state } = opened;
   saveForm(sandbox, 'commerce', 'billing');
   const selection = plain(state.selection);
@@ -267,7 +237,7 @@ test('"Cancel" writes nothing: the manifests, the views and the page are as they
 // ---- the rename that asks nothing ----
 
 test('Escape closes the dialog as Cancel does: nothing is written and the focus goes back where it was', async () => {
-  const opened = await open(FORK_ON_COMMERCE, 'inhouse');
+  const opened = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   const { sandbox, state } = opened;
   saveForm(sandbox, 'commerce', 'billing');
   assert.equal(dialogOf(sandbox).kind, 'rename-siblings');
@@ -279,7 +249,7 @@ test('Escape closes the dialog as Cancel does: nothing is written and the focus 
 });
 
 test('a rename in a layered workspace where no plateau beside keeps the reference opens no dialog of ours, and writes what the low-level write writes', async () => {
-  const form = await open(BRIGHTCART, 'inhouse');
+  const form = await openFolder(BRIGHTCART, 'inhouse');
   assert.equal(form.sandbox.renameSiblingImpact('commerce', 'billing', 'application'), null);
   saveForm(form.sandbox, 'commerce', 'billing');
   assert.deepEqual(
@@ -287,7 +257,7 @@ test('a rename in a layered workspace where no plateau beside keeps the referenc
     ['layer-confirm'],
     'only the dialog of the plateaus that stand on inhouse, as before this run'
   );
-  const low = await open(BRIGHTCART, 'inhouse');
+  const low = await openFolder(BRIGHTCART, 'inhouse');
   low.sandbox.commitElementEdit(
     'commerce',
     (n) => {
@@ -301,11 +271,11 @@ test('a rename in a layered workspace where no plateau beside keeps the referenc
 });
 
 test('a rename where nothing stands on the plateau drawn and no sibling keeps the reference is written at once, as before', async () => {
-  const form = await open(BRIGHTCART, 'saas');
+  const form = await openFolder(BRIGHTCART, 'saas');
   assert.equal(saveForm(form.sandbox, 'commerce-saas', 'commerce-hosted'), true);
   assert.equal(dialogOf(form.sandbox), null);
   assert.equal(form.state.index.application.has('commerce-hosted'), true);
-  const low = await open(BRIGHTCART, 'saas');
+  const low = await openFolder(BRIGHTCART, 'saas');
   low.sandbox.commitElementEdit(
     'commerce-saas',
     (n) => {
@@ -319,7 +289,7 @@ test('a rename where nothing stands on the plateau drawn and no sibling keeps th
 
 test('a sibling that keeps the reference but is named by no view and no step asks nothing either', async () => {
   const files = Object.assign({}, WITHOUT_ENTRIES, { 'saas/application/commerce.yaml': system('commerce', 'saas') });
-  const form = await open(files, 'inhouse');
+  const form = await openFolder(files, 'inhouse');
   assert.equal(form.sandbox.renameSiblingImpact('commerce', 'billing', 'application'), null);
   saveForm(form.sandbox, 'commerce', 'billing');
   assert.deepEqual(
@@ -331,7 +301,7 @@ test('a sibling that keeps the reference but is named by no view and no step ask
 });
 
 test('a rename in baseline asks nothing: every plateau stands on it, and the views follow in all of them', async () => {
-  const opened = await open(FORK_ON_COMMERCE, 'baseline');
+  const opened = await openFolder(FORK_ON_COMMERCE, 'baseline');
   const { sandbox, state } = opened;
   assert.equal(sandbox.findSavedView('customer_overview').properties.element, 'customer');
   assert.equal(sandbox.renameSiblingImpact('customer', 'shopper', 'application'), null);
@@ -350,7 +320,7 @@ test('a rename in baseline asks nothing: every plateau stands on it, and the vie
 });
 
 test('an element the plateau drawn only inherits is refused with its own sentence, not by the dialog', async () => {
-  const opened = await open(FORK_ON_COMMERCE, 'saas');
+  const opened = await openFolder(FORK_ON_COMMERCE, 'saas');
   const { sandbox } = opened;
   // `shop` is named by the shipped view `shop_overview` and kept by every plateau, `baseline` (below saas) and `inhouse` (beside it) included; saas does not declare it, so the write
   // refuses it and the dialog does not offer what cannot be done
@@ -366,7 +336,7 @@ test('an element the plateau drawn only inherits is refused with its own sentenc
 });
 
 test('a plain edit of the form that does not change the id asks nothing', async () => {
-  const { sandbox } = await open(FORK_ON_COMMERCE, 'inhouse');
+  const { sandbox } = await openFolder(FORK_ON_COMMERCE, 'inhouse');
   assert.equal(saveForm(sandbox, 'commerce', 'commerce'), true);
   assert.equal(dialogOf(sandbox), null);
 });
@@ -379,7 +349,7 @@ test('a workspace with no plateau renames as it always did: no dialog, the view 
     'view.ferry_overview.yaml':
       'header:\n  kind: "archicode.morin.io/view"\n  version: "1"\ncontent:\n  id: "ferry_overview"\n  viewpoint: overview\n  properties:\n    element: ferry\n'
   };
-  const opened = await open(files);
+  const opened = await openFolder(files);
   const { sandbox } = opened;
   assert.equal(sandbox.writingPlateau(), null);
   assert.equal(sandbox.renameSiblingImpact('ferry', 'boat', 'application'), null);
@@ -393,7 +363,7 @@ test('a workspace with no plateau renames as it always did: no dialog, the view 
 // ---- what a recipe names ----
 
 test('what a recipe names is what the rewrite rewrites: the element of a view, the pinned, hidden and opened elements of a map, in the layer of the recipe only', async () => {
-  const { sandbox } = await open(BRIGHTCART, 'inhouse');
+  const { sandbox } = await openFolder(BRIGHTCART, 'inhouse');
   const recipes = [
     { viewpoint: 'overview', layer: 'application', properties: { element: 'commerce.cart' } },
     { viewpoint: 'detailed', properties: { element: 'commerce' } },
@@ -430,7 +400,7 @@ test('a map that pins the element in a sibling is listed too', async () => {
     'shared/view.commerce_map.yaml':
       'header:\n  kind: "archicode.morin.io/view"\n  version: "1"\ncontent:\n  id: "commerce_map"\n  name: "Commerce map"\n  viewpoint: map\n  layer: application\n  properties:\n    pinned: ["commerce", "customer"]\n'
   });
-  const { sandbox } = await open(files, 'inhouse');
+  const { sandbox } = await openFolder(files, 'inhouse');
   saveForm(sandbox, 'commerce', 'billing');
   assert.deepEqual(
     plain(dialogOf(sandbox).impact.views).map((v) => v.id),

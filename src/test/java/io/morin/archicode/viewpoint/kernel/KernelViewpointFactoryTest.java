@@ -12,6 +12,7 @@ import io.morin.archicode.resource.workspace.Workspace;
 import io.morin.archicode.viewpoint.Item;
 import io.morin.archicode.viewpoint.Link;
 import io.morin.archicode.viewpoint.Viewpoint;
+import io.morin.archicode.viewpoint.ViewpointFactory;
 import io.morin.archicode.viewpoint.ViewpointServiceRepository;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
@@ -267,5 +268,131 @@ class KernelViewpointFactoryTest {
             create("deep", environments(Set.of("nowhere")), View.Layer.TECHNOLOGY, "dev")
         );
         Assertions.assertTrue(exception.getMessage().contains("nowhere"));
+    }
+
+    private io.morin.archicode.workspace.Workspace prefetchWorkspace() {
+        val con_aa = Nodes.container().id("con_aa").build();
+        val con_bb = Nodes.container()
+            .id("con_bb")
+            .relationships(Set.of(Relationship.builder().destination("sys_a.con_aa").label("calls").build()))
+            .build();
+        val app = Application.builder()
+            .elements(
+                Set.of(
+                    Nodes.system().id("sys_a").elements(Set.of(con_aa)).build(),
+                    Nodes.system().id("sys_b").elements(Set.of(con_bb)).build()
+                )
+            )
+            .build();
+        return workspaceFactory.create(Workspace.builder().application(app).build(), Map.of());
+    }
+
+    private List<View> prefetchViews(String... references) {
+        return java.util.Arrays.stream(references)
+            .map(r ->
+                ResourceFixtures.createDeepViewBuilder("view-" + r, r)
+                    .layer(View.Layer.APPLICATION)
+                    .build()
+            )
+            .toList();
+    }
+
+    private ViewpointFactory factory() {
+        return viewpointServiceRepository.get("deep").createViewpointFactory();
+    }
+
+    @Test
+    void shouldGiveTheViewpointsOfCreateAloneWhenTheKernelIsAskedAheadOfTime() {
+        val workspace = prefetchWorkspace();
+        val views = prefetchViews("sys_a", "sys_a.con_aa", "sys_b", "sys_b.con_bb");
+        val kernel = ViewpointKernel.getInstance();
+
+        val prefetching = factory();
+        val computes = kernel.calls("compute");
+        val manys = kernel.calls("compute_many");
+        prefetching.prefetch(workspace, views);
+        Assertions.assertEquals(manys + 1, kernel.calls("compute_many"));
+        val viewpoints = views
+            .stream()
+            .map(v -> prefetching.create(workspace, v))
+            .toList();
+        Assertions.assertEquals(computes, kernel.calls("compute"));
+        Assertions.assertEquals(manys + 1, kernel.calls("compute_many"));
+
+        val alone = factory();
+        for (var i = 0; i < views.size(); i++) {
+            val expected = alone.create(workspace, views.get(i));
+            Assertions.assertEquals(expected.getItems(), viewpoints.get(i).getItems());
+            Assertions.assertEquals(expected.getLinks(), viewpoints.get(i).getLinks());
+        }
+        Assertions.assertEquals(computes + views.size(), kernel.calls("compute"));
+    }
+
+    @Test
+    void shouldSayTheSameSentenceForAFailingViewWithAndWithoutTheAnswerAheadOfTime() {
+        val workspace = prefetchWorkspace();
+        val views = prefetchViews("sys_a", "nowhere", "sys_b");
+
+        val prefetching = factory();
+        prefetching.prefetch(workspace, views);
+        val viewLevel = Assertions.assertThrows(ArchiCodeException.class, () ->
+            prefetching.create(workspace, views.get(1))
+        );
+        val alone = Assertions.assertThrows(ArchiCodeException.class, () -> factory().create(workspace, views.get(1)));
+        Assertions.assertEquals(alone.getMessage(), viewLevel.getMessage());
+        Assertions.assertDoesNotThrow(() -> prefetching.create(workspace, views.get(0)));
+    }
+
+    @Test
+    void shouldLeaveAViewTheKernelWasNotAskedAboutToCompute() {
+        val workspace = prefetchWorkspace();
+        val kernel = ViewpointKernel.getInstance();
+        val factory = factory();
+        factory.prefetch(workspace, List.of());
+        val computes = kernel.calls("compute");
+        Assertions.assertNotNull(factory.create(workspace, prefetchViews("sys_a").get(0)));
+        Assertions.assertEquals(computes + 1, kernel.calls("compute"));
+    }
+
+    @Test
+    void shouldAskOnceForEachShapeOfTheViews() {
+        val workspace = workspaceFactory.create(environments(Set.of("int")), Map.of());
+        val application = prefetchViews("sys_a", "sys_ext");
+        val technology = List.of(
+            ResourceFixtures.createDeepViewBuilder("view-dev", "dev").layer(View.Layer.TECHNOLOGY).build(),
+            ResourceFixtures.createDeepViewBuilder("view-int", "int").layer(View.Layer.TECHNOLOGY).build()
+        );
+        val views = List.of(application.get(0), technology.get(0), application.get(1), technology.get(1));
+        val kernel = ViewpointKernel.getInstance();
+        val factory = factory();
+
+        val manys = kernel.calls("compute_many");
+        factory.prefetch(workspace, views);
+
+        Assertions.assertEquals(manys + 2, kernel.calls("compute_many"), "the application views, the technology views");
+        for (val view : views) {
+            val expected = factory().create(workspace, view);
+            val viewpoint = factory.create(workspace, view);
+            Assertions.assertEquals(expected.getItems(), viewpoint.getItems());
+            Assertions.assertEquals(expected.getLinks(), viewpoint.getLinks());
+        }
+    }
+
+    @Test
+    void shouldNotAskAheadOfTimeForAMapOrAViewWithoutAnElement() {
+        val workspace = prefetchWorkspace();
+        val kernel = ViewpointKernel.getInstance();
+        val manys = kernel.calls("compute_many");
+        val nameless = prefetchViews("");
+
+        viewpointServiceRepository.get("map").createViewpointFactory().prefetch(workspace, prefetchViews("sys_a"));
+        val factory = factory();
+        factory.prefetch(workspace, nameless);
+
+        Assertions.assertEquals(manys, kernel.calls("compute_many"));
+        val refusal = Assertions.assertThrows(ArchiCodeException.class, () ->
+            factory.create(workspace, nameless.get(0))
+        );
+        Assertions.assertTrue(refusal.getMessage().contains("has no element"), refusal.getMessage());
     }
 }

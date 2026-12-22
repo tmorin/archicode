@@ -8,17 +8,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const manifest = (kind, extra) =>
   'header:\n  kind: "' + kind + '"\n' + (extra || '') + '  version: "1"\ncontent:\n  id: "shop"\n  name: "Shop"\n';
 
-async function open(files) {
-  const mem = memFolder(Object.assign({ '.archicode.yaml': 'settings: {}\n' }, files));
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+async function openFolder(files) {
+  const { sandbox, state } = await openLayered(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': 'settings: {}\n' }, files),
+    {
+      kernel: false
+    }
+  );
   return { sandbox, state };
 }
 
@@ -31,7 +34,7 @@ for (const kind of ['archicode.morin.io/plateau', 'archicode.morin.io/Plateau', 
       JSON.stringify(kind) +
       ' is a plateau, in any case and with spaces around it, as the command line reads a kind',
     async () => {
-      const { state } = await open({ 'manifests/shop.yaml': manifest(kind) });
+      const { state } = await openFolder({ 'manifests/shop.yaml': manifest(kind) });
       assert.equal(state.fatalError, null);
       assert.equal(state.manifestFiles.length, 1);
       assert.equal(state.manifestFiles[0].error, null);
@@ -42,12 +45,12 @@ for (const kind of ['archicode.morin.io/plateau', 'archicode.morin.io/Plateau', 
 }
 
 test('the kind plateau needs its prefix, as every kind does, and it is one of the kinds the sentence lists', async () => {
-  const { state } = await open({ 'manifests/shop.yaml': manifest('plateau') });
+  const { state } = await openFolder({ 'manifests/shop.yaml': manifest('plateau') });
   assert.equal(state.manifestFiles[0].error, 'unrecognized `header.kind` "plateau" (known: ' + KNOWN_KINDS + ')');
 });
 
 test('a plateau key in the header of any kind of manifest is read', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/shop.yaml': manifest('archicode.morin.io/system'),
     'manifests/mail.yaml': manifest('archicode.morin.io/system', '  plateau: later\n').replace('"shop"', '"mail"')
   });
@@ -62,7 +65,7 @@ test('a plateau key in the header of any kind of manifest is read', async () => 
 });
 
 test('another unknown kind gets the one sentence of both tools (#76), and a plateau key in the content is an unknown key like any other, not a plateau', async () => {
-  const { state } = await open({
+  const { state } = await openFolder({
     'manifests/a.yaml': manifest('archicode.morin.io/nothing'),
     'manifests/b.yaml': manifest('archicode.morin.io/system')
       .replace('name: "Shop"', 'name: "Shop"\n  plateau: "this is content, not the header"')
@@ -81,7 +84,7 @@ test('another unknown kind gets the one sentence of both tools (#76), and a plat
 });
 
 test('a manifest edited into a layered plateau is read, and one edited into a mistake is refused with the sentence of the command line', async () => {
-  const { sandbox } = await open({ 'manifests/shop.yaml': manifest('archicode.morin.io/system') });
+  const { sandbox } = await openFolder({ 'manifests/shop.yaml': manifest('archicode.morin.io/system') });
   assert.equal(sandbox.parseManifestText(manifest('archicode.morin.io/system', '  plateau: later\n')).error, null);
   assert.equal(sandbox.parseManifestText(manifest('archicode.morin.io/plateau')).error, null);
   assert.equal(

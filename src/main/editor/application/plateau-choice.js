@@ -207,7 +207,7 @@ function settleAfterLayerChange(draw = true) {
   changesTabPick = null;
   candidateMessage = null;
   mapSelectionCheck = true;
-  diagramCache = null;
+  diagramCache = [];
   if (draw) {
     try {
       requestRedraw();

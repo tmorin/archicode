@@ -7,11 +7,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 
 const EXAMPLE = path.resolve(__dirname, '../../../doc/examples/domain_plateaus');
 const MANUAL = fs.readFileSync(path.resolve(__dirname, '../../../doc/README.adoc'), 'utf8');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 /** The element rows of the table the manual quotes under `diff`: [change, reference], in the order of the table, and the candidates after it. */
 function quotedTable() {
@@ -32,14 +32,8 @@ function quotedTable() {
 }
 
 async function editorOnTheExample() {
-  const sandbox = createApp();
-  const state = sandbox.__state();
   const handle = makeDirHandle(EXAMPLE);
-  state.folder = { handle, name: 'domain_plateaus' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openLayered(createApp, null, null, { handle, name: 'domain_plateaus', check: true });
   sandbox.drawPlateau('to-be');
   return { sandbox, state };
 }

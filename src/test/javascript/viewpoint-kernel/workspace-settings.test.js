@@ -7,10 +7,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
-
-const plain = (value) => JSON.parse(JSON.stringify(value));
+const { openLayered } = require('./layered-folders');
 
 const system = (id, name) =>
   'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "' +
@@ -19,14 +18,10 @@ const system = (id, name) =>
   name +
   '"\n';
 
-async function open(settings, files) {
-  const mem = memFolder(Object.assign({ '.archicode.yaml': 'settings:\n' + settings }, files));
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  return { sandbox, state, mem };
+async function openFolder(settings, files) {
+  return openLayered(createApp, memFolder, Object.assign({ '.archicode.yaml': 'settings:\n' + settings }, files), {
+    kernel: false
+  });
 }
 
 const names = (state) =>
@@ -36,7 +31,7 @@ const names = (state) =>
 const messages = (state) => state.fatalError.split('\n').slice(1);
 
 test('a workspace without plateaus is read as it always was: its manifests folders, the band has baseline alone, no selector in the header', async () => {
-  const { sandbox, state } = await open('  views:\n    path: out\n', {
+  const { sandbox, state } = await openFolder('  views:\n    path: out\n', {
     'manifests/app.shop.yaml': system('shop', 'Shop')
   });
   assert.equal(state.fatalError, null);
@@ -47,7 +42,7 @@ test('a workspace without plateaus is read as it always was: its manifests folde
 });
 
 const refused = async (settings, files) => {
-  const { state } = await open(settings, files === undefined ? {} : files);
+  const { state } = await openFolder(settings, files === undefined ? {} : files);
   assert.ok(state.fatalError, 'refused: ' + settings);
   assert.match(state.fatalError, /^Could not read the plateaus of \.archicode\.yaml:\n/);
   return messages(state);
@@ -71,7 +66,7 @@ test('several problems come one per line', async () => {
 test('the other keys of .archicode.yaml survive a save, comments and layout of the settings too', async () => {
   const text =
     '# The architecture of the shop.\napplication:\n  elements: []\nsettings:\n  name: Shop   # shown by the editor\n  # where the manifests are\n  manifests:\n    paths:\n      - shared   # all of them\n  views:\n    path: out\n';
-  const { sandbox, state, mem } = await open('', { 'shared/app.shop.yaml': system('shop', 'Shop') });
+  const { sandbox, state, mem } = await openFolder('', { 'shared/app.shop.yaml': system('shop', 'Shop') });
   mem.put('.archicode.yaml', text);
   await sandbox.loadWorkspace(mem.handle);
   assert.equal(state.fatalError, null);
@@ -91,7 +86,7 @@ test('the other keys of .archicode.yaml survive a save, comments and layout of t
 });
 
 test('a workspace without a manifests.paths still gets the default written, as before, and one that has it keeps it', async () => {
-  const { sandbox, state, mem } = await open('  views:\n    path: out\n', {
+  const { sandbox, state, mem } = await openFolder('  views:\n    path: out\n', {
     'manifests/app.shop.yaml': system('shop', 'Shop')
   });
   state.workspace.settings.name = 'N';
@@ -99,14 +94,18 @@ test('a workspace without a manifests.paths still gets the default written, as b
   assert.deepEqual(plain(sandbox.parseYaml(mem.files.get('.archicode.yaml').text)).settings.manifests, {
     paths: ['manifests']
   });
-  const kept = await open('  manifests:\n    paths: [shared]\n', { 'shared/app.shop.yaml': system('shop', 'Shop') });
+  const kept = await openFolder('  manifests:\n    paths: [shared]\n', {
+    'shared/app.shop.yaml': system('shop', 'Shop')
+  });
   assert.deepEqual(plain(kept.sandbox.serializeManagedSettings(kept.state.workspace.settings).manifests), {
     paths: ['shared']
   });
 });
 
 test('Settings has the manifests paths field and no section of plateaus', async () => {
-  const { sandbox } = await open('  views:\n    path: out\n', { 'manifests/app.shop.yaml': system('shop', 'Shop') });
+  const { sandbox } = await openFolder('  views:\n    path: out\n', {
+    'manifests/app.shop.yaml': system('shop', 'Shop')
+  });
   const html = sandbox.renderSettingsViewHtml();
   assert.match(html, /<h3>Manifests<\/h3>/);
   assert.match(html, /settings-manifests-paths-input/);
@@ -114,7 +113,7 @@ test('Settings has the manifests paths field and no section of plateaus', async 
 });
 
 test('saving the settings keeps the declared node types as the author wrote them', async () => {
-  const { sandbox, state, mem } = await open(
+  const { sandbox, state, mem } = await openFolder(
     '  node-types:\n    domain:\n      label: "Business domain"\n      shape: node\n      holds: [service]\n    service:\n      label: "Service"\n',
     { 'manifests/app.shop.yaml': system('shop', 'Shop') }
   );

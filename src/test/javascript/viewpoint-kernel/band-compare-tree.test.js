@@ -10,10 +10,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-const { layeredFiles, chooseOnBand, bandOf } = require('./layered-folders');
+const { createApp, plain, run } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { layeredFiles, chooseOnBand, bandOf, openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
@@ -22,29 +21,12 @@ const LAYERED = path.join(BRIGHTCART, 'layered');
 const COMPARISONS = new Map(
   JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'expected', 'comparisons.json'), 'utf8')).map((c) => [c.id, c])
 );
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const ORDER = ['baseline', 'inhouse', 'marketplace', 'saas'];
 
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 const LAYERED_FILES = walk(LAYERED, LAYERED, {});
 
 async function openIn(files) {
-  const mem = memFolder(Object.assign({}, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openLayered(createApp, memFolder, Object.assign({}, files), { check: true });
   // the harness has no layout engine: `render()` is the address and nothing else
   sandbox.render = () => {
     sandbox.syncHashFromState();

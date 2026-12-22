@@ -85,7 +85,7 @@ const PLATEAU_LIST = [
 ];
 
 /** The two states as layers (see layered-folders.js: siblings over an empty baseline), the target drawn and compared with the base on the band. */
-async function open(options = {}) {
+async function openFolder(options = {}) {
   const files = layeredFiles(
     PLATEAU_LIST,
     Object.assign({}, folder('10_base', options.base || BASE), folder('20_target', options.target || TARGET))
@@ -95,7 +95,7 @@ async function open(options = {}) {
 }
 
 test('a new relationship of a split element says so in its row, and the panel counts them', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const state = sandbox.comparisonState();
   const rows = state.changes.filter((row) => row.thing === 'relationship');
   // the kernel's answer is what it was: the relationships of the halves are new, those that end on a half too, and the one that is really new is new
@@ -133,7 +133,7 @@ test('a new relationship of a split element says so in its row, and the panel co
 
 test('a comparison without a split has no note, and neither has a split element that has no relationship', async () => {
   const base = Object.assign({}, BASE);
-  const noSplit = await open({ base, target: BASE });
+  const noSplit = await openFolder({ base, target: BASE });
   assert.doesNotMatch(noSplit.renderChangesPanelHtml(noSplit.comparisonState()), /of-split|of the split/);
 
   // the halves declare no relationship and nothing points at them: nothing to say
@@ -154,7 +154,7 @@ test('a comparison without a split has no note, and neither has a split element 
       '  replaces: [shop.orders]\n'
     )
   });
-  const sandbox = await open({ target: quiet });
+  const sandbox = await openFolder({ target: quiet });
   assert.equal(sandbox.comparisonState().counts.elements.split, 2);
   assert.doesNotMatch(sandbox.renderChangesPanelHtml(sandbox.comparisonState()), /of-split|of the split/);
 });
@@ -163,7 +163,7 @@ test('a comparison without a split has no note, and neither has a split element 
 // property of a row goes through a proxy, and a table of 2000 new relationships (four of the ends are split halves) may be read a number of times that grows with its size,
 // not with its size squared (the scan of every row for each end of each row read about 16 million times).
 test('the Changes panel reads each row of a long table a few times, not once per other row', async () => {
-  const sandbox = await open();
+  const sandbox = await openFolder();
   const real = sandbox.comparisonState();
   const N = 2000;
   const row = (props) => Object.assign({ natures: [], wording_only: false }, props);

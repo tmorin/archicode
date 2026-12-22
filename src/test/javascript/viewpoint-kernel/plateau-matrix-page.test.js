@@ -8,27 +8,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
 
 const ROOT = path.resolve(__dirname, '../../../..');
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
 const CASES = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, '../../resources/brightcart/matrix-cases.json'), 'utf8')
 );
 const CASE = CASES.cases.find((c) => c.id === 'baseline-inhouse-marketplace');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 
 const LAYERED_FILES = walk(LAYERED, LAYERED, {});
 

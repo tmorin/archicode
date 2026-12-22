@@ -102,9 +102,3 @@ function canonicalLinkEntries(entries) {
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => byKey.get(key));
 }
-
-/** The entries whose relationship exists in one of the models drawn (the plateau, and the one compared with: a removed relationship can be ticked); the others are left out of the kernel input. */
-function drawnLinkEntries(entries, indexes) {
-  const models = indexes.filter(Boolean);
-  return entries.filter((entry) => models.some((index) => linkEntryExists(entry, index)));
-}

@@ -17,34 +17,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
+const { lineDiff } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const app = createApp({});
-
-/** What changed between two texts, line by line (a longest common subsequence). */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
 
 /** `text` after `change` was made to its value (as the editor reads a file), saved as the editor saves it; it must read back as that value and carry no mark. */
 function save(text, change, page = app) {

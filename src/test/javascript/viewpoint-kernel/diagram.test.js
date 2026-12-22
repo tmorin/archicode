@@ -5,31 +5,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { openFixture } = require('./harness');
-
-/** A layout shaped like ELK's answer, without ELK: every box 100x40 under its parent, edges as one straight segment. */
-function fakeLayout(graph) {
-  const place = (node, x) =>
-    Object.assign({}, node, {
-      x,
-      y: 0,
-      width: node.width || 400,
-      height: node.height || 200,
-      children: (node.children || []).map((child, i) => place(child, 10 + i * 20))
-    });
-  return Object.assign(place(graph, 0), {
-    width: 900,
-    height: 600,
-    edges: graph.edges.map((edge) =>
-      Object.assign({}, edge, {
-        sections: [{ startPoint: { x: 1, y: 1 }, bendPoints: [{ x: 5, y: 1 }], endPoint: { x: 9, y: 9 } }],
-        labels: (edge.labels || []).map((label) => Object.assign({ x: 3, y: 3 }, label))
-      })
-    )
-  });
-}
-
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
+const { openFixture, run } = require('./harness');
+const { fakeLayout } = require('./library-page');
 
 test('the URL carries the tab and the facet of a diagram, and restores them; an old Diagram link still opens', async () => {
   const { sandbox, state } = await openFixture();

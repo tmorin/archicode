@@ -2,12 +2,8 @@ package io.morin.archicode.brightcart;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.morin.archicode.cli.ArchiCode;
+import io.morin.archicode.cli.CliHarness;
 import io.morin.archicode.cli.ErrorOutput;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -271,19 +267,8 @@ public final class Brightcart {
     /** The command line, the way a shell runs it: the error path installed, the two outputs captured. */
     record Cli(CommandLine.IFactory factory, ErrorOutput errorOutput) {
         Result run(String... args) {
-            val out = new ByteArrayOutputStream();
-            val err = new ByteArrayOutputStream();
-            val previousOut = System.out;
-            System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-            try {
-                val commandLine = new CommandLine(ArchiCode.class, factory);
-                commandLine.setErr(new PrintWriter(err, true, StandardCharsets.UTF_8));
-                errorOutput.install(commandLine);
-                val exit = commandLine.execute(args);
-                return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-            } finally {
-                System.setOut(previousOut);
-            }
+            val result = CliHarness.run(factory, errorOutput, args);
+            return new Result(result.exit(), result.out(), result.err());
         }
 
         /** {@code -w <workspace> <arguments...>}. */

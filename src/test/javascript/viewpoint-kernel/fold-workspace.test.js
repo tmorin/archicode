@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const CASES = JSON.parse(fs.readFileSync(path.join(__dirname, 'fold-cases.json'), 'utf8')).cases;
 
@@ -35,14 +36,8 @@ function folded(c) {
   return files;
 }
 
-async function open(files) {
-  const mem = memFolder(files);
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'folded' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
+async function openFolder(files) {
+  const { state } = await openLayered(createApp, memFolder, files, { name: 'folded' });
   return state;
 }
 
@@ -57,10 +52,10 @@ test('the cases of the test are the write cases of fold-cases.json with exact te
 
 for (const c of written) {
   test(`${c.id}: the editor opens the workspace before and after the fold of \`${FOLDED[c.id]}\``, async () => {
-    const before = await open(c.files);
+    const before = await openFolder(c.files);
     assert.equal(before.fatalError, null, 'before');
     for (const f of before.manifestFiles) assert.equal(f.error, null, 'before ' + f.relPath);
-    const state = await open(folded(c));
+    const state = await openFolder(folded(c));
     assert.equal(state.fatalError, null);
     for (const f of state.manifestFiles) assert.equal(f.error, null, f.relPath);
     const ids = Array.from(state.plateauTree.ids);
@@ -72,7 +67,7 @@ for (const c of written) {
 
 test('F21: the plateau above overrides the plateau the folded one overrode', async () => {
   const c = written.find((x) => x.id === 'F21');
-  const state = await open(folded(c));
+  const state = await openFolder(folded(c));
   assert.equal(state.plateauTree.nodes.get('r').parent, 'p');
 });
 
@@ -105,13 +100,7 @@ test('F29: a container under a container is still under it after the fold, with 
   const descriptionOf = (sandbox, state, plateau) =>
     sandbox.layerModelOf(plateau, state.workspace.settings).index.application.get('shop.web.sub');
   for (const files of [c.files, folded(c)]) {
-    const mem = memFolder(files);
-    const sandbox = createApp();
-    const state = sandbox.__state();
-    state.folder = { handle: mem.handle, name: 'f29' };
-    state.permissionState = 'granted';
-    await sandbox.loadWorkspace(mem.handle);
-    await sandbox.loadViewpointKernel();
+    const { sandbox, state } = await openLayered(createApp, memFolder, files, { name: 'f29' });
     assert.ok(!descriptionOf(sandbox, state, 'baseline').description);
     assert.equal(descriptionOf(sandbox, state, 'b').description, 'Pages of the shop.');
   }

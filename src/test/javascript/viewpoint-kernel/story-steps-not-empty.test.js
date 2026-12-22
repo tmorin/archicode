@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { run, startPage } = require('./library-page');
+const { filesOf } = require('./mem-folder');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const WORKSPACES = [
@@ -15,16 +16,6 @@ const WORKSPACES = [
   path.join(REPO, 'src/test/resources/brightcart/layered')
 ];
 const EMPTY_STEPS = path.join(REPO, 'src/test/resources/stories/empty-steps.json');
-
-function filesOf(dir, prefix = '') {
-  const out = {};
-  for (const entry of fs.readdirSync(path.join(dir, prefix), { withFileTypes: true })) {
-    const rel = prefix ? prefix + '/' + entry.name : entry.name;
-    if (entry.isDirectory()) Object.assign(out, filesOf(dir, rel));
-    else out[rel] = fs.readFileSync(path.join(dir, rel), 'utf8');
-  }
-  return out;
-}
 
 test('every step of every shipped story draws something, or is listed as empty on purpose', async () => {
   const exceptions = JSON.parse(fs.readFileSync(EMPTY_STEPS, 'utf8'));

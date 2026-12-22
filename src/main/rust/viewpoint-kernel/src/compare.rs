@@ -1190,6 +1190,27 @@ fn count_names(list: &[(&Elem, Props)]) -> HashMap<(String, String), usize> {
     counts
 }
 
+/// An element of a list of `candidates` with what the pairs read of it.
+struct Hoisted<'a> {
+    elem: &'a Elem,
+    props: &'a Props,
+    kind: String,
+    name: String,
+    parent: Option<String>,
+}
+
+fn hoisted<'a>(list: &'a [(&'a Elem, Props)]) -> Vec<Hoisted<'a>> {
+    list.iter()
+        .map(|(e, p)| Hoisted {
+            elem: e,
+            props: p,
+            kind: norm_text(&p.kind),
+            name: norm_text(&p.name).to_lowercase(),
+            parent: e.reference.rfind('.').map(|i| e.reference[..i].to_string()),
+        })
+        .collect()
+}
+
 /// The pairs (removed, new) that look like one thing said twice: same layer, same kind, and a name (when it is the only one of its kind
 /// among the removed and among the new), a description or (when they are the only two of their kind under a parent) a parent in common.
 /// Nothing that is replaced, nothing that replaces.
@@ -1238,48 +1259,50 @@ fn candidates(
             .collect();
         gone.sort_by(|a, b| a.0.reference.cmp(&b.0.reference));
         fresh.sort_by(|a, b| a.0.reference.cmp(&b.0.reference));
-        let parent_of = |e: &Elem| e.reference.rfind('.').map(|i| e.reference[..i].to_string());
-        // (parent, kind) -> how many of each
-        let mut siblings: HashMap<(String, String), (usize, usize)> = HashMap::new();
-        for (e, p) in &gone {
-            if let Some(parent) = parent_of(e) {
-                siblings.entry((parent, norm_text(&p.kind))).or_default().0 += 1;
-            }
-        }
-        for (e, p) in &fresh {
-            if let Some(parent) = parent_of(e) {
-                siblings.entry((parent, norm_text(&p.kind))).or_default().1 += 1;
-            }
-        }
         // (kind, name) -> how many removed, how many new: a name that is on several of them does not tell which is which
         let (gone_names, fresh_names) = (count_names(&gone), count_names(&fresh));
-        for (from, fp) in &gone {
-            for (to, tp) in &fresh {
-                let kind = norm_text(&fp.kind);
-                if kind.is_empty() || kind != norm_text(&tp.kind) {
+        // what the pairs read of an element, worked out once per element
+        let (gone, fresh) = (hoisted(&gone), hoisted(&fresh));
+        // (parent, kind) -> how many of each
+        let mut siblings: HashMap<(&str, &str), (usize, usize)> = HashMap::new();
+        for g in &gone {
+            if let Some(parent) = &g.parent {
+                siblings.entry((parent, &g.kind)).or_default().0 += 1;
+            }
+        }
+        for f in &fresh {
+            if let Some(parent) = &f.parent {
+                siblings.entry((parent, &f.kind)).or_default().1 += 1;
+            }
+        }
+        for from in &gone {
+            for to in &fresh {
+                if from.kind.is_empty() || from.kind != to.kind {
                     continue;
                 }
                 let mut reasons: Vec<&'static str> = Vec::new();
-                let name = norm_text(&fp.name).to_lowercase();
-                if !name.is_empty() && name == norm_text(&tp.name).to_lowercase() {
-                    let key = (kind.clone(), name);
+                if !from.name.is_empty() && from.name == to.name {
+                    let key = (from.kind.clone(), from.name.clone());
                     if gone_names.get(&key) == Some(&1) && fresh_names.get(&key) == Some(&1) {
                         reasons.push("name");
                     }
                 }
-                if close_descriptions(&fp.description, &tp.description) {
+                if close_descriptions(&from.props.description, &to.props.description) {
                     reasons.push("description");
                 }
-                if let (Some(a), Some(b)) = (parent_of(from), parent_of(to)) {
-                    if on_one_chain && a == b && siblings.get(&(a, kind)) == Some(&(1, 1)) {
+                if let (Some(a), Some(b)) = (&from.parent, &to.parent) {
+                    if on_one_chain
+                        && a == b
+                        && siblings.get(&(a.as_str(), from.kind.as_str())) == Some(&(1, 1))
+                    {
                         reasons.push("parent");
                     }
                 }
                 if !reasons.is_empty() {
                     out.push(Candidate {
                         layer,
-                        from: from.reference.clone(),
-                        to: to.reference.clone(),
+                        from: from.elem.reference.clone(),
+                        to: to.elem.reference.clone(),
                         reasons,
                     });
                 }

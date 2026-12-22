@@ -8,11 +8,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain } = require('./harness');
+const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const FIXTURE = path.resolve(__dirname, '../../resources/plateau-comparison');
 const EXPECTED = JSON.parse(fs.readFileSync(path.join(FIXTURE, 'expected-counts.json'), 'utf8'));
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 const folders = [];
 test.after(() => folders.forEach((folder) => fs.rmSync(folder, { recursive: true, force: true })));
@@ -41,22 +42,19 @@ function untidyFixture() {
   return folder;
 }
 
-async function open(folder) {
-  const sandbox = createApp();
-  const state = sandbox.__state();
-  const handle = makeDirHandle(folder);
-  state.folder = { handle, name: 'plateau-comparison' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  assert.equal(state.fatalError, null);
-  await sandbox.loadViewpointKernel();
-  await sandbox.drawPlateau(EXPECTED.plateau);
-  await sandbox.compareWithPlateau(EXPECTED.baseline);
+async function openFolder(folder) {
+  const { sandbox, state } = await openLayered(createApp, memFolder, null, {
+    handle: makeDirHandle(folder),
+    name: 'plateau-comparison',
+    check: true,
+    drawn: EXPECTED.plateau,
+    compared: EXPECTED.baseline
+  });
   return { sandbox, state };
 }
 
 test('spaces around a label, or an empty label, change nothing to the comparison: the same counts and the same table as without them', async () => {
-  const { sandbox } = await open(untidyFixture());
+  const { sandbox } = await openFolder(untidyFixture());
   const comparison = sandbox.comparisonState();
   assert.equal(comparison.problems, undefined);
   assert.deepEqual(plain(comparison.counts), EXPECTED.counts);
@@ -66,7 +64,7 @@ test('spaces around a label, or an empty label, change nothing to the comparison
 });
 
 test('the union carries the labels the kernel compares, so that the drawing and a facet read the same words', async () => {
-  const { sandbox } = await open(untidyFixture());
+  const { sandbox } = await openFolder(untidyFixture());
   const { input } = sandbox.buildKernelInput('map', '', { opened: ['shop'] });
   const rel = (from, destination) =>
     input.elements.find((e) => e.reference === from).relationships.find((r) => r.destination === destination);
@@ -81,7 +79,7 @@ test('the union carries the labels the kernel compares, so that the drawing and 
 });
 
 test('a facet that selects on change sees the new relationship whose label has a space, and the others stay', async () => {
-  const { sandbox } = await open(untidyFixture());
+  const { sandbox } = await openFolder(untidyFixture());
   const kernel = await sandbox.loadViewpointKernel();
   const facet = {
     name: 'without-new',

@@ -4,11 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.cli.CliHarness.Result;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
-import java.io.ByteArrayOutputStream;
-import java.io.PrintStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,22 +40,8 @@ class StateTagRuleTest {
     @TempDir
     Path dir;
 
-    private record Result(int exit, String out, String err) {}
-
     private Result run(String... args) {
-        val out = new ByteArrayOutputStream();
-        val err = new ByteArrayOutputStream();
-        val previousOut = System.out;
-        System.setOut(new PrintStream(out, true, StandardCharsets.UTF_8));
-        try {
-            val commandLine = new CommandLine(ArchiCode.class, factory);
-            commandLine.setErr(new java.io.PrintWriter(err, true, StandardCharsets.UTF_8));
-            errorOutput.install(commandLine);
-            val exit = commandLine.execute(args);
-            return new Result(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
-        } finally {
-            System.setOut(previousOut);
-        }
+        return CliHarness.run(factory, errorOutput, args);
     }
 
     private Path office(Path into) {
@@ -109,7 +93,7 @@ class StateTagRuleTest {
     void aWordWrittenByHandOnABoxWithoutTheStateDoesNotGetTheDefaultLookOfTheState() {
         val workspace = office(dir);
         val result = run("-w", workspace.toString(), "views", "generate", "--against", "before");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         val puml = view("views-after-vs-before", "office-detailed.puml");
 
         // the box that has the state keeps the stereotype of the state, which carries the default look
@@ -147,10 +131,10 @@ class StateTagRuleTest {
     void theAuthorIsToldOnTheErrorOutputWhereAWordAndTheComparisonDisagree() {
         val workspace = office(dir);
         val result = run("-w", workspace.toString(), "views", "generate", "--against", "before");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         // on the error output, not in the log (the log level is ERROR and hides log.warn), and not on the standard output
-        val warnings = result.err.lines().toList();
-        assertEquals(3, warnings.size(), result.err);
+        val warnings = result.err().lines().toList();
+        assertEquals(3, warnings.size(), result.err());
         assertTrue(
             warnings
                 .get(0)
@@ -169,36 +153,36 @@ class StateTagRuleTest {
         );
         assertTrue(warnings.get(2).contains("not with the default look of the state"), warnings.get(2));
         // the kiosk is new without a word, the window carries `new` and is new: nothing to say
-        assertFalse(result.err.contains("office.kiosk") || result.err.contains("office.window"), result.err);
-        assertEquals("", result.out, "the standard output is for what the command prints, and it prints nothing");
+        assertFalse(result.err().contains("office.kiosk") || result.err().contains("office.window"), result.err());
+        assertEquals("", result.out(), "the standard output is for what the command prints, and it prints nothing");
     }
 
     @Test
     void diffSaysItOnTheErrorOutputAndKeepsItsTableOnTheStandardOutput() {
         val workspace = office(dir);
         val result = run("-w", workspace.toString(), "diff", "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
-        assertEquals(3, result.err.lines().count(), result.err);
-        assertTrue(result.err.contains("`office.counter` carries `new`"), result.err);
-        assertFalse(result.out.contains("warning"), result.out);
-        assertTrue(result.out.contains("new      element  application  office.kiosk"), result.out);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals(3, result.err().lines().count(), result.err());
+        assertTrue(result.err().contains("`office.counter` carries `new`"), result.err());
+        assertFalse(result.out().contains("warning"), result.out());
+        assertTrue(result.out().contains("new      element  application  office.kiosk"), result.out());
         // the table is the same whether or not the author is told: a second run says the same
         val again = run("-w", workspace.toString(), "diff", "--plateau", "after");
-        assertEquals(result.out, again.out);
-        assertEquals(result.err, again.err);
+        assertEquals(result.out(), again.out());
+        assertEquals(result.err(), again.err());
     }
 
     @Test
     void withoutAComparisonTheWordIsTheAuthorsOwnAndTheViewsAreWhatTheyWere() {
         val workspace = office(dir);
         val result = run("-w", workspace.toString(), "views", "generate", "--plateau", "baseline");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         // the root is drawn alone and nothing is compared: every word is a state nobody computed
-        val warnings = result.err.lines().toList();
-        assertEquals(3, warnings.size(), result.err);
+        val warnings = result.err().lines().toList();
+        assertEquals(3, warnings.size(), result.err());
         assertTrue(warnings.get(0).startsWith("warning: the element `office.counter` carries `new`"), warnings.get(0));
         assertTrue(warnings.get(0).contains("nothing is compared here"), warnings.get(0));
-        assertTrue(warnings.stream().anyMatch(l -> l.contains("`office.queue` carries `changed`")), result.err);
+        assertTrue(warnings.stream().anyMatch(l -> l.contains("`office.queue` carries `changed`")), result.err());
         // and the stereotype is the word itself, with the style the author gave it, as before
         val puml = view("views-baseline", "office-detailed.puml");
         assertTrue(boxOf(puml, "office.counter").contains("<<new>>"), boxOf(puml, "office.counter"));
@@ -214,15 +198,16 @@ class StateTagRuleTest {
     void theSentencesAreTheOnesTheEditorTellsForTheSameFiles() {
         val workspace = copy(Path.of("src/test/resources/plateau-state-hints"), dir);
         val result = run("-w", workspace.toString(), "diff", "--plateau", "after");
-        assertEquals(0, result.exit, result.err);
+        assertEquals(0, result.exit(), result.err());
         val expected = Files.readAllLines(Path.of("src/test/resources/state-hints/expected-sentences.txt"));
         assertEquals(
             expected,
-            result.err
+            result
+                .err()
                 .lines()
                 .map(l -> l.replaceFirst("^warning: ", ""))
                 .toList(),
-            result.err
+            result.err()
         );
     }
 
@@ -236,8 +221,8 @@ class StateTagRuleTest {
             "styles:\n  by-tags:\n    new:\n      line-color: \"#7B3FA0\"\nsettings:\n  name: \"Ticket office\"\n"
         );
         val result = run("-w", dir.resolve(".archicode.yaml").toString(), "views", "generate");
-        assertEquals(0, result.exit, result.err);
-        assertEquals("", result.err);
+        assertEquals(0, result.exit(), result.err());
+        assertEquals("", result.err());
         assertTrue(
             Files.readString(dir.resolve("views/plantuml/application/office-detailed.puml")).contains("<<new>>")
         );

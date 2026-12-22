@@ -7,20 +7,21 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'yaml-number-cases.json'), 'utf8'));
 const DEFAULT_WORKSPACE = 'settings:\n  manifests:\n    paths: [manifests]\n';
 
 /** What the editor makes of the folder of a case, in the words of `expect`: the references and the qualifiers, or the one error and the file it names. */
 async function read(files) {
-  const mem = memFolder(Object.assign({ '.archicode.yaml': DEFAULT_WORKSPACE }, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
+  const { state } = await openLayered(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': DEFAULT_WORKSPACE }, files),
+    { kernel: false }
+  );
   if (state.fatalError)
     return {
       error: state.fatalError.replace(/^Could not read\/parse \.archicode\.yaml: /, ''),
@@ -69,30 +70,22 @@ const CHILD =
   'header:\n  kind: "archicode.morin.io/container"\n  parent: 0\n  version: 1.0\ncontent:\n  id: c\n  name: Child\n';
 const ROOT_ZERO = 'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "0"\n  name: Zero\n';
 
-async function open(manifests) {
+async function openFolder(manifests) {
   const files = Object.assign(
     { '.archicode.yaml': WORKSPACE },
     Object.fromEntries(Object.entries(manifests).map(([name, body]) => ['manifests/' + name, body]))
   );
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  return { sandbox, state, mem };
+  return openLayered(createApp, memFolder, files, { check: true });
 }
 const onDisk = (page, name) => page.mem.files.get('manifests/' + name).text;
 
 test('the page holds the numbers of a manifest as the command line does and the references follow (the folder of this file)', async () => {
-  const page = await open({ 'shop.yaml': NUMBERS, 'child.yaml': CHILD, 'zero.yaml': ROOT_ZERO });
+  const page = await openFolder({ 'shop.yaml': NUMBERS, 'child.yaml': CHILD, 'zero.yaml': ROOT_ZERO });
   assert.deepEqual(Array.from(page.state.index.application.keys()).sort(), ['0', '0.c', '8', '8.1e3x', '8.31']);
 });
 
 test('an edit of the name of an element whose id is a number leaves the number, its comment and the rest of the file as written', async () => {
-  const page = await open({ 'shop.yaml': NUMBERS, 'child.yaml': CHILD, 'zero.yaml': ROOT_ZERO });
+  const page = await openFolder({ 'shop.yaml': NUMBERS, 'child.yaml': CHILD, 'zero.yaml': ROOT_ZERO });
   page.sandbox.commitElementEdit('8', (node) => {
     node.name = 'Big shop';
     return {};
@@ -121,7 +114,7 @@ test('an edit of the name of an element whose id is a number leaves the number, 
 });
 
 test('a block with numbers moves to another manifest as written (the cut and the paste follow the text)', async () => {
-  const page = await open({ 'shop.yaml': NUMBERS, 'zero.yaml': ROOT_ZERO });
+  const page = await openFolder({ 'shop.yaml': NUMBERS, 'zero.yaml': ROOT_ZERO });
   page.sandbox.commitMoveElement('8.31', 'application', '0');
   await page.sandbox.saveAllChanges();
   assert.match(onDisk(page, 'zero.yaml'), /id: 0x1F\n/);
@@ -174,7 +167,6 @@ test('a style written as a YAML 1.1 number is drawn as the command line reads it
   state.permissionState = 'granted';
   await sandbox.loadWorkspace(mem.handle);
   assert.equal(state.fatalError, null);
-  const plain = (value) => JSON.parse(JSON.stringify(value));
   // the numbers the command line reads (StyleNumbersTest.java): 0x5 is 5, 1_0 is 10, 1e1 is 10, 8.0 and 8.9 are 8, 1.5 is 1
   assert.deepEqual(plain(sandbox.styleLookOf(sandbox.stereotypeStyleOf('hot')).vars), {
     '--st-width': '10px',
@@ -218,13 +210,17 @@ test('a tagged number is saved as written: the line, its tag and its comment sta
   ].join('\n');
   const parsed = sandbox.parseManifestText(text);
   assert.equal(parsed.error, null);
-  const plain = JSON.parse(JSON.stringify(parsed.content));
+  const content = plain(parsed.content);
   // what the command line makes of them (Y145 to Y200): the numbers, and the text of a number JavaScript prints otherwise
-  assert.deepEqual(plain.qualifiers, [31, '5.0', '1000.0', 'a']);
-  assert.equal(plain.id, 31);
-  assert.equal(plain.description, 'YQ==', 'a binary text is the base64 text of its bytes, with the bits that are zero');
-  assert.equal(plain.tags.big, '309485009821345068724781055');
-  assert.equal(plain.elements[0].id, 8);
+  assert.deepEqual(content.qualifiers, [31, '5.0', '1000.0', 'a']);
+  assert.equal(content.id, 31);
+  assert.equal(
+    content.description,
+    'YQ==',
+    'a binary text is the base64 text of its bytes, with the bits that are zero'
+  );
+  assert.equal(content.tags.big, '309485009821345068724781055');
+  assert.equal(content.elements[0].id, 8);
   parsed.content.name = 'Shop2';
   assert.equal(
     sandbox.patchYamlText(text, { header: parsed.header, content: parsed.content }),

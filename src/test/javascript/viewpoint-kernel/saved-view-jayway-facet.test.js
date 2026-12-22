@@ -7,10 +7,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { openFixture } = require('./harness');
+const { openFixture, run } = require('./harness');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const CASES = JSON.parse(fs.readFileSync(path.join(__dirname, 'facet-dialect-cases.json'), 'utf8'));
 
 async function startPage() {

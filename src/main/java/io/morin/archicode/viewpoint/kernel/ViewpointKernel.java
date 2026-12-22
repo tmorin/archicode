@@ -24,6 +24,8 @@ public final class ViewpointKernel {
         static final ViewpointKernel INSTANCE = new ViewpointKernel();
     }
 
+    private final java.util.Map<String, Integer> calls = new java.util.HashMap<>();
+
     private final Instance instance;
 
     private ViewpointKernel() {
@@ -44,6 +46,26 @@ public final class ViewpointKernel {
      */
     public synchronized String compute(String json) {
         return call("compute", json);
+    }
+
+    /**
+     * Run the kernel for several views of one model: the input of {@link #compute} and {@code requests: [{focal?, viewpoint?}]}.
+     *
+     * @param json the input, as JSON
+     * @return {@code {"version", "views": [the answer of compute for each request]}}, or {@code {"error": "..."}}
+     */
+    public synchronized String computeMany(String json) {
+        return call("compute_many", json);
+    }
+
+    /**
+     * How many times an entry of the kernel was called by this process.
+     *
+     * @param function the name of the entry, such as {@code compute} or {@code compute_many}
+     * @return the count
+     */
+    public synchronized int calls(String function) {
+        return calls.getOrDefault(function, 0);
     }
 
     /**
@@ -94,6 +116,7 @@ public final class ViewpointKernel {
     }
 
     private String call(String function, String json) {
+        calls.merge(function, 1, Integer::sum);
         val bytes = json.getBytes(StandardCharsets.UTF_8);
         val pointer = (int) instance.export("alloc").apply(bytes.length)[0];
         try {

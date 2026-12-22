@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -58,6 +59,8 @@ public class KernelViewpointFactory implements ViewpointFactory {
 
     /** The viewpoint with no focal element: the whole layer, folded, with what is pinned, hidden and open. */
     public static final String MAP = "map";
+
+    private static final String LENIENT_LINKS = "lenient_links";
 
     @NonNull
     String viewpoint;
@@ -195,41 +198,40 @@ public class KernelViewpointFactory implements ViewpointFactory {
     }
 
     /**
-     * The relationships the map draws ({@code links}, issue #143): the key is given to the kernel only when entries remain, so
-     * that a map without it is drawn as it always was. In a workspace of a plateau or of a facet, an entry whose relationship
-     * the index lacks is dropped (the rule of {@link #mapLists} for {@code pinned}; the command line warns, see
-     * {@code ViewInPlateau}); in any other the kernel refuses it.
+     * The relationships the map draws ({@code links}, issue #143) and marks ({@code highlight}): every entry the view names goes
+     * to the kernel, each list only when it has entries, so that a map without it is drawn as it always was. In a workspace of a
+     * plateau or of a facet the kernel is told to drop, and to say it, an entry whose relationship no element has ({@code lenient_links};
+     * the command line warns, see {@code ViewInPlateau}); in any other it refuses it.
      */
-    private void mapLinks(ObjectNode input, View view, Workspace workspace, ElementIndex mainIndex) {
-        val filtered = comparison == null && (workspace.isFaceted() || workspace.getPlateau() != null);
-        val kept = objectMapper.createArrayNode();
-        for (val entry : MapLinks.entries(view.getProperties(), view.getId())) {
-            if (!filtered || MapLinks.exists(mainIndex, entry)) {
-                kept.add(entry);
+    private void mapLinks(ObjectNode input, View view, Workspace workspace) {
+        var named = false;
+        for (val key : List.of(MapLinks.KEY, MapLinks.HIGHLIGHT)) {
+            val entries = MapLinks.entries(view.getProperties(), view.getId(), key);
+            if (!entries.isEmpty()) {
+                input.set(key, objectMapper.createArrayNode().addAll(entries));
+                named = true;
             }
         }
-        if (!kept.isEmpty()) {
-            input.set(MapLinks.KEY, kept);
+        if (named && (workspace.isFaceted() || workspace.getPlateau() != null)) {
+            input.put(LENIENT_LINKS, true);
         }
     }
 
     /**
-     * The relationships the map marks ({@code highlight}, issue #143, wave 026 run 0198): given to the kernel only when entries
-     * remain. In a workspace of a plateau or of a facet an entry whose relationship is not there is dropped (the command line warns,
-     * see {@code ViewInPlateau}); in a comparison a relationship that only the plateau compared with had is there.
+     * The entries of {@code links} and {@code highlight} that the kernel drops from the map of this view because no element of the
+     * layer has their relationship ({@code dropped} of its answer: {@code links} and {@code highlight}, each left out when empty).
+     * Nothing is dropped, or said, for a view the kernel refuses: the draw says why.
      */
-    private void mapHighlight(ObjectNode input, View view, Workspace workspace, ElementIndex mainIndex) {
-        val filtered = workspace.isFaceted() || workspace.getPlateau() != null;
-        val kept = objectMapper.createArrayNode();
-        for (val entry : MapLinks.entries(view.getProperties(), view.getId(), MapLinks.HIGHLIGHT)) {
-            val there =
-                MapLinks.exists(mainIndex, entry) || (comparison != null && MapLinks.existsInUnion(comparison, entry));
-            if (!filtered || there) {
-                kept.add(entry);
-            }
-        }
-        if (!kept.isEmpty()) {
-            input.set(MapLinks.HIGHLIGHT, kept);
+    @SneakyThrows
+    public JsonNode droppedEntries(Workspace workspace, View view) {
+        try {
+            val input = inputOf(workspace, view);
+            input.put(LENIENT_LINKS, true);
+            return objectMapper
+                .readTree(ViewpointKernel.getInstance().compute(objectMapper.writeValueAsString(input)))
+                .path("dropped");
+        } catch (ArchiCodeException e) {
+            return objectMapper.missingNode();
         }
     }
 
@@ -252,11 +254,98 @@ public class KernelViewpointFactory implements ViewpointFactory {
         return out;
     }
 
-    @SneakyThrows
-    @Override
-    public Viewpoint create(@NonNull Workspace workspace, @NonNull View view) {
-        log.debug("create the {} viewpoint of {}", viewpoint, view);
+    /** The answers the kernel gave ahead of time for views, taken (and forgotten) by {@link #create}. */
+    Map<View, JsonNode> prefetched = new IdentityHashMap<>();
 
+    /**
+     * Ask the kernel once for the views of one shape (the same input but for the focal element) instead of once per view. The answer of
+     * each view, an error included, is kept for {@link #create}, which alone turns it into a viewpoint or throws. A map, a view with no
+     * element, a view whose input cannot be built and any view this does not see are left to {@link #create}, which asks the kernel itself;
+     * so is every view after an error of the kernel about the whole request.
+     */
+    @Override
+    @SneakyThrows
+    public void prefetch(@NonNull Workspace workspace, @NonNull List<View> views) {
+        if (MAP.equals(viewpoint)) {
+            return;
+        }
+        val groups = new ArrayList<List<View>>();
+        val inputs = new ArrayList<ObjectNode>();
+        for (val view : views) {
+            val focal = Optional.<JsonNode>ofNullable(view.getProperties())
+                .map(p -> p.path("element").asText(""))
+                .orElse("");
+            if (focal.isBlank()) {
+                continue;
+            }
+            final ObjectNode input;
+            try {
+                input = inputOf(workspace, view);
+                workspace.resolveMainIndexForView(view);
+            } catch (ArchiCodeException e) {
+                continue; // create meets the same failure, and throws it at its own point
+            }
+            var group = -1;
+            for (var i = 0; i < inputs.size() && group < 0; i++) {
+                if (sameButFocal(inputs.get(i), input)) {
+                    group = i;
+                }
+            }
+            if (group < 0) {
+                inputs.add(input);
+                groups.add(new ArrayList<>());
+                group = inputs.size() - 1;
+            }
+            groups.get(group).add(view);
+        }
+        for (var i = 0; i < groups.size(); i++) {
+            val group = groups.get(i);
+            val request = inputs.get(i).deepCopy();
+            val requests = request.putArray("requests");
+            for (val view : group) {
+                requests.addObject().put("focal", view.getProperties().path("element").asText());
+            }
+            val answer = objectMapper.readTree(
+                ViewpointKernel.getInstance().computeMany(objectMapper.writeValueAsString(request))
+            );
+            val answers = answer.path("views");
+            if (answer.has("error") || answers.size() != group.size()) {
+                return; // each view then asks `compute`, and create says what went wrong
+            }
+            for (var v = 0; v < group.size(); v++) {
+                prefetched.put(group.get(v), answers.get(v));
+            }
+        }
+    }
+
+    /** Whether two inputs are the same but for the focal element; the graphs are the shared nodes of an index, so they are compared by identity. */
+    private static boolean sameButFocal(ObjectNode a, ObjectNode b) {
+        if (a.size() != b.size()) {
+            return false;
+        }
+        for (val name : (Iterable<String>) a::fieldNames) {
+            if ("focal".equals(name)) {
+                continue;
+            }
+            val left = a.get(name);
+            val right = b.get(name);
+            if (right == null) {
+                return false;
+            }
+            val shared = "elements".equals(name) || "app_elements".equals(name);
+            if (shared ? left != right : !left.equals(right)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What the kernel is asked for a view: the one place that builds it, for {@link #create} and for {@link #prefetch}, so that the two cannot drift.
+     *
+     * @throws ArchiCodeException for a view that has no element (but a map), or whose lists are not references
+     */
+    private ObjectNode inputOf(Workspace workspace, View view) {
         val map = MAP.equals(viewpoint);
         // the map has no focal element: every element of the layer is in play, `pinned`, `hidden` and `opened` say which
         val focal = map
@@ -296,8 +385,7 @@ public class KernelViewpointFactory implements ViewpointFactory {
         }
         if (map) {
             mapLists(input, view, workspace, mainIndex);
-            mapLinks(input, view, workspace, mainIndex);
-            mapHighlight(input, view, workspace, mainIndex);
+            mapLinks(input, view, workspace);
         }
         if (technology) {
             // the application layer: the applications deployed on the nodes, which the viewpoints of an element draw inside them and derive links from, and which the map
@@ -319,10 +407,28 @@ public class KernelViewpointFactory implements ViewpointFactory {
                 input.put("hide_unlinked", workspace.isHideUnlinked());
             }
         }
+        return input;
+    }
 
-        val output = objectMapper.readTree(
-            ViewpointKernel.getInstance().compute(objectMapper.writeValueAsString(input))
-        );
+    @SneakyThrows
+    @Override
+    public Viewpoint create(@NonNull Workspace workspace, @NonNull View view) {
+        log.debug("create the {} viewpoint of {}", viewpoint, view);
+
+        val map = MAP.equals(viewpoint);
+        val focal = map
+            ? ""
+            : Optional.<JsonNode>ofNullable(view.getProperties())
+                  .map(p -> p.path("element").asText(""))
+                  .orElse("");
+        val kept = prefetched.remove(view);
+        val input = kept == null ? inputOf(workspace, view) : null;
+        val mainIndex = workspace.resolveMainIndexForView(view);
+
+        val output =
+            kept != null
+                ? kept
+                : objectMapper.readTree(ViewpointKernel.getInstance().compute(objectMapper.writeValueAsString(input)));
         if (output.has("error")) {
             val raw = output.get("error").asText();
             var message = danglingSentence(workspace, raw);

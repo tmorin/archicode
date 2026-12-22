@@ -25,12 +25,12 @@ function workspaceFolders(dir, found) {
 }
 
 /** The files of a folder, recursively, files only, with relative paths that use `/`, in the order of the walk. */
-function filesOf(folder, relative, found) {
+function bytesOf(folder, relative, found) {
   const entries = fs.readdirSync(path.join(folder, relative), { withFileTypes: true });
   entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   for (const e of entries) {
     const rel = relative === '' ? e.name : relative + '/' + e.name;
-    if (e.isDirectory()) filesOf(folder, rel, found);
+    if (e.isDirectory()) bytesOf(folder, rel, found);
     else if (e.isFile()) found.push({ path: rel, bytes: new Uint8Array(fs.readFileSync(path.join(folder, rel))) });
   }
   return found;
@@ -54,7 +54,7 @@ for (const folder of FOLDERS) {
   const name = path.relative(ROOT, folder);
 
   test('the bundle of ' + name + ' gives back the files it carries, byte for byte', () => {
-    const files = filesOf(folder, '', []);
+    const files = bytesOf(folder, '', []);
     const bundle = sandbox.bundleWorkspaceFiles(files);
     const expectedCarried = files.filter((f) => isCarried(f.path)).map((f) => f.path);
     const expectedSkipped = files.filter((f) => !isCarried(f.path)).map((f) => f.path);
@@ -81,7 +81,7 @@ for (const folder of FOLDERS) {
   });
 
   test('the bundle of ' + name + ' is the same text whatever the order of the files', () => {
-    const files = filesOf(folder, '', []);
+    const files = bytesOf(folder, '', []);
     const forward = sandbox.bundleWorkspaceFiles(files).text;
     const backward = sandbox.bundleWorkspaceFiles(files.slice().reverse()).text;
     assert.equal(backward, forward);
@@ -89,7 +89,7 @@ for (const folder of FOLDERS) {
 
   test('no two paths of ' + name + ' differ only by case', () => {
     const seen = new Map();
-    for (const f of filesOf(folder, '', [])) {
+    for (const f of bytesOf(folder, '', [])) {
       const lower = f.path.toLowerCase();
       assert.ok(!seen.has(lower), f.path + ' and ' + seen.get(lower) + ' differ only by case');
       seen.set(lower, f.path);

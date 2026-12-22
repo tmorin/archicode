@@ -1,0 +1,38 @@
+{
+  "created": "2026-12-21T04:20:36Z",
+  "scope": [
+    "docs/architecture/manifests/archicode.yaml",
+    "docs/wav/wav-037-faster-and-leaner/prg-037-faster-and-leaner.md",
+    "docs/wav/wav-037-faster-and-leaner/state.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P1-1.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P1-2.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P1-3.json",
+    "docs/wav/wav-037-faster-and-leaner/suite-gate-P1-4.json",
+    "docs/wav/wav-037-faster-and-leaner/wav-037-faster-and-leaner.md",
+    "src/main/editor/model/kernel-bridge.js",
+    "src/main/editor/presentation/diagram-layout.js",
+    "src/main/java/io/morin/archicode/cli/GenerateViewsCommand.java",
+    "src/main/java/io/morin/archicode/viewpoint/ViewpointFactory.java",
+    "src/main/java/io/morin/archicode/viewpoint/kernel/KernelViewpointFactory.java",
+    "src/main/java/io/morin/archicode/viewpoint/kernel/ViewpointKernel.java",
+    "src/main/java/io/morin/archicode/workspace/CLAUDE.md",
+    "src/main/pmd/ruleset.xml",
+    "src/main/rust/viewpoint-kernel/CLAUDE.md",
+    "src/main/rust/viewpoint-kernel/README.md",
+    "src/main/rust/viewpoint-kernel/src/abi_tests.rs",
+    "src/main/rust/viewpoint-kernel/src/lib.rs",
+    "src/main/rust/viewpoint-kernel/src/many_tests.rs",
+    "src/test/java/io/morin/archicode/viewpoint/kernel/KernelViewpointFactoryTest.java",
+    "src/test/javascript/viewpoint-kernel/element-tabs-many.test.js"
+  ],
+  "start_point": "9210957",
+  "trees": {
+    "main": "515d6b612d4ae30711ebce947a920d41dc3aedf9"
+  },
+  "untouchable": [
+    "scripts/byte-identity.sh",
+    "scripts/byte-identity-exceptions.txt",
+    "scripts/byte-identity-stdout-changes.txt",
+    "scripts/byte-identity-new-files.txt"
+  ]
+}

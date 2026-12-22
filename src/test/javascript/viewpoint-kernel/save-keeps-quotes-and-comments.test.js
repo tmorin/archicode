@@ -14,11 +14,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const G = require('./save-generator');
 
 const REPO = path.resolve(__dirname, '../../../..');
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const app = createApp({});
 
 const SEED = 154;

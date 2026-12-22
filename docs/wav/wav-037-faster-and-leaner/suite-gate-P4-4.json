@@ -1,0 +1,14 @@
+{
+  "command": "JAVA_HOME=$(ls -d ~/.sdkman/candidates/java/25* | head -1) flock /tmp/archicode-gate.lock ./mvnw verify -DskipITs=false",
+  "cwd": ".",
+  "duration_s": 2521,
+  "exit_code": 0,
+  "finished": "2026-12-22T07:48:18Z",
+  "log": "/tmp/run-management-suite-suite-gate-P4-4-97da633b.log",
+  "pid": 3353098,
+  "started": "2026-12-22T07:06:17Z",
+  "started_epoch": 1797923177.7444572,
+  "state": "finished",
+  "tree": "7e66e542631e5836f144e1486a91a95105720ee8",
+  "tree_before": "7e66e542631e5836f144e1486a91a95105720ee8"
+}

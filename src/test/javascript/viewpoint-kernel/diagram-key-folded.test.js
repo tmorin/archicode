@@ -7,14 +7,12 @@
 // Everything here is invented. Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, run } = require('./harness');
 const { loadStylesheet } = require('./stylesheet');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
 const SHEET = loadStylesheet(HTML);
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 
 const COUNTS = {
   new: { boxes: 2, links: 1 },

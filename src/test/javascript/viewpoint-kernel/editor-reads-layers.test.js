@@ -9,10 +9,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { bandOf, chooseOnBand } = require('./layered-folders');
+const { bandOf, chooseOnBand, openLayered: openWorkspace } = require('./layered-folders');
+const { filesOf } = require('./mem-folder');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(BRIGHTCART, 'layered');
@@ -20,31 +20,20 @@ const expected = (name) => JSON.parse(fs.readFileSync(path.join(BRIGHTCART, 'exp
 const COMPARISONS = new Map(expected('comparisons').map((c) => [c.id, c]));
 const CHANGES = expected('changes');
 const CASCADE = JSON.parse(fs.readFileSync(path.join(__dirname, 'layered-cascade-cases.json'), 'utf8'));
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 
 async function openLayered() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, null, null, { handle, name: 'layered', check: true });
   return { sandbox, state };
 }
 
 async function openFiles(files, settings) {
-  const mem = memFolder(
-    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files)
+  const { sandbox, state, mem } = await openWorkspace(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files),
+    {}
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
   return { sandbox, state, mem };
 }
 
@@ -343,29 +332,11 @@ test('a patch that sets a field is what the plateau says: the value of the plate
   assert.deepEqual(plain(state.index.application.get('shop.web').qualifiers), ['React', 'Next.js']);
 });
 
-/** Every file below `root` as a path -> text object, for a memory folder. */
-function filesOf(root) {
-  const out = {};
-  const walk = (dir) => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) walk(full);
-      else out[path.relative(root, full).split(path.sep).join('/')] = fs.readFileSync(full, 'utf8');
-    }
-  };
-  walk(root);
-  return out;
-}
-
 test('the files of the folder are not read again by a click, and the models of a plateau are kept: a click resolves nothing twice', async () => {
-  const mem = memFolder(filesOf(LAYERED));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state, mem } = await openWorkspace(createApp, memFolder, filesOf(LAYERED), {
+    name: 'layered',
+    check: true
+  });
   assert.ok(state.manifestFiles.length > 40, 'the folder was read');
   mem.failGetFile = 'the folder was read again'; // a read of any file from here on is an error the page would show
   for (const id of ['saas', 'inhouse', 'marketplace', 'baseline', 'marketplace', 'saas']) sandbox.drawPlateau(id);

@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
-const { layeredFiles } = require('./layered-folders');
+const { layeredFiles, openLayered } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
@@ -33,14 +33,10 @@ async function openChain(n) {
       i +
       '"\n';
   }
-  const mem = memFolder(layeredFiles(plateaus, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'chain' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox } = await openLayered(createApp, memFolder, layeredFiles(plateaus, files), {
+    name: 'chain',
+    check: true
+  });
   return sandbox;
 }
 

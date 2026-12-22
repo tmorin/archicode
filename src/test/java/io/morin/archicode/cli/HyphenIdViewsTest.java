@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.morin.archicode.TestFolders;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.io.IOException;
@@ -55,16 +56,7 @@ class HyphenIdViewsTest {
     @SneakyThrows
     private Path copy(Path fixture, String into) {
         val target = dir.resolve(into);
-        try (val files = Files.walk(fixture)) {
-            for (val source : files.toList()) {
-                val destination = target.resolve(fixture.relativize(source).toString());
-                if (Files.isDirectory(source)) {
-                    Files.createDirectories(destination);
-                } else {
-                    Files.copy(source, destination);
-                }
-            }
-        }
+        TestFolders.copyTree(fixture, target);
         return target;
     }
 
@@ -176,8 +168,12 @@ class HyphenIdViewsTest {
         val jar = Optional.ofNullable(System.getenv("PLANTUML_JAR")).or(() ->
             Optional.ofNullable(System.getProperty("plantuml.jar"))
         );
-        Assumptions.assumeTrue(jar.isPresent(), "no PlantUML jar given (PLANTUML_JAR or -Dplantuml.jar)");
-        Assumptions.assumeTrue(Files.isRegularFile(Path.of(jar.get())), jar.get() + " is not a file");
+        val inCi = System.getenv("GITHUB_ACTIONS") != null;
+        val usable = jar.isPresent() && Files.isRegularFile(Path.of(jar.get()));
+        if (inCi) {
+            assertTrue(usable, "CI must give a PlantUML jar in PLANTUML_JAR: " + jar.orElse("none"));
+        }
+        Assumptions.assumeTrue(usable, "no PlantUML jar given (PLANTUML_JAR or -Dplantuml.jar) or not a file");
 
         val hyphens = copy(HYPHENS, "hyphen-ids");
         generate(hyphens);

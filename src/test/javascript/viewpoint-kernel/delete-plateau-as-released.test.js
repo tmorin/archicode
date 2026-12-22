@@ -8,12 +8,11 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { memFolder, walk } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const TAG = 'archicode-0.17.0';
@@ -30,17 +29,6 @@ try {
   unavailable = 'the page of ' + TAG + ' cannot be read with git show (no history or no tag in this checkout)';
 }
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
 const SHIPPED = walk(LAYERED, LAYERED, {});
 const BRIGHTCART = Object.fromEntries(Object.entries(SHIPPED).filter(([file]) => !file.startsWith('shared/')));
 const PLATEAU = (id, rest) =>
@@ -77,21 +65,16 @@ const FORMER = 'workspace.yaml';
 const NEW = '.archicode.yaml';
 const renamed = (files, from, to) =>
   Object.fromEntries(Object.entries(files).map(([p, text]) => [p === from ? to : p, text]));
-async function open(html, files) {
-  const mem = memFolder(html === null ? files : renamed(files, NEW, FORMER));
-  const sandbox = createApp(html === null ? {} : { html });
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
-  return { sandbox, state, mem };
+async function openFolder(html, files) {
+  return openLayered(createApp, memFolder, html === null ? files : renamed(files, NEW, FORMER), {
+    check: true,
+    app: html === null ? {} : { html }
+  });
 }
 
 /** Deletes `id` from its dialog (and says yes to a second dialog, if one asks) and saves: `{ allowed, files, removed }`, or `{ allowed: false }` when the plan refuses it. */
 async function deleted(html, files, id) {
-  const { sandbox, state, mem } = await open(html, files);
+  const { sandbox, state, mem } = await openFolder(html, files);
   const plan = sandbox.plateauDeletion(id);
   if (plan.refusal || plan.breaks.length || plan.blocking.length) return { allowed: false };
   sandbox.openPlateauDeleteDialog(id);
@@ -132,7 +115,7 @@ for (const [name, files, expected] of [
       ' does, and the files saved are the same bytes',
     { skip: unavailable || false },
     async () => {
-      const ids = plain((await open(null, files)).state.plateauTree.ids).filter((id) => id !== 'baseline');
+      const ids = plain((await openFolder(null, files)).state.plateauTree.ids).filter((id) => id !== 'baseline');
       assert.deepEqual(ids.slice().sort(), Object.keys(expected).sort());
       for (const id of ids) {
         const now = await deleted(null, files, id);

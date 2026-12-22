@@ -7,7 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 
 const REPO = path.resolve(__dirname, '../../../..');
 const CASES = JSON.parse(
@@ -16,7 +16,6 @@ const CASES = JSON.parse(
 const app = createApp();
 
 /** A value of the sandbox, brought into this realm. */
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const bytesOf = (file) => Uint8Array.from(file.bytes ? file.bytes : Buffer.from(file.text, 'utf8'));
 const same = (actual, expected) => Buffer.compare(Buffer.from(Array.from(actual)), Buffer.from(expected)) === 0;
 

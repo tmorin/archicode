@@ -6,11 +6,9 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { FIXTURE, createApp, makeDirHandle, openFixture } = require('./harness');
+const { FIXTURE, createApp, makeDirHandle, openFixture, run } = require('./harness');
 const { readPage } = require('./editor-files');
 
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
 const HTML = readPage();
 const CSS = HTML.slice(HTML.indexOf('<style>'), HTML.indexOf('</style>'));
 const CSS_NO_COMMENTS = CSS.replace(/\/\*[\s\S]*?\*\//g, '');

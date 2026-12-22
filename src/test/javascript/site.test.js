@@ -23,7 +23,7 @@ test('the pages that the CI stamps with the release carry the stamp it replaces,
 });
 
 /** Open the page at `hash` with the inline script of its head, and say where it was sent. */
-function open(hash) {
+function sentOnLoad(hash) {
   const script = PAGE.match(/<script>([\s\S]*?)<\/script>/)[1];
   const ids = new Set([...PAGE.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]));
   const sent = [];
@@ -39,15 +39,15 @@ function open(hash) {
 }
 
 test('[redirect] a link to an anchor of the old manual is sent to the same anchor of docs/, an anchor of the page stays', () => {
-  assert.deepEqual(open('#editor-map'), ['docs/#editor-map']);
-  assert.deepEqual(open('#_domain'), ['docs/#_domain']);
-  assert.deepEqual(open('#start'), []);
-  assert.deepEqual(open(''), []);
+  assert.deepEqual(sentOnLoad('#editor-map'), ['docs/#editor-map']);
+  assert.deepEqual(sentOnLoad('#_domain'), ['docs/#_domain']);
+  assert.deepEqual(sentOnLoad('#start'), []);
+  assert.deepEqual(sentOnLoad(''), []);
 });
 
 test('a malformed hash neither throws nor sends anywhere', () => {
-  assert.deepEqual(open('#%'), []);
-  assert.deepEqual(open('#%E0%A4%A'), []);
+  assert.deepEqual(sentOnLoad('#%'), []);
+  assert.deepEqual(sentOnLoad('#%E0%A4%A'), []);
 });
 
 test('every link into the manual is the manual itself, or an anchor that the manual writes', () => {

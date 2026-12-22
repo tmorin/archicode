@@ -22,6 +22,7 @@ function resetUiState() {
   treeExpandedApplications = true;
   treeExpandedEnvironments = true;
   treeQuietCache = null;
+  treeHtmlMemos = {};
   elementTab = 'details';
   setDiagramShow(null);
   appDialog = null;
@@ -45,7 +46,7 @@ function resetUiState() {
   toolPanelOpen = null;
   diagramScale = 'auto';
   diagramCenter = { x: 0, y: 0 };
-  diagramCache = null;
+  diagramCache = [];
   diagramScene = null;
   diagramShownView = null;
   diagramLinkStop = null;

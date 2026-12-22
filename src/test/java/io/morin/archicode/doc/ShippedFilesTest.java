@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.TestFolders;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -206,13 +207,7 @@ class ShippedFilesTest {
     void shouldFailOnAWorkspaceWhoseManifestHasAnUnknownKey(@org.junit.jupiter.api.io.TempDir Path dir) {
         // the proof that the test above is not vacuous: a manifest of a shipped fixture with a key nobody knows
         val source = Path.of("src/test/resources/hyphen-ids");
-        try (val files = Files.walk(source)) {
-            for (val file : files.filter(Files::isRegularFile).toList()) {
-                val target = dir.resolve(source.relativize(file).toString());
-                Files.createDirectories(target.getParent());
-                Files.copy(file, target);
-            }
-        }
+        TestFolders.copyTree(source, dir);
         val manifest = Files.walk(dir)
             .filter(
                 f ->

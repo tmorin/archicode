@@ -167,6 +167,7 @@ pub(crate) fn remove_nodes(
         return removal;
     }
     let mut counts = known.take().unwrap_or_else(|| RefCounts::of(doc));
+    let mut mentions = counts.mentions.take();
     let mut gone = References::default();
     if let Some(leaving) = subtrees_of(doc, &found) {
         // every removed node is an element, none inside another: what leaves is what the subtrees hold, once each
@@ -184,11 +185,18 @@ pub(crate) fn remove_nodes(
         gone = counts.without(&after);
         counts = after;
     }
-    *known = Some(counts);
     if !gone.is_empty() {
-        removal.dropped = drop_references_to(doc, &gone);
+        // the walk that takes out what points at the removed elements is only made when something may: what the entries point at is read once, and stays a superset
+        if mentions
+            .get_or_insert_with(|| Mentions::of(doc))
+            .may_point_at(&gone)
+        {
+            removal.dropped = drop_references_to(doc, &gone);
+        }
         removal.gone = gone;
     }
+    counts.mentions = mentions;
+    *known = Some(counts);
     removal
 }
 
@@ -197,6 +205,73 @@ pub(crate) fn remove_nodes(
 pub(crate) struct RefCounts {
     application: HashMap<String, u32>,
     technology: HashMap<String, u32>,
+    /// What the entries of the elements point at, a superset of what the document still holds (a removal only takes entries out). A caller that adds or
+    /// changes an entry by another way must call `forget_mentions`.
+    mentions: Option<Mentions>,
+}
+
+/// Every string an element of the document points at, by the way `drop_references_to` reads it: the destinations of the relationships of each layer, the `uses`
+/// and the `applications`.
+#[derive(Default)]
+struct Mentions {
+    destinations_application: HashSet<String>,
+    destinations_technology: HashSet<String>,
+    uses: HashSet<String>,
+    applications: HashSet<String>,
+}
+
+impl Mentions {
+    fn of(doc: &Value) -> Mentions {
+        fn walk(nodes: Option<&Value>, destinations: &mut HashSet<String>, out: &mut Mentions) {
+            for node in nodes.and_then(Value::as_array).into_iter().flatten() {
+                let Some(object) = node.as_object() else {
+                    continue;
+                };
+                for (key, value) in object {
+                    match (key.as_str(), value) {
+                        ("relationships", Value::Array(list)) => destinations.extend(
+                            list.iter()
+                                .filter_map(|r| r.get("destination").and_then(Value::as_str))
+                                .map(str::to_string),
+                        ),
+                        ("uses", Value::Array(list)) => out
+                            .uses
+                            .extend(list.iter().filter_map(Value::as_str).map(str::to_string)),
+                        ("applications", Value::Array(list)) => out
+                            .applications
+                            .extend(list.iter().filter_map(Value::as_str).map(str::to_string)),
+                        _ => {}
+                    }
+                }
+                walk(object.get("elements"), destinations, out);
+            }
+        }
+        let mut out = Mentions::default();
+        for name in ["application", "technology"] {
+            let mut destinations = HashSet::new();
+            walk(
+                doc.get(name).and_then(|l| l.get("elements")),
+                &mut destinations,
+                &mut out,
+            );
+            if name == "application" {
+                out.destinations_application = destinations;
+            } else {
+                out.destinations_technology = destinations;
+            }
+        }
+        out
+    }
+
+    /// Whether an entry of the document may point at one of the references that left.
+    fn may_point_at(&self, gone: &References) -> bool {
+        let hit =
+            |set: &HashSet<String>, gone: &HashSet<String>| gone.iter().any(|r| set.contains(r));
+        hit(&self.destinations_application, &gone.application)
+            || hit(&self.applications, &gone.application)
+            || hit(&self.destinations_technology, &gone.technology)
+            || hit(&self.uses, &gone.technology)
+    }
 }
 
 impl RefCounts {
@@ -215,6 +290,11 @@ impl RefCounts {
             );
         }
         out
+    }
+
+    /// Tells that an entry of an element was added or changed: what the entries point at is read again at the next removal.
+    pub fn forget_mentions(&mut self) {
+        self.mentions = None;
     }
 
     /// One holder less of the reference; when it was the last, the reference is gone, and is added to `gone`.

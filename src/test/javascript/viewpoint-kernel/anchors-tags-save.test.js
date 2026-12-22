@@ -9,10 +9,10 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
+const { openLayered } = require('./layered-folders');
 const { memFolder } = require('./mem-folder');
 
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const app = createApp({});
 
 const HEAD = 'header:\n  kind: "archicode.morin.io/system"\n  version: "1"\ncontent:\n  id: "bakery"   # keep\n';
@@ -336,17 +336,15 @@ const FILES = {
 
 async function openMem(extra) {
   const files = Object.assign({}, FILES, extra || {});
-  const mem = memFolder(
+  const { sandbox, state, mem } = await openLayered(
+    createApp,
+    memFolder,
     Object.assign(
       { '.archicode.yaml': PLATEAUS },
       Object.fromEntries(Object.entries(files).map(([file, body]) => ['plateaus/10_base/' + file, body]))
-    )
+    ),
+    { kernel: false }
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
   return { mem, sandbox, state };
 }
 

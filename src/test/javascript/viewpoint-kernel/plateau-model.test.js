@@ -7,27 +7,20 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
 const { createApp } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const DOCUMENT = JSON.parse(fs.readFileSync(path.join(__dirname, 'plateau-model-cases.json'), 'utf8'));
 
-async function open(c, hash) {
+async function openFolder(c, hash) {
   const files = Object.assign({ '.archicode.yaml': c.settings !== undefined ? c.settings : 'settings: {}\n' }, c.files); // an empty text is a .archicode.yaml with nothing in it (M74)
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  if (hash) vm.runInContext('location.hash = ' + JSON.stringify(hash), sandbox);
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  return { sandbox, state, mem };
+  return openLayered(createApp, memFolder, files, { kernel: false, hash });
 }
 
 for (const c of DOCUMENT.cases) {
   test(c.id + ': ' + c.what, async () => {
-    const { state } = await open(c, c.plateau ? '#/timeline/applications?plateau=' + c.plateau : '');
+    const { state } = await openFolder(c, c.plateau ? '#/timeline/applications?plateau=' + c.plateau : '');
     const expect = c.expect;
     if (expect.removedKey !== undefined || expect.noPlateau !== undefined) {
       // the command line refuses the workspace with this sentence, and the editor with the same one under its own heading (a capital and a full stop apart)
@@ -86,7 +79,7 @@ const manifest = (kind, extra) =>
   '  version: "1"\ncontent:\n  id: "shop"\n  name: "Shop"\n';
 
 test('the place-holder refusal of wave 013 is gone: kind plateau, in any case, and the plateau key of the header are read', async () => {
-  const { sandbox } = await open({ files: {} });
+  const { sandbox } = await openFolder({ files: {} });
   assert.equal(sandbox.parseManifestText(manifest('plateau')).error, null);
   assert.equal(
     sandbox.parseManifestText(manifest('Plateau')).error,
@@ -110,7 +103,7 @@ test('the tree of the plateaus: the chain of a plateau, from baseline, and the o
     id +
     '"\n' +
     (override ? '  override: "' + override + '"\n' : '');
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     files: {
       'manifests/marketplace.yaml': plateau('marketplace', 'inhouse'),
       'manifests/saas.yaml': plateau('saas'),
@@ -131,7 +124,7 @@ test('the tree of the plateaus: the chain of a plateau, from baseline, and the o
 });
 
 test('a workspace that writes no plateau has the tree of baseline alone, and no banner', async () => {
-  const { state } = await open({ files: { 'manifests/shop.yaml': manifest('system') } });
+  const { state } = await openFolder({ files: { 'manifests/shop.yaml': manifest('system') } });
   assert.equal(state.plateauTree.layered, false);
   assert.deepEqual(Array.from(state.plateauTree.ids), ['baseline']);
   assert.deepEqual(Array.from(state.plateauTree.problems), []);
@@ -140,7 +133,7 @@ test('a workspace that writes no plateau has the tree of baseline alone, and no 
 });
 
 test('the mistakes of the tree and the warnings are told on the page, nothing else is blocked', async () => {
-  const { sandbox, state } = await open({
+  const { sandbox, state } = await openFolder({
     files: {
       'manifests/shop.yaml': manifest('system'),
       'manifests/a.yaml': manifest('system', '  plateau: later\n').replace('"shop"', '"a"'),

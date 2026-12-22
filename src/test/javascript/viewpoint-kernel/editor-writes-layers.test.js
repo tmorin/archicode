@@ -7,62 +7,20 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp } = require('./harness');
-const { memFolder } = require('./mem-folder');
-
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
-
-function walk(dir, base, out) {
-  for (const name of fs.readdirSync(dir).sort()) {
-    const p = path.join(dir, name);
-    if (fs.statSync(p).isDirectory()) walk(p, base, out);
-    else out[path.relative(base, p).split(path.sep).join('/')] = fs.readFileSync(p, 'utf8');
-  }
-  return out;
-}
+const { createApp, plain, run, LAYERED } = require('./harness');
+const { openLayered } = require('./layered-folders');
+const { memFolder, walk, lineDiff } = require('./mem-folder');
 
 /** The layered Brightcart as a path -> text object. */
 const LAYERED_FILES = walk(LAYERED, LAYERED, {});
 
-/** What changed between two texts, line by line (a longest common subsequence): the lines that went and the lines that came, each in order. */
-function lineDiff(before, after) {
-  const a = before.split('\n');
-  const b = after.split('\n');
-  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--)
-      table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
-  }
-  const removed = [];
-  const added = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && a[i] === b[j]) {
-      i++;
-      j++;
-    } else if (j < b.length && (i === a.length || table[i][j + 1] >= table[i + 1][j])) added.push(b[j++]);
-    else removed.push(a[i++]);
-  }
-  return { removed, added };
-}
-
 async function openIn(files, settings) {
-  const mem = memFolder(
-    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files)
+  const { sandbox, state, mem } = await openLayered(
+    createApp,
+    memFolder,
+    Object.assign({ '.archicode.yaml': settings || 'settings:\n  manifests:\n    paths: ["./**"]\n' }, files),
+    { check: true }
   );
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
   return {
     sandbox,
     state,
@@ -1361,13 +1319,7 @@ test('a workspace that writes no plateau saves an edit as before: no layer writt
     'manifests/app.shop.yaml': system('shop', 'Shop as is'),
     'manifests/app.billing.yaml': system('billing', 'Billing')
   };
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  assert.equal(state.fatalError, null);
+  const { sandbox, state, mem } = await openLayered(createApp, memFolder, files, { check: true, kernel: false });
   assert.equal(state.layers.current, 'baseline', 'the band has baseline alone');
   assert.equal(sandbox.writingPlateau(), null, 'and nothing is written in a plateau');
   assert.equal(sandbox.layerActionRefusal('toggle-element-edit'), null);

@@ -6,30 +6,19 @@
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const path = require('node:path');
-const vm = require('node:vm');
-const { createApp, makeDirHandle } = require('./harness');
+const { createApp, makeDirHandle, plain, run, LAYERED } = require('./harness');
 const { memFolder } = require('./mem-folder');
 const { click } = require('./library-page');
-const { layeredFiles, chooseOnBand, bandOf } = require('./layered-folders');
+const { layeredFiles, chooseOnBand, bandOf, openLayered: openWorkspace } = require('./layered-folders');
 const { readPage } = require('./editor-files');
 
 const HTML = readPage();
-const LAYERED = path.resolve(__dirname, '../../resources/brightcart/layered');
-const run = (sandbox, code) => vm.runInContext(code, sandbox);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const TIMELINE_PAGES = ['plateaus', 'map', 'environments', 'elements'];
 const OTHER_PAGES = ['library', 'files', 'settings'];
 
 async function openLayered() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, null, null, { handle, name: 'layered', check: true });
   return { sandbox, state };
 }
 
@@ -53,14 +42,10 @@ async function openChain(n) {
       i +
       '"\n';
   }
-  const mem = memFolder(layeredFiles(plateaus, files));
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'chain' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  await sandbox.loadViewpointKernel();
-  assert.equal(state.fatalError, null);
+  const { sandbox, state } = await openWorkspace(createApp, memFolder, layeredFiles(plateaus, files), {
+    name: 'chain',
+    check: true
+  });
   return { sandbox, state };
 }
 

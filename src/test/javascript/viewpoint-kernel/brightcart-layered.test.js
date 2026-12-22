@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { createApp, makeDirHandle } = require('./harness');
+const { openLayered: openWorkspace } = require('./layered-folders');
 
 const BRIGHTCART = path.resolve(__dirname, '../../resources/brightcart');
 const LAYERED = path.join(BRIGHTCART, 'layered');
@@ -176,13 +177,8 @@ test('the generator takes no argument: the rendition is committed, not written o
 });
 
 async function openLayered() {
-  const sandbox = createApp({});
-  const state = sandbox.__state();
   const handle = makeDirHandle(LAYERED);
-  state.folder = { handle, name: 'layered' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(handle);
-  await sandbox.loadViewpointKernel();
+  const { sandbox, state } = await openWorkspace(createApp, null, null, { handle, name: 'layered' });
   return { sandbox, state };
 }
 

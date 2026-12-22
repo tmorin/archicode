@@ -7,8 +7,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { createApp } = require('./harness');
+const { createApp, plain } = require('./harness');
 const { memFolder } = require('./mem-folder');
+const { openLayered } = require('./layered-folders');
 
 const HEADER = (kind) => 'header:\n  kind: "archicode.morin.io/' + kind + '"\n  version: "1"\n';
 const FILES = {
@@ -22,15 +23,10 @@ const FILES = {
   'm/t.yaml': HEADER('system') + 'content:\n  id: t\n'
 };
 
-async function open(files = FILES) {
-  const mem = memFolder(files);
-  const sandbox = createApp({});
-  const state = sandbox.__state();
-  state.folder = { handle: mem.handle, name: 'ws' };
-  state.permissionState = 'granted';
-  await sandbox.loadWorkspace(mem.handle);
-  sandbox.confirm = () => true;
-  return { sandbox, state };
+async function openFolder(files = FILES) {
+  const opened = await openLayered(createApp, memFolder, files, { kernel: false });
+  opened.sandbox.confirm = () => true;
+  return { sandbox: opened.sandbox, state: opened.state };
 }
 
 /** The `data-index` of each Remove button of an action, in the order the form draws them, with the text of the pill each one sits on. */
@@ -78,12 +74,11 @@ function clickRemove(sandbox, action, reference, html, text) {
   if (dialog && dialog.kind === 'layer-confirm') sandbox.submitAppDialog({});
 }
 
-const plain = (value) => JSON.parse(JSON.stringify(value));
 const listOf = (sandbox, reference, key) => JSON.parse(JSON.stringify(sandbox.locateContentNode(reference).node[key]));
 const read = (state, layer, reference, key) => Array.from(state.index[layer].get(reference)[key]);
 
 test('Remove on a qualifier removes that qualifier when the list holds items with no value (#120)', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.deepEqual(read(state, 'application', 's', 'qualifiers'), ['a', 'b', 'c']);
   const html = sandbox.renderElementEditionFormHtml('s');
   assert.deepEqual(
@@ -102,7 +97,7 @@ test('Remove on a qualifier removes that qualifier when the list holds items wit
 });
 
 test('Remove on an application removes that application when the list holds items with no value (#120)', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.deepEqual(read(state, 'technology', 'e.n', 'applications'), ['s', 't']);
   const html = sandbox.renderElementEditionFormHtml('e.n');
   assert.deepEqual(
@@ -114,7 +109,7 @@ test('Remove on an application removes that application when the list holds item
 });
 
 test('Remove on a use removes that use when the list holds items with no value (#120)', async () => {
-  const { sandbox, state } = await open();
+  const { sandbox, state } = await openFolder();
   assert.deepEqual(read(state, 'technology', 'e', 'uses'), ['p', 'q']);
   const html = sandbox.renderElementEditionFormHtml('e');
   assert.deepEqual(
@@ -126,7 +121,7 @@ test('Remove on a use removes that use when the list holds items with no value (
 });
 
 test('a list without an item with no value is addressed as before: the place in the list is the place in the file (#120)', async () => {
-  const { sandbox } = await open({
+  const { sandbox } = await openFolder({
     ...FILES,
     'm/s.yaml': HEADER('system') + 'content:\n  id: s\n  qualifiers: [a, b, c]\n',
     'm/e.yaml':
@@ -149,7 +144,7 @@ test('a list without an item with no value is addressed as before: the place in 
 });
 
 test('a button names the pill it sits on by its place among the pills drawn, and the items with no value stay where the file has them (#120)', async () => {
-  const { sandbox } = await open();
+  const { sandbox } = await openFolder();
   assert.deepEqual(buttons(sandbox.renderElementEditionFormHtml('s'), 'remove-qualifier'), [
     ['a', 0],
     ['b', 1],
@@ -177,7 +172,7 @@ test('in a workspace with plateaus, Remove removes the item it sits on, in the p
     'm/later.yaml': HEADER('plateau') + 'content:\n  id: later\n  override: baseline\n'
   };
   for (const drawn of ['baseline', 'later']) {
-    const { sandbox, state } = await open(layered);
+    const { sandbox, state } = await openFolder(layered);
     await sandbox.loadViewpointKernel();
     assert.equal(state.fatalError, null);
     sandbox.drawPlateau(drawn);
@@ -200,7 +195,7 @@ test('in a workspace with plateaus, Remove removes the item it sits on, in the p
 test('what the file keeps around the item removed is what it kept before (#120): the comments and the other keys', async () => {
   const text =
     HEADER('system') + 'content:\n  id: s # the system\n  qualifiers: [null, a, ~, b, c, null] # three\n  name: S\n';
-  const { sandbox, state } = await open({ ...FILES, 'm/s.yaml': text });
+  const { sandbox, state } = await openFolder({ ...FILES, 'm/s.yaml': text });
   clickRemove(sandbox, 'remove-qualifier', 's', sandbox.renderElementEditionFormHtml('s'), 'b');
   const mf = state.manifestFiles.find((f) => f.relPath === 'm/s.yaml');
   assert.equal(mf.dirty, true);
