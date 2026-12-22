@@ -69,8 +69,14 @@ export const RULES = [
       'Java runs the tests; Page checks the format of src/**/*.java; E2E builds the jar with -Dmaven.test.skip, so a test class cannot reach it'
   },
   {
+    id: 'R-10a',
+    patterns: ['.mvn/**'],
+    jobs: [J, P, E],
+    reason: 'build of the jar; a node test (Page) checks the jar of the Maven wrapper'
+  },
+  {
     id: 'R-10',
-    patterns: ['pom.xml', 'lombok.config', '.mvn/**', 'mvnw', 'mvnw.cmd', 'src/main/pmd/**'],
+    patterns: ['pom.xml', 'lombok.config', 'mvnw', 'mvnw.cmd', 'src/main/pmd/**'],
     jobs: [J, E],
     reason: 'build of the jar; PMD'
   },

@@ -107,6 +107,7 @@ const EXAMPLES = [
   ['src/test/java/io/morin/archicode/AnythingTest.java', 'java,page'],
   ['pom.xml', 'e2e,java'],
   ['mvnw', 'e2e,java'],
+  ['.mvn/wrapper/maven-wrapper.jar', 'e2e,java,page'],
   ['src/main/pmd/ruleset.xml', 'e2e,java'],
   ['src/doc/examples/some-example/.archicode.yaml', 'e2e,java,page'],
   ['src/site/index.html', 'e2e,java,page'],
