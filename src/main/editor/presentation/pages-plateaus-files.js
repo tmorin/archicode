@@ -24,8 +24,8 @@ function settlePlateausPanel() {
       if (currentPerspective !== page) return;
       if (page === 'plateaus') {
         if (rightPanelPending) refreshRightPanel();
-        if (readingPending) requestRedraw(); // the Reading block is written again with the table
-      } else requestRedraw(); // Stories: its panel and its tabs are written again with the list (the drawing of a view is kept in its cache)
+        if (readingPending) whenPointerIsUp(requestRedraw); // the Reading block is written again with the table
+      } else whenPointerIsUp(requestRedraw); // Stories: its panel and its tabs are written again with the list (the drawing of a view is kept in its cache)
     })
     .catch((e) => console.error('ArchiCode: the viewpoint kernel could not be loaded, the changes are not listed', e));
 }

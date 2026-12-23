@@ -38,6 +38,26 @@ test('requestRedraw() carries the request out at once, through the render the co
   assert.deepEqual(order(), ['render', 'render']);
 });
 
+test('a redraw nobody asked for waits while a pointer button is down, and is made once after the release', async () => {
+  const sandbox = createApp({});
+  const order = counted(sandbox);
+  const turn = () => new Promise((resolve) => setTimeout(resolve, 20));
+  run(sandbox, 'whenPointerIsUp(requestRedraw)');
+  assert.deepEqual(order(), ['render'], 'at once when no button is down');
+  sandbox.notePointer({ type: 'pointerdown', target: {} });
+  run(sandbox, 'whenPointerIsUp(requestRedraw)');
+  await turn();
+  assert.deepEqual(order(), ['render'], 'not under the pointer');
+  sandbox.notePointer({ type: 'pointerup', target: {} });
+  assert.deepEqual(order(), ['render'], 'not before the click that comes with the release');
+  await turn();
+  assert.deepEqual(order(), ['render', 'render']);
+  sandbox.notePointer({ type: 'pointerdown', target: {} });
+  sandbox.notePointer({ type: 'pointerup', target: {} });
+  await turn();
+  assert.deepEqual(order(), ['render', 'render'], 'the next press finds nothing left to do');
+});
+
 test('requestRedraw() with no handler registered does nothing', () => {
   const sandbox = createApp({});
   const order = counted(sandbox);
