@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
     landingBusy = 'Opening the workspace…';
     render();
     openServedFolder().then(() => {
-      if (AppState.workspace) probeBrowserStore().then(requestRedraw, requestRedraw);
+      if (AppState.workspace) probeBrowserStore().finally(() => whenPointerIsUp(requestRedraw));
     });
     return;
   }
@@ -49,11 +49,12 @@ async function startPage(sample = null) {
 // therefore showed the plain-textarea fallbacks. Swap them for the real
 // editors now — but only if still untouched, so a first keystroke typed in
 // the meantime is never thrown away by the re-render.
-window.addEventListener('codemirror-ready', () => {
+function swapTextareaFallbacks() {
   const fallbacks = document.querySelectorAll('#file-edit-textarea, .json-editor-fallback');
   if (fallbacks.length === 0) return;
   if (Array.from(fallbacks).every((el) => el.value === el.defaultValue)) render();
-});
+}
+window.addEventListener('codemirror-ready', () => whenPointerIsUp(swapTextareaFallbacks));
 
 // the cap of the open key is 30 % of the diagram area, which a resize of the window changes (wave 019, run 0138, #137): view state, nothing is drawn again
 window.addEventListener('resize', syncDiagramKey);

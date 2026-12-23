@@ -390,10 +390,24 @@ function lightSaveForTypedViewText() {
   button.title = 'Applies what you typed, then writes it to disk.';
 }
 
+/**
+ * Runs `redraw` now, or once the pointer button that is down is released. For what arrives by itself (the storage was probed, a script was loaded): no action of the user asked for
+ * it, and a redraw replaces every control, so the browser would send no click for the one being pressed.
+ */
+let redrawsAfterPress = [];
+function whenPointerIsUp(redraw) {
+  if (pointerPressedOn === null) redraw();
+  else redrawsAfterPress.push(redraw);
+}
+
 /** What a pointer button is down on, from its press to its release (null otherwise): a field that loses its focus to a click says so by it. */
 let pointerPressedOn = null;
 function notePointer(e) {
   pointerPressedOn = e.type === 'pointerdown' ? e.target : null;
+  if (pointerPressedOn !== null || redrawsAfterPress.length === 0) return;
+  const waiting = redrawsAfterPress;
+  redrawsAfterPress = [];
+  setTimeout(() => waiting.forEach(whenPointerIsUp), 0); // the click comes with the release: it is handled first
 }
 document.addEventListener('pointerdown', notePointer, true);
 document.addEventListener('pointerup', notePointer, true);
