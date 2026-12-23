@@ -4,10 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- Which ArchiCode this page belongs to: "dev" here, the release in the copies that are published and served. -->
-<meta name="archicode-version" content="0.28.0">
+<meta name="archicode-version" content="0.29.0">
 <meta name="archicode-asset:codemirror.js" content="./assets/codemirror.js?v=7d39da8f">
 <meta name="archicode-asset:elk.js" content="./assets/elk.js?v=9d7b1524">
-<meta name="archicode-asset:viewpoint_kernel.js" content="./assets/viewpoint_kernel.js?v=f75b0368">
+<meta name="archicode-asset:viewpoint_kernel.js" content="./assets/viewpoint_kernel.js?v=5efb8e0c">
 <title>ArchiCode Editor</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b6e5c'/%3E%3Cpath d='M9 22l7-12 7 12z' fill='none' stroke='white' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E">
 <!-- The theme chosen in Settings, applied before the first paint so the page does not flash (the page script applies it again). Same key and values as the page script. -->
@@ -446,12 +446,6 @@ button.btn-ghost:hover {
     border-top-color: var(--border);
     border-right-color: var(--accent);
   }
-}
-.diagnostics {
-  padding: 1rem;
-}
-.diagnostics ul {
-  line-height: 1.6;
 }
 .error-panel {
   margin: 1rem;
@@ -2292,11 +2286,6 @@ body {
   align-self: flex-start;
   margin-top: 0.25rem;
 }
-.diagram-tools-sep {
-  width: 1px;
-  margin: 0.15rem 0.1rem;
-  background: var(--border);
-}
 /* a narrow centre: a group of the toolbar that is wider than the toolbar wraps inside it (it was cut on the left, and the buttons were out of reach) */
 .diagram-tools .button-group,
 .diagram-toolbar .button-group {
@@ -2669,7 +2658,6 @@ body {
 }
 .move-impact,
 .move-replaces,
-.move-note,
 .move-ways,
 .move-blocked {
   margin: 0.6rem 0 0;
@@ -2799,16 +2787,14 @@ body {
   color: var(--muted);
   font-weight: 600;
 }
-.story-step-head,
-.story-view-row {
+.story-step-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex-wrap: wrap;
   margin-bottom: 0.3rem;
 }
-.story-step-view,
-.story-view-name {
+.story-step-view {
   font-weight: 600;
 }
 .link-button {
@@ -2851,8 +2837,7 @@ body {
   padding: 0.15rem 0.6rem !important;
   font-size: 0.8rem;
 }
-.story-step.broken .story-step-view,
-.story-view-row.broken .story-view-name {
+.story-step.broken .story-step-view {
   color: var(--danger);
 }
 .story-step-plateaus {
@@ -2879,15 +2864,6 @@ body {
   display: flex;
   gap: 0.5rem;
   margin: 0.5rem 0 1rem;
-}
-.story-view-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.story-view-row {
-  padding: 0.3rem 0;
-  border-bottom: 1px solid var(--border);
 }
 .story-bar {
   flex: none;
@@ -3101,7 +3077,6 @@ body {
 .perspective-tabs button[aria-pressed="true"],
 .page-tabs button[aria-pressed="true"],
 .viewpoint-switch button[aria-pressed="true"],
-.changes-switch button[aria-pressed="true"],
 .right-tabs button[aria-pressed="true"] {
   background: var(--accent) !important;
   color: var(--on-accent);
@@ -4075,21 +4050,12 @@ video {
 .flex {
   display: flex;
 }
-.flex-1 {
-  flex: 1 1 0%;
-}
 .items-center {
   align-items: center;
-}
-.gap-4 {
-  gap: 1rem;
 }
 .px-4 {
   padding-left: 1rem;
   padding-right: 1rem;
-}
-.overflow-hidden {
-  overflow: hidden;
 }
 .touch-none {
   touch-action: none;
@@ -4110,9 +4076,6 @@ video {
 .min-w-0 {
   min-width: 0;
 }
-.min-h-10 {
-  min-height: 2.5rem;
-}
 .min-h-32 {
   min-height: 8rem;
 }
@@ -4121,9 +4084,6 @@ video {
 }
 .min-w-56 {
   min-width: 14rem;
-}
-.h-12 {
-  height: 3rem;
 }
 .h-48 {
   height: 12rem;
@@ -11523,7 +11483,7 @@ function settleAfterLayerChange(draw = true) {
   changesTabPick = null;
   candidateMessage = null;
   mapSelectionCheck = true;
-  diagramCache = null;
+  diagramCache = [];
   if (draw) {
     try {
       requestRedraw();
@@ -16115,6 +16075,7 @@ function resetUiState() {
   treeExpandedApplications = true;
   treeExpandedEnvironments = true;
   treeQuietCache = null;
+  treeHtmlMemos = {};
   elementTab = 'details';
   setDiagramShow(null);
   appDialog = null;
@@ -16138,7 +16099,7 @@ function resetUiState() {
   toolPanelOpen = null;
   diagramScale = 'auto';
   diagramCenter = { x: 0, y: 0 };
-  diagramCache = null;
+  diagramCache = [];
   diagramScene = null;
   diagramShownView = null;
   diagramLinkStop = null;
@@ -17574,6 +17535,10 @@ let headerMenuOpen = false;
 
 let treeQuietCache = null;
 
+/** The last HTML of each tree builder (`treeHtmlMemo`); `treeMemoOff` builds every time (the tests' seam). */
+let treeHtmlMemos = {};
+let treeMemoOff = false;
+
 /**
  * What is selected on the page of a view in the Library: a box (an element) or a link of its diagram, read in the panel on the right. It
  * is the page's own, with the shapes of the Map's selection so that the same panels render it, and it is never `AppState.selection`:
@@ -17628,8 +17593,8 @@ let diagramScale = 'auto';
 /** Invalidates a slower, older layout when a newer one has been requested. */
 let diagramSeq = 0;
 
-/** The last computed diagram: { key, scene }, so an unrelated re-render does not recompute or flash it away. */
-let diagramCache = null;
+/** The last computed diagrams of the host, most recent first: [{ key, scene, index, baselineIndex }], so a state seen before is drawn with no kernel call and no layout. */
+let diagramCache = [];
 
 /** The diagram on screen (see `buildDiagramScene`), and the identity of what it shows (element | viewpoint | facet). */
 let diagramScene = null;
@@ -21495,38 +21460,91 @@ function renderElementsNavHtml(showAddButton) {
   resolveNavActive(visible, selected.kind === 'element' ? nodeKey(selected.key, selected.layer) : null);
   navTabStopGiven = false;
   const facet = anyDiagramShown() ? currentDiagramFacet() : null;
-  const note = facet
-    ? '<div class="nav-facet-note">Greyed: nothing to draw through “' +
-      escapeHtml(facet.name) +
-      '”. <button type="button" data-action="clear-facet">Clear facet</button></div>'
-    : '';
-  treeComparison = comparisonForTrees();
-  try {
-    return (
-      note +
-      renderPlateauTreeHtml() +
-      renderDuplicateReferencesHtml() +
-      renderUnreadManifestsHtml(false) +
-      renderTreeBranchHtml(
-        'applications',
-        'Applications',
-        'application',
-        appElements,
-        treeExpandedApplications,
-        showAddButton
-      ) +
-      renderTreeBranchHtml(
-        'environments',
-        'Environments',
-        'technology',
-        techElements,
-        treeExpandedEnvironments,
-        showAddButton
-      )
-    );
-  } finally {
-    treeComparison = null;
+  // The key of the tree: every input the builders below read, so that a repeated render builds no row. modelVersion and the two indexes (the models, with the text of
+  // their names, kinds, types and children), AppState.expanded, the two branch folds, the selection (the active row), navActiveKey (the tab stop, settled above), the dirty references (a
+  // save clears them with no modelsChanged), the facet as the kernel reads it, its name and the comparison (modelsKey, and the plateau compared with by its title),
+  // showAddButton, the styles and the node types of the settings (the badges, the abbreviations, the order), and the plateau tree, the duplicate references and the unread manifests.
+  const key = [
+    treeInputsKey(),
+    showAddButton,
+    treeExpandedApplications,
+    treeExpandedEnvironments,
+    JSON.stringify(selected),
+    facet ? facet.name : '',
+    modelsKey(comparisonState(), facet)
+  ].join('|');
+  return treeHtmlMemo('elements', key, () => {
+    const note = facet
+      ? '<div class="nav-facet-note">Greyed: nothing to draw through “' +
+        escapeHtml(facet.name) +
+        '”. <button type="button" data-action="clear-facet">Clear facet</button></div>'
+      : '';
+    treeComparison = comparisonForTrees();
+    try {
+      return (
+        note +
+        renderPlateauTreeHtml() +
+        renderDuplicateReferencesHtml() +
+        renderUnreadManifestsHtml(false) +
+        renderTreeBranchHtml(
+          'applications',
+          'Applications',
+          'application',
+          appElements,
+          treeExpandedApplications,
+          showAddButton
+        ) +
+        renderTreeBranchHtml(
+          'environments',
+          'Environments',
+          'technology',
+          techElements,
+          treeExpandedEnvironments,
+          showAddButton
+        )
+      );
+    } finally {
+      treeComparison = null;
+    }
+  });
+}
+
+/**
+ * The part of the key of a tree that both trees share (see `renderElementsNavHtml`, `renderMapScopeHtml`): the models, the expanded rows, the tab stop, the dirty references, the plateau
+ * compared with, the styles, the node types, and what the notes above the trees say.
+ */
+function treeInputsKey() {
+  const comparison = comparisonForTrees();
+  const settings = AppState.workspace ? AppState.workspace.settings : null;
+  const tree = AppState.plateauTree;
+  return [
+    modelVersion,
+    Array.from(AppState.expanded).sort().join('\n'),
+    navActiveKey,
+    Array.from(AppState.dirtyReferences).sort().join('\n'),
+    comparison ? 'vs:' + plateauTitle(comparison.base) : '',
+    JSON.stringify((AppState.workspace && AppState.workspace.styles) || null),
+    JSON.stringify((settings && settings.nodeTypes) || null),
+    JSON.stringify(tree ? [tree.layered, tree.warnings, tree.problems, tree.redeclared] : null),
+    JSON.stringify((AppState.duplicateReferences || []).map((d) => [d.layer, d.message])),
+    JSON.stringify(AppState.unreadManifestFiles || [])
+  ].join('|');
+}
+
+/**
+ * The HTML a tree builder made last time, when its key is the same and the models are the ones it was made from (the net `modelsAreThoseOf` gives to every cache keyed on
+ * `modelVersion`); one entry per builder `name`. What a build leaves behind (`navTabStopGiven`) is put back on a hit. `treeMemoOff` is the seam of the tests: the build every time.
+ */
+function treeHtmlMemo(name, key, build) {
+  const kept = treeHtmlMemos[name];
+  if (!treeMemoOff && kept && kept.key === key && modelsAreThoseOf(kept)) {
+    navTabStopGiven = kept.tabStopGiven;
+    return kept.html;
   }
+  const html = build();
+  if (treeMemoOff) return html;
+  treeHtmlMemos[name] = Object.assign({ key, html, tabStopGiven: navTabStopGiven }, modelsNow());
+  return html;
 }
 
 /**
@@ -26691,7 +26709,7 @@ function newDiagramHostState() {
     center: { x: 0, y: 0 },
     shownView: null,
     scene: null,
-    cache: null,
+    cache: [],
     linkStop: null,
     maximized: false
   };
@@ -26884,20 +26902,9 @@ function currentMapState() {
     pinned: known(state.pinned),
     hidden: known(state.hidden)
   };
-  // the relationships ticked that the model drawn has (the plateau, and the one compared with); the technology layer has none
-  if (layer === 'application' && mapLinks.length)
-    mapState.links = drawnLinkEntries(mapLinks, [
-      AppState.index.application,
-      AppState.baseline && AppState.baseline.index.application
-    ]);
-  // the relationships drawn heavy that the model drawn has; the others are dropped, never told (DEC-3)
-  if (layer === 'application' && mapHighlight.length) {
-    const highlight = drawnLinkEntries(mapHighlight, [
-      AppState.index.application,
-      AppState.baseline && AppState.baseline.index.application
-    ]);
-    if (highlight.length) mapState.highlight = highlight;
-  }
+  // the relationships ticked and drawn heavy, as asked: the kernel drops those the model drawn (the plateau and the one compared with) lacks; the technology layer has none
+  if (layer === 'application' && mapLinks.length) mapState.links = mapLinks;
+  if (layer === 'application' && mapHighlight.length) mapState.highlight = mapHighlight;
   return mapState;
 }
 
@@ -27320,7 +27327,9 @@ function loadViewpointKernel() {
       if (typeof encoded !== 'string')
         throw new Error('The script ' + address + ' did not define the viewpoint kernel.');
       delete globalThis.ArchiCodeKernelWasm; // the string is about a megabyte: the bytes are all that is kept
-      const bytes = Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0));
+      const binary = atob(encoded);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       const { instance } = await WebAssembly.instantiate(bytes, {});
       const x = instance.exports;
       const encoder = new TextEncoder();
@@ -27347,15 +27356,24 @@ function loadViewpointKernel() {
       };
       // contract 5: the seven words of a comparison are the kernel's, read once here (the answer does not depend on the input)
       adoptKernelStates(call('states', {}));
+      const showKernelWarnings = (result) => {
+        for (const warning of result.warnings || []) {
+          if (!kernelWarningsShown.has(warning)) {
+            kernelWarningsShown.add(warning);
+            console.warn('ArchiCode: ' + warning);
+          }
+        }
+      };
       const kernel = {
         compute(input) {
           const result = call('compute', input);
-          for (const warning of result.warnings || []) {
-            if (!kernelWarningsShown.has(warning)) {
-              kernelWarningsShown.add(warning);
-              console.warn('ArchiCode: ' + warning);
-            }
-          }
+          showKernelWarnings(result);
+          return result;
+        },
+        // several views of one model in one call: the input of `compute` and `requests: [{focal?, viewpoint?}]`; the answer is `{views}` (each view is what `compute` says) or one top-level `{error}`
+        computeMany(input) {
+          const result = call('compute_many', input);
+          for (const view of result.views || []) showKernelWarnings(view);
           return result;
         },
         // wave 015 (run 0095, issue #81): which elements of a layer have nothing to draw, for all of them in one call (see `quietReferencesThroughFacet`)
@@ -27601,12 +27619,6 @@ function canonicalLinkEntries(entries) {
   return Array.from(byKey.keys())
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((key) => byKey.get(key));
-}
-
-/** The entries whose relationship exists in one of the models drawn (the plateau, and the one compared with: a removed relationship can be ticked); the others are left out of the kernel input. */
-function drawnLinkEntries(entries, indexes) {
-  const models = indexes.filter(Boolean);
-  return entries.filter((entry) => models.some((index) => linkEntryExists(entry, index)));
 }
 // Wave 027, run 0202 (W-2, issue #178, DEC-1 and DEC-2): `layout.columns`, the number of boxes per row a diagram aims at.
 // This part is the one place that knows the order of the four levels (the toolbar of the diagram on screen, then the saved view's
@@ -27983,6 +27995,19 @@ function toKernelFacet(facet) {
   };
 }
 
+/** True when an element of a kernel input declares the relationship an entry of `links` or `highlight` names (the union of the two plateaus in a comparison). */
+function linkEntryDeclared(entry, elements) {
+  const label = normalLinkLabel(entry.label);
+  return elements.some(
+    (element) =>
+      element.reference === entry.source &&
+      (element.relationships || []).some(
+        (relationship) =>
+          relationship.destination === entry.destination && normalLinkLabel(relationship.label) === label
+      )
+  );
+}
+
 /**
  * The kernel input for one viewpoint of one element, from the current in-memory model.
  * options.layer — only needed when an application element and a technology element share a reference (the
@@ -28027,12 +28052,20 @@ function buildKernelInput(viewpoint, reference, options) {
     input.opened = Array.from(opts.opened || []);
     input.pinned = Array.from(opts.pinned || []);
     input.hidden = Array.from(opts.hidden || []);
-    // the relationships the Map of the application layer is narrowed to; absent when none (the whole map)
-    if (layer === 'application' && opts.links && opts.links.length)
-      input.links = opts.links.map((link) => Object.assign({}, link));
-    // the relationships drawn heavy (wave 026, run 0200): absent when none, so an input without a highlight is the input of before
-    if (layer === 'application' && opts.highlight && opts.highlight.length)
-      input.highlight = opts.highlight.map((link) => Object.assign({}, link));
+    // the relationships the Map of the application layer is narrowed to, and those drawn heavy; each absent when none, so an input without them is that of the whole map
+    if (layer === 'application') {
+      for (const [key, asked] of [
+        ['links', opts.links || []],
+        ['highlight', opts.highlight || []]
+      ]) {
+        // The kernel drops the entries the model drawn lacks (`lenient_links`). It applies the facet first, though, and would drop without a word an entry whose end the facet
+        // removes: through a facet the entries the model lacks are left out here, and the kernel refuses the others by name.
+        const entries = opts.facet ? asked.filter((entry) => linkEntryDeclared(entry, main.elements)) : asked;
+        if (!entries.length) continue;
+        input[key] = entries.map((entry) => Object.assign({}, entry));
+        if (!opts.facet) input.lenient_links = true;
+      }
+    }
     // what the Map of the technology layer draws besides its elements: absent is drawn (the kernel's own default)
     if (layer === 'technology') for (const part of MAP_PARTS) if (opts[part] === false) input[part] = false;
   }
@@ -30184,18 +30217,26 @@ async function markElementTabs() {
     const kernel = await loadViewpointKernel();
     const current = elementTab === 'details' ? 'details' : effectiveDiagramViewpoint(record);
     const empty = {};
-    for (const id of ['overview', 'detailed', 'deep']) {
-      if (id === current || (id === 'detailed' && LEAF_KINDS.includes(record.kind))) continue;
-      const { input } = buildKernelInput(id, record.reference, { facet });
-      const result = kernel.compute(input);
-      if (result.error) {
-        if (facet && facetRemovesElement(kernel, id, record.reference, undefined, result.error)) empty[id] = true;
-        continue;
-      }
-      const ghosts = buildDiagramGhosts(result, record.reference, input.layer);
-      empty[id] = diagramHasNothingToDraw({
-        items: result.items.concat(ghosts.items),
-        links: result.links.concat(ghosts.links)
+    const asked = ['overview', 'detailed', 'deep'].filter(
+      (id) => id !== current && !(id === 'detailed' && LEAF_KINDS.includes(record.kind))
+    );
+    if (asked.length) {
+      // one input for the tabs, one call: the kernel prepares the model once and draws a view for each request
+      const { input } = buildKernelInput(asked[0], record.reference, { facet });
+      const many = kernel.computeMany(
+        Object.assign({}, input, { requests: asked.map((viewpoint) => ({ viewpoint })) })
+      );
+      asked.forEach((id, i) => {
+        const result = many.error ? many : many.views[i];
+        if (result.error) {
+          if (facet && facetRemovesElement(kernel, id, record.reference, undefined, result.error)) empty[id] = true;
+          return;
+        }
+        const ghosts = buildDiagramGhosts(result, record.reference, input.layer);
+        empty[id] = diagramHasNothingToDraw({
+          items: result.items.concat(ghosts.items),
+          links: result.links.concat(ghosts.links)
+        });
       });
     }
     const live = document.querySelector('.viewpoint-switch');
@@ -31639,6 +31680,24 @@ function modelsAreThoseOf(entry) {
   return entry.index === AppState.index && entry.baselineIndex === (AppState.baseline ? AppState.baseline.index : null);
 }
 
+/** How many drawings a host keeps, the most recently shown first. */
+const DIAGRAM_SCENES_MAX = 6;
+
+/** The entry of `diagramCache` for `key` made from the models now, moved to the front; null when there is none. */
+function diagramCacheFind(key) {
+  const at = diagramCache.findIndex((entry) => entry.key === key && modelsAreThoseOf(entry));
+  if (at < 0) return null;
+  const [entry] = diagramCache.splice(at, 1);
+  diagramCache.unshift(entry);
+  return entry;
+}
+
+/** Puts a computed drawing at the front of `diagramCache` (an entry of the same key is replaced), drops the entries of other models and those past the sixth. */
+function diagramCacheStore(key, scene, models) {
+  const kept = diagramCache.filter((entry) => entry.key !== key && modelsAreThoseOf(entry));
+  diagramCache = [Object.assign({ key, scene }, models)].concat(kept).slice(0, DIAGRAM_SCENES_MAX);
+}
+
 /** The part of a cache key that tells which models a kernel input is made from and with what knobs; `comparison` is `comparisonState()`. */
 function modelsKey(comparison, facet) {
   return [
@@ -31870,21 +31929,12 @@ function viewDiagramRecipe(view, index, host, baselineIndex) {
       pinned: known(properties.pinned),
       hidden: known(properties.hidden)
     };
-    // issue #143: the relationships of a Map of the application layer that the model drawn has (the one compared with too)
+    // the relationships of a Map of the application layer, as asked: the kernel drops those the model drawn lacks
     if (layer === 'application') {
       const asked = linkEntriesOf(properties.links).entries;
-      if (asked.length)
-        recipe.mapState.links = drawnLinkEntries(asked, [
-          index.application,
-          baselineIndex ? baselineIndex.application : null
-        ]);
-      // the highlight the model drawn has; one it lacks is dropped and never makes "nothing is drawn" (DEC-3)
+      if (asked.length) recipe.mapState.links = asked;
       const wanted = linkEntriesOf(properties.highlight, 'highlight').entries;
-      if (wanted.length)
-        recipe.mapState.highlight = drawnLinkEntries(wanted, [
-          index.application,
-          baselineIndex ? baselineIndex.application : null
-        ]);
+      if (wanted.length) recipe.mapState.highlight = wanted;
     }
   } else {
     recipe.reference = properties.element;
@@ -31974,7 +32024,9 @@ function mountDiagramIfNeeded() {
       recipe.host === 'main' &&
       recipe.layer === 'application' &&
       mapLinks.length &&
-      !(mapState.links || []).length
+      ![AppState.index.application, AppState.baseline && AppState.baseline.index.application].some(
+        (model) => model && mapLinks.some((entry) => linkEntryExists(entry, model))
+      )
       ? 'none of the relationships ticked is in this plateau.'
       : ''
   );
@@ -31982,8 +32034,9 @@ function mountDiagramIfNeeded() {
     showDiagramScene(nothing);
     return;
   }
-  if (diagramCache && diagramCache.key === key && modelsAreThoseOf(diagramCache)) {
-    showDiagramScene(Object.assign({}, diagramCache.scene));
+  const kept = diagramCacheFind(key);
+  if (kept) {
+    showDiagramScene(Object.assign({}, kept.scene));
     return;
   }
   const { input } = buildKernelInput(
@@ -32022,7 +32075,7 @@ function mountDiagramIfNeeded() {
         showDiagramScene(scene);
         return;
       } // a message (an error, a facet that removes the element) is shown, not kept
-      diagramCache = Object.assign({ key, scene }, models);
+      diagramCacheStore(key, scene, models);
       showDiagramScene(Object.assign({}, scene));
     } catch (e) {
       console.error('Diagram failed', e);
@@ -32337,6 +32390,15 @@ function renderOpenAsDiagramButtonHtml(record) {
   );
 }
 
+/** A number for each drawing shown (`diagramScene` is replaced by each one, never changed in place): the greyed rows of the tree of the map read it. 0 for none. */
+const treeSceneIds = new WeakMap();
+let treeSceneCount = 0;
+function treeSceneId() {
+  if (!diagramScene) return 0;
+  if (!treeSceneIds.has(diagramScene)) treeSceneIds.set(diagramScene, ++treeSceneCount);
+  return treeSceneIds.get(diagramScene);
+}
+
 /** The elements of the layer the Map draws, each with what the map does with it: Pin keeps only what touches it, Hide leaves it out. */
 function renderMapScopeHtml() {
   const layer = mapLayer();
@@ -32350,25 +32412,37 @@ function renderMapScopeHtml() {
   // one tab stop for the whole tree: the row the user was on, or the first one
   resolveNavActive(visible);
   navTabStopGiven = false;
-  let html =
-    '<div class="nav-section map-scope">' +
-    renderNavHeaderHtml(MAP_PAGE_TITLES[layer], renderNavToolsHtml(layer)) +
-    '<div class="map-scope-hint" id="map-scope-hint">Pin (P) keeps only what touches an element. The eye (H) leaves it out. Greyed rows are not on the map.</div>';
-  treeComparison = comparisonForTrees();
-  try {
-    html += roots.length
-      ? '<div role="tree" aria-label="' +
-        (layer === 'technology' ? 'Technology' : 'Application') +
-        ' elements of the map" aria-describedby="map-scope-hint">' +
-        sortedForNav(roots)
-          .map((r) => renderMapScopeNodeHtml(r, 1))
-          .join('') +
-        '</div>'
-      : '<div class="tree-empty">No elements.</div>';
-  } finally {
-    treeComparison = null;
-  }
-  return html + '</div>';
+  // The key: what both trees share (`treeInputsKey`), the layer, the pins and the hidden elements the rows read (`mapStateOf`), and the drawing, which the greyed rows read
+  // (`mapElementIsOnMap`); the facet and the comparison as the other tree has them (a row reads the facet through the drawing only).
+  const state = mapStateOf(layer);
+  const key = [
+    treeInputsKey(),
+    layer,
+    JSON.stringify([state.pinned, state.hidden]),
+    treeSceneId(),
+    AppState.workspace ? modelsKey(comparisonState(), null) : ''
+  ].join('|');
+  return treeHtmlMemo('map-scope', key, () => {
+    let html =
+      '<div class="nav-section map-scope">' +
+      renderNavHeaderHtml(MAP_PAGE_TITLES[layer], renderNavToolsHtml(layer)) +
+      '<div class="map-scope-hint" id="map-scope-hint">Pin (P) keeps only what touches an element. The eye (H) leaves it out. Greyed rows are not on the map.</div>';
+    treeComparison = comparisonForTrees();
+    try {
+      html += roots.length
+        ? '<div role="tree" aria-label="' +
+          (layer === 'technology' ? 'Technology' : 'Application') +
+          ' elements of the map" aria-describedby="map-scope-hint">' +
+          sortedForNav(roots)
+            .map((r) => renderMapScopeNodeHtml(r, 1))
+            .join('') +
+          '</div>'
+        : '<div class="tree-empty">No elements.</div>';
+    } finally {
+      treeComparison = null;
+    }
+    return html + '</div>';
+  });
 }
 
 /** Is the element on the map as it is drawn now: as a box, or inside a box that is folded? Null while no drawing says (computing, fallback). */
@@ -35241,7 +35315,8 @@ function stepHighlightSentence(step) {
   const asked = linkEntriesOf(view.properties.highlight, 'highlight').entries;
   if (!asked.length || !AppState.index) return '';
   const index = AppState.index.application;
-  const shown = drawnLinkEntries(asked, [index, AppState.baseline && AppState.baseline.index.application]);
+  const models = [index, AppState.baseline && AppState.baseline.index.application].filter(Boolean);
+  const shown = asked.filter((entry) => models.some((model) => linkEntryExists(entry, model)));
   if (!shown.length) return '';
   const nameOf = (reference) => {
     const record = index.get(reference) || (AppState.baseline && AppState.baseline.index.application.get(reference));
@@ -37494,7 +37569,7 @@ function handleAppClick(e) {
       if (only === AppState.changesOnly) break;
       AppState.changesOnly = only;
       rememberFlag('changes-only', only);
-      diagramCache = null;
+      diagramCache = [];
       mapSelectionCheck = true; // a selection the redraw no longer draws is dropped, as for a fold or a pin
       render();
       break;
@@ -37502,7 +37577,7 @@ function handleAppClick(e) {
     case 'toggle-hide-wording': // run 0040: the changes of wording only are set aside (not drawn as changed, not listed, counted apart)
       AppState.hideWording = !AppState.hideWording;
       rememberFlag('hide-wording', AppState.hideWording);
-      diagramCache = null;
+      diagramCache = [];
       mapSelectionCheck = true;
       render();
       break;

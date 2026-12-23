@@ -184,7 +184,7 @@ content:
         - kind: "container"
           id: "viewpoint"
           name: "Viewpoint"
-          description: "The adapter around the kernel and PlateauComparer (package viewpoint)."
+          description: "The adapter around the kernel and PlateauComparer (package viewpoint); TableViewpointService holds the table of the four viewpoints (overview, detailed, deep, map)."
           tags:
             path: "src/main/java/io/morin/archicode/viewpoint"
           relationships:
@@ -204,6 +204,9 @@ content:
               label: "draws with"
               qualifiers: ["calls"]
             - destination: "archicode.kernel.engine.states"
+              label: "draws with"
+              qualifiers: ["calls"]
+            - destination: "archicode.kernel.engine.compute_many"
               label: "draws with"
               qualifiers: ["calls"]
         - kind: "container"
@@ -272,6 +275,12 @@ content:
               description: "Entry point quiet: the elements of a layer with nothing to draw."
               tags:
                 path: "src/main/rust/viewpoint-kernel/src/lib.rs"
+            - kind: "component"
+              id: "compute_many"
+              name: "Compute many"
+              description: "Entry point compute_many: several views of one model in one call."
+              tags:
+                path: "src/main/rust/viewpoint-kernel/src/lib.rs"
     - kind: "system"
       id: "editor"
       name: "Editor"
@@ -315,6 +324,9 @@ content:
               label: "calls the kernel"
               qualifiers: ["calls"]
             - destination: "archicode.kernel.engine.quiet"
+              label: "calls the kernel"
+              qualifiers: ["calls"]
+            - destination: "archicode.kernel.engine.compute_many"
               label: "calls the kernel"
               qualifiers: ["calls"]
             - destination: "archicode.editor.application"
@@ -375,6 +387,9 @@ content:
               label: "draws with"
               qualifiers: ["calls"]
             - destination: "archicode.kernel.engine.compare"
+              label: "draws with"
+              qualifiers: ["calls"]
+            - destination: "archicode.kernel.engine.compute_many"
               label: "draws with"
               qualifiers: ["calls"]
             - destination: "archicode.editor.composition"
