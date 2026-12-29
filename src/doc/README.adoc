@@ -2606,7 +2606,7 @@ archicode export calm -o reports   # in another folder
 
 `archicode export calm` writes the workspace as https://calm.finos.org[CALM] architectures, for the tools of CALM to check: the model stays written in ArchiCode, and the rules stay in CALM. CALM 1.4 is the version aimed at, and every file names it in its `$schema`. A workspace with plateaus also gets the CALM timeline of its plateaus, `timeline.json`. The command prints `wrote <folder>`.
 
-*What an architecture holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier. The `node-type` of a node is the `type` of the element, else its kind.
+*What an architecture holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. A relationship with a label has that text as its `description`; with no label, or an empty one, it has none. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier. The `node-type` of a node is the `type` of the element, else its kind (an `actor` that holds or hosts is the exception, told below). What CALM has no field for is in the `metadata` of the node or of the relationship, as below.
 
 *What the timeline holds.* `timeline.json` has one moment for each plateau, those that only headers name included. A moment has the `id` of the plateau as `unique-id`, `moment` as `node-type`, the name of the plateau, else its `id`, as `name` and as `description`, and the file name of the architecture of the plateau as its details (`details.detailed-architecture`), so the folder can be moved as a whole. The plateau it overrides is its `predecessor`; `baseline` has none, and two moments with the same predecessor are alternative futures. A workspace whose only plateau is a written `baseline` has a timeline of one moment; a workspace with no plateau has no timeline. No `current-moment` and no `decision-status` is written, since the workspace says neither: the official tool warns that no current moment is set, which is not an error.
 
@@ -2616,7 +2616,49 @@ The moments are in the order of `plateau list` (a plateau, then what overrides i
 
 *Checking the files.* The official tool checks the timeline with `calm validate --timeline views-calm/timeline.json`. `validate --timeline` does not check the architectures the moments point to, so each architecture is checked on its own, for instance with `calm validate -a views-calm/baseline.architecture.json`.
 
-*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0; an element is named by its layer and reference, once whatever the number of plateaus. When elements have no description, one line gives their number, then one line names each of them; an element that only lacks a name is not listed, and a relationship with no label gets no text. CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does, and a line names it. A plateau has no description, so one line gives the number of plateaus, then one line names each of them, in the order of `plateau list`. When horizons are not dates, one line gives the number of such plateaus.
+*What is carried, weakened, left out or only read.* Each key that ArchiCode reads from the workspace file and the manifests has one of these four fates.
+
+* *Carried* into a field of CALM: the elements of the two layers (`application`, `technology`, `elements`, the `content` of a manifest of an element), their `id`, `type`, `name` and `description`, their `relationships` (`destination`, and `label` as the `description` of the relationship), `uses`, `applications` and nesting, and the `id`, `name` and `override` of a plateau, with its `horizon` when it is a date, in the timeline.
+* *Weakened*, kept only as `metadata`, to which CALM gives no meaning, and told. On a node: `kind`, the kind of the element when its `node-type` is another word; `qualifiers`, sorted; `tags`, in the order of their names, a tag with no value, or with an empty one, being there with the value `null`; `replaces`, as written, without what is empty in it. On a relationship: `qualifiers` (the singular `qualifier` included) and `tags`. A node or a relationship with nothing of this has no `metadata`. On a moment: `metadata.horizon`, a `horizon` that is not a date.
+* *Left out*, and told: the views and the stories, whether the workspace file (`views`, `view`, `stories`, `story`) or a manifest declares them, with all they hold; `styles`; `formatters`; the facets (`settings.facets.customs`); and the settings `name`, `current`, `relationships.default-synthetic-label`, `facets.global-enabled`, `facets.directory-name-template`, `node-types`, `views.labels` and `views.properties`.
+* *Only shaping the loading*, with no line, since all they do is found in the files: the `kind`, `version`, `parent` and `plateau` of a manifest header (but see below for a `parent` under which nothing holds the element), the `patches` of a plateau with all their keys, `settings.manifests.paths` and `settings.views.path`.
+
+*Empty values.* No empty text is written as a value: a name is then the `id`, a type the kind, a label gives no `description`, a qualifier and an entry of `replaces` leave their lists, a tag keeps its name with the value `null`, the name of a plateau is its `id` and its horizon is not there. An empty description counts as a missing one. The `unique-id` of a relationship still holds an empty qualifier or tag value that the workspace writes.
+
+*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0. There is a line only for what there is to tell. These are the lines, in their order:
+
+----
+warning: elements with no description, the name is written in its place: <n>
+warning: no description: <layer> `<reference>`
+warning: the type `actor` of <layer> `<reference>` is written `<kind>`: CALM lets no actor hold or host
+warning: plateaus with no description, the name is written in its place: <n>
+warning: no description: plateau `<id>`
+warning: horizons that are not dates, kept as text in the metadata of their moment: <n>
+warning: views left out of CALM: <n>
+warning: stories left out of CALM: <n>
+warning: styles left out of CALM: <n>
+warning: formatters left out of CALM: <n>
+warning: facets left out of CALM: <n>
+warning: settings left out of CALM: <n>
+warning: `kind` kept only as metadata in CALM: <n>
+warning: `qualifiers` kept only as metadata in CALM: <n>
+warning: `tags` kept only as metadata in CALM: <n>
+warning: `replaces` kept only as metadata in CALM: <n>
+warning: empty values not written in CALM: <n>
+warning: not every declaration of <layer> `<reference>` is written in CALM
+warning: <layer> `<reference>` is declared under `<parent>`, and a CALM document writes it with nothing that holds it
+----
+
+An element is named by its layer and reference, once whatever the number of plateaus, the application layer first.
+
+* *Missing descriptions.* One line gives the number of elements with no description, then one line names each of them; an element that only lacks a name is not listed, and neither is a relationship with no label. A plateau has no description, so one line gives the number of plateaus, then one line names each of them, in the order of `plateau list`.
+* *Actors.* CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does.
+* *Horizons.* The number of plateaus whose horizon is not a date.
+* *Left out.* Views and stories are counted by their distinct `id`, wherever they are declared, over all plateaus. `styles` counts one for `atomic`, one for `composite` and one for each entry of `by-qualifiers` and of `by-tags`; `formatters` one for each of `atomic`, `composite` and `link`; `facets` one for each custom facet. `settings` counts one for each of `name`, `current`, `relationships.default-synthetic-label`, `facets.global-enabled` and `facets.directory-name-template`, and one for each entry of `node-types`, `views.labels` and `views.properties`. A key written with its default value counts; a key with nothing after it, an empty list and an empty map do not.
+* *Kept only as metadata.* For each of `kind`, `qualifiers`, `tags` and `replaces`, the number of nodes and relationships that hold it in their `metadata`, each `unique-id` once whatever the number of plateaus.
+* *Empty values.* The number of places where an empty text is written as a name, a type, a label, a qualifier, the value of a tag or an entry of `replaces`, or as the name or the horizon of a plateau, each place once whatever the number of plateaus. A key with nothing after it, an empty list, an empty map and a tag with no value are not counted, and an empty description is told by the lines on descriptions.
+* *A declaration that no document holds.* Something declared under the reference is in no file: for instance, two declarations give one reference and differ, so that only one of them is written (they may differ by `type` or `replaces` only), or an element that a manifest declares has no node. Declarations that do not differ get no line, nor does an element that the patches of a plateau remove, nor a declaration that the architecture of another plateau holds.
+* *Nothing that holds it.* A file writes the element under the reference of a holder, with no `composed-of` from that holder: for instance, its `header.parent` names nothing, or a later plateau declares the holder again without it.
 
 *What is refused.* `export calm` writes nothing from a workspace that it cannot write whole: it prints `error: ` lines, exits with the code 1 and writes no file, of any plateau. A relationship, a `uses` or a hosted application that leads to no element is told as the other commands tell it (see <<errors-and-warnings>>), with or without plateaus. An element with an empty `id` has no identifier to be written under, so it is refused too, with its file when the workspace has no plateau and a manifest declares it.
 
@@ -2662,7 +2704,7 @@ An option that does not exist or a missing argument is a usage error: the comman
 * a viewpoint that the command line has no service for, skipped by `views generate --view`;
 * what a comparison ignored in the `replaces` of a plateau, with `archicode diff` and `archicode views generate` (see <<plateau-replaces-warnings>>);
 * a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>);
-* an element or a plateau with no description, an element of type `actor` while it holds or hosts, and horizons that are not dates, all of which `archicode export calm` writes another way (see <<export-calm>>).
+* what `archicode export calm` writes another way (an element or a plateau with no description, an element of type `actor` while it holds or hosts, horizons that are not dates), keeps only as metadata, leaves out, or does not write (an empty value, a declaration), and an element that it writes with nothing that holds it (see <<export-calm>>).
 
 A command that has nothing to warn of prints nothing on its error output. Nothing here makes a warning fail a command: the exit code tells whether the command did its work.
 

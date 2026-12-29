@@ -8,10 +8,26 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.morin.archicode.MapperFactory;
+import io.morin.archicode.MapperFormat;
 import io.morin.archicode.TestFolders;
 import io.morin.archicode.doc.ShippedFilesTest;
+import io.morin.archicode.manifest.Manifest;
+import io.morin.archicode.manifest.ManifestKind;
+import io.morin.archicode.resource.element.Node;
+import io.morin.archicode.resource.element.NodeDeserializer;
 import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.resource.element.application.Application;
+import io.morin.archicode.resource.element.application.Relationship;
+import io.morin.archicode.resource.element.technology.Technology;
+import io.morin.archicode.resource.plateau.Patch;
+import io.morin.archicode.resource.plateau.Plateau;
+import io.morin.archicode.resource.workspace.Formatters;
+import io.morin.archicode.resource.workspace.Settings;
+import io.morin.archicode.resource.workspace.Styles;
+import io.morin.archicode.resource.workspace.Workspace;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
@@ -29,6 +45,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -116,7 +133,13 @@ class CalmExportTest {
           "name": "cart",
           "description": "Keeps the cart"
         },
-        { "unique-id": "application:retail.shop.web", "node-type": "service", "name": "web", "description": "web" },
+        {
+          "unique-id": "application:retail.shop.web",
+          "node-type": "service",
+          "name": "web",
+          "description": "web",
+          "metadata": { "kind": "container" }
+        },
         { "unique-id": "technology:prod", "node-type": "environment", "name": "prod", "description": "prod" },
         { "unique-id": "technology:prod.db", "node-type": "node", "name": "db", "description": "db" },
         { "unique-id": "technology:prod.vm", "node-type": "node", "name": "vm", "description": "vm" },
@@ -168,7 +191,9 @@ class CalmExportTest {
               "source": { "node": "application:customer" },
               "destination": { "node": "application:retail.shop.web" }
             }
-          }
+          },
+          "description": "orders",
+          "metadata": { "qualifiers": ["https", "tls"], "tags": { "auth": null, "zone": "public" } }
         },
         {
           "unique-id": "relationship:[\\"application:retail.shop.web\\",\\"application:retail.shop.api\\",null,[],{}]",
@@ -189,7 +214,8 @@ class CalmExportTest {
           "unique-id": "relationship:[\\"technology:prod.vm\\",\\"technology:prod.db\\",\\"queries\\",[],{}]",
           "relationship-type": {
             "connects": { "source": { "node": "technology:prod.vm" }, "destination": { "node": "technology:prod.db" } }
-          }
+          },
+          "description": "queries"
         },
         {
           "unique-id": "uses:[\\"technology:prod\\",\\"technology:shared\\"]",
@@ -412,6 +438,212 @@ class CalmExportTest {
         new CalmTool().accept(architecture);
     }
 
+    @Test
+    @SneakyThrows
+    void shouldKeepWhatCalmHasNoFieldForAsMetadataTheOfficialToolAccepts() {
+        // `shop` and its link hold all that CALM has no field for; `bank` and its link hold nothing of it
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: shop
+                  type: service
+                  name: Shop
+                  description: Sells
+                  qualifiers: [b, a]
+                  tags: { zone: public, critical: }
+                  replaces: [old]
+                  relationships:
+                    - { destination: bank, label: pays, qualifiers: [https], tags: { auth: token } }
+                - { kind: system, id: bank, name: Bank, description: Pays, relationships: [{ destination: shop }] }
+            """
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals(
+            """
+            warning: `kind` kept only as metadata in CALM: 1
+            warning: `qualifiers` kept only as metadata in CALM: 2
+            warning: `tags` kept only as metadata in CALM: 2
+            warning: `replaces` kept only as metadata in CALM: 1
+            """,
+            result.err()
+        );
+        val architecture = dir.resolve("views-calm/architecture.json");
+        val mapper = new ObjectMapper();
+        assertEquals(
+            mapper
+                .readTree(
+                    """
+                    {
+                      "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+                      "nodes": [
+                        { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" },
+                        {
+                          "unique-id": "application:shop",
+                          "node-type": "service",
+                          "name": "Shop",
+                          "description": "Sells",
+                          "metadata": {
+                            "kind": "system",
+                            "qualifiers": ["a", "b"],
+                            "tags": { "critical": null, "zone": "public" },
+                            "replaces": ["old"]
+                          }
+                        }
+                      ],
+                      "relationships": [
+                        {
+                          "unique-id": "relationship:[\\"application:bank\\",\\"application:shop\\",null,[],{}]",
+                          "relationship-type": {
+                            "connects": {
+                              "source": { "node": "application:bank" },
+                              "destination": { "node": "application:shop" }
+                            }
+                          }
+                        },
+                        {
+                          "unique-id": "relationship:[\\"application:shop\\",\\"application:bank\\",\\"pays\\",[\\"https\\"],{\\"auth\\":\\"token\\"}]",
+                          "relationship-type": {
+                            "connects": {
+                              "source": { "node": "application:shop" },
+                              "destination": { "node": "application:bank" }
+                            }
+                          },
+                          "description": "pays",
+                          "metadata": { "qualifiers": ["https"], "tags": { "auth": "token" } }
+                        }
+                      ]
+                    }
+                    """
+                )
+                .toPrettyString(),
+            mapper.readTree(architecture.toFile()).toPrettyString()
+        );
+        new CalmTool().accept(architecture);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteNoEmptyTextInTheMetadata() {
+        // a `replaces` is kept as written, whatever it is, without what is empty in it; `gone` has nothing left
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: deep
+                  qualifiers: ["", a]
+                  replaces: [old, "", { a: "" }, { b: [null, ""] }, [c, ""], 5]
+                - { kind: system, id: gone, qualifiers: [""], replaces: [""] }
+                - { kind: system, id: word, replaces: old }
+            """
+        );
+
+        val said = result("export", "calm").err();
+
+        // each empty text on its own, however deep: five of `deep`, two of `gone`
+        assertTrue(said.endsWith("\nwarning: empty values not written in CALM: 7\n"), said);
+        val metadata = new LinkedHashMap<String, String>();
+        architecture("architecture.json")
+            .get("nodes")
+            .forEach(node -> metadata.put(node.get("unique-id").asText(), node.path("metadata").toString()));
+        assertEquals(
+            Map.of(
+                "application:deep",
+                "{\"qualifiers\":[\"a\"],\"replaces\":[\"old\",[\"c\"],5]}",
+                "application:gone",
+                "",
+                "application:word",
+                "{\"replaces\":\"old\"}"
+            ),
+            metadata
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldSayEachEmptyValueItDoesNotWrite() {
+        // eight empty texts: six of `shop` and its link, two of `next`, whose patch has both written and read again. The
+        // empty description is none of them, nor is what has nothing after its key, an empty list or map, a tag with no value
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: shop
+                  name: ""
+                  description: ""
+                  type: ""
+                  qualifiers: [""]
+                  tags: { note: "", critical: }
+                  replaces: [""]
+                  relationships: [{ destination: bank, label: "" }]
+                - { kind: system, id: bank, name: Bank, description: Pays, type: , qualifiers: [], tags: {}, replaces: }
+            """
+        );
+        writePlateau(
+            "",
+            "next",
+            ", name: \"\", horizon: \"\", patches: [{ operator: SET, target: bank, field: description, value: Lends }]"
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals(
+            """
+            warning: elements with no description, the name is written in its place: 1
+            warning: no description: application `shop`
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: `tags` kept only as metadata in CALM: 1
+            warning: empty values not written in CALM: 8
+            """,
+            result.err()
+        );
+        val mapper = new ObjectMapper();
+        val baseline = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "nodes": [
+            { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" },
+            {
+              "unique-id": "application:shop",
+              "node-type": "system",
+              "name": "shop",
+              "description": "shop",
+              "metadata": { "tags": { "critical": null, "note": null } }
+            }
+          ],
+          "relationships": [
+            {
+              "unique-id": "relationship:[\\"application:shop\\",\\"application:bank\\",null,[],{}]",
+              "relationship-type": {
+                "connects": { "source": { "node": "application:shop" }, "destination": { "node": "application:bank" } }
+              }
+            }
+          ]
+        }
+        """;
+        assertEquals(mapper.readTree(baseline), architecture("baseline.architecture.json"));
+        assertEquals(mapper.readTree(baseline.replace("Pays", "Lends")), architecture("next.architecture.json"));
+        val moment = architecture("timeline.json").get("moments").get(1);
+        assertEquals("next", moment.get("name").asText());
+        assertFalse(moment.has("valid-from") || moment.has("metadata"), moment.toString());
+        for (val document : List.of("baseline.architecture.json", "next.architecture.json", "timeline.json")) {
+            val path = dir.resolve("views-calm").resolve(document);
+            val text = Files.readString(path);
+            assertFalse(text.contains("\"\""), text);
+            new CalmTool().accept(path);
+        }
+    }
+
     /** Copies a shipped workspace into the folder of the test. */
     @SneakyThrows
     private void copy(Path source) {
@@ -444,26 +676,28 @@ class CalmExportTest {
     /** Each relationship of an architecture as the sort of its link and its two ends, the holder or the source first. */
     private static List<String> links(JsonNode architecture) {
         val links = new ArrayList<String>();
-        for (val relationship : architecture.get("relationships")) {
-            val identifier = relationship.get("unique-id").asText();
-            val sort = identifier.substring(0, identifier.indexOf(':'));
-            val type = relationship.get("relationship-type");
-            if (type.has("connects")) {
-                val connects = type.get("connects");
-                links.add(
-                    sort +
-                        " " +
-                        connects.get("source").get("node").asText() +
-                        " " +
-                        connects.get("destination").get("node").asText()
-                );
-            } else {
-                val held = type.elements().next();
-                links.add(sort + " " + held.get("container").asText() + " " + held.get("nodes").get(0).asText());
-            }
-        }
+        architecture.get("relationships").forEach(relationship -> links.add(link(relationship)));
         links.sort(null);
         return links;
+    }
+
+    /** A relationship as the sort of its link and its two ends, the holder or the source first. */
+    private static String link(JsonNode relationship) {
+        val identifier = relationship.get("unique-id").asText();
+        val sort = identifier.substring(0, identifier.indexOf(':'));
+        val type = relationship.get("relationship-type");
+        if (type.has("connects")) {
+            val connects = type.get("connects");
+            return (
+                sort +
+                " " +
+                connects.get("source").get("node").asText() +
+                " " +
+                connects.get("destination").get("node").asText()
+            );
+        }
+        val held = type.elements().next();
+        return sort + " " + held.get("container").asText() + " " + held.get("nodes").get(0).asText();
     }
 
     @Test
@@ -978,6 +1212,7 @@ class CalmExportTest {
             warning: no description: plateau `words`
             warning: no description: plateau `year`
             warning: horizons that are not dates, kept as text in the metadata of their moment: 4
+            warning: empty values not written in CALM: 2
             """,
             result.err()
         );
@@ -1143,6 +1378,7 @@ class CalmExportTest {
             warning: no description: plateau `baseline`
             warning: no description: plateau `next`
             warning: horizons that are not dates, kept as text in the metadata of their moment: 1
+            warning: `kind` kept only as metadata in CALM: 2
             """,
             result.err()
         );
@@ -1178,6 +1414,745 @@ class CalmExportTest {
             .get("nodes")
             .forEach(node -> types.put(node.get("unique-id").asText(), node.get("node-type").asText()));
         return types;
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldCountWhatItLeavesOutOrWeakensOnce() {
+        // `shop` and its qualifier are in both plateaus, the view `all` is declared twice, and the composite style is
+        // written with the values it has by default; what is written empty counts for nothing
+        write(
+            ".archicode.yaml",
+            """
+            settings:
+              name:
+              facets:
+                customs: []
+            styles:
+              composite: { background-color: transparent, line-color: darkgray, line-style: 5, font-style: normal }
+            formatters: {}
+            application:
+              elements:
+                - { kind: system, id: shop, description: Sells, qualifiers: [https] }
+            views:
+              - { id: all, viewpoint: overview, properties: { element: shop } }
+            """
+        );
+        write(
+            "manifests/all.yaml",
+            """
+            header: { kind: "archicode.morin.io/view", version: "1" }
+            content: { id: all, viewpoint: detailed, properties: { element: shop } }
+            """
+        );
+        writePlateau("", "next", ", patches: [{ operator: SET, target: shop, field: description, value: Lends }]");
+        write(
+            "manifests/bank.yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", plateau: next }
+            content: { id: bank, description: Pays }
+            """
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: views left out of CALM: 1
+            warning: styles left out of CALM: 1
+            warning: `qualifiers` kept only as metadata in CALM: 1
+            """,
+            result.err()
+        );
+
+        // then one kind after the other, each counted as what the author wrote: two stories, five styles, three
+        // formatters, two facets and ten settings; the folders of the views and of the manifests are none
+        write(
+            ".archicode.yaml",
+            """
+            settings:
+              name: Shop
+              current: next
+              manifests: { paths: [manifests] }
+              relationships: { default-synthetic-label: uses }
+              node-types: { service: { label: Service }, queue: { label: Queue } }
+              views:
+                path: views
+                labels: { overview: All }
+                properties: { overview: { wrap: 1 }, deep: {} , detailed: { wrap: 2 } }
+              facets:
+                global-enabled: true
+                directory-name-template: "%s-%s"
+                customs:
+                  - { name: a, actions: [] }
+                  - { name: b }
+            styles:
+              atomic: { line-color: red }
+              composite: { line-color: red }
+              by-qualifiers: { https: { line-color: red }, tls: { line-color: red }, none: {} }
+              by-tags: { zone: { line-color: red } }
+            formatters:
+              atomic: { name: "%s" }
+              composite: { name: "%s" }
+              link: { label: "%s" }
+            application:
+              elements:
+                - { kind: system, id: shop, description: Sells }
+            stories:
+              - { id: tour, steps: [] }
+              - { id: visit, steps: [] }
+            """
+        );
+        Files.delete(dir.resolve("manifests/all.yaml"));
+
+        val said = result("export", "calm").err();
+
+        assertTrue(
+            said.endsWith(
+                """
+                warning: stories left out of CALM: 2
+                warning: styles left out of CALM: 5
+                warning: formatters left out of CALM: 3
+                warning: facets left out of CALM: 2
+                warning: settings left out of CALM: 10
+                """
+            ),
+            said
+        );
+        assertFalse(said.contains("views left out"), said);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveNoWarningForAPlainWorkspace() {
+        write(
+            ".archicode.yaml",
+            """
+            settings:
+              manifests: { paths: [manifests] }
+              views: { path: drawings }
+            application:
+              elements:
+                - kind: person
+                  id: customer
+                  name: Customer
+                  description: Buys
+                  relationships: [{ destination: shop.web, label: orders }]
+                - { kind: system, id: shop, name: Shop, description: Sells }
+            technology:
+              elements:
+                - kind: environment
+                  id: prod
+                  name: Production
+                  description: Live
+                  elements: [{ kind: node, id: vm, name: Server, description: Runs, applications: [shop.web] }]
+            """
+        );
+        write(
+            "manifests/web.yaml",
+            """
+            header: { kind: "archicode.morin.io/container", version: "1", parent: shop }
+            content: { id: web, name: Web, description: Serves }
+            """
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals("", result.err());
+        val labelled = new ArrayList<String>();
+        for (val relationship : new ObjectMapper()
+            .readTree(dir.resolve("drawings-calm/architecture.json").toFile())
+            .get("relationships")) {
+            if (relationship.has("description")) {
+                labelled.add(relationship.get("description").asText());
+            }
+        }
+        assertEquals(List.of("orders"), labelled);
+    }
+
+    /**
+     * Runs the export on the workspace of a folder, {@code ""} or one that ends with {@code /}, expecting it to succeed,
+     * and returns what it said on the error output.
+     */
+    private String said(String folder) {
+        val result = CliHarness.run(
+            factory,
+            errorOutput,
+            "-w",
+            dir.resolve(folder + ".archicode.yaml").toString(),
+            "export",
+            "calm"
+        );
+        assertEquals(0, result.exit(), result.err());
+        return result.err();
+    }
+
+    /**
+     * Each key the program reads, as {@code class.key}, by what {@code export calm} does with it. A key that a class gains
+     * fails the test until it is here: carried into a CALM field; weakened, kept as metadata, and said; left out, and said;
+     * or one that only shapes the loading, whose whole effect is found in the documents. The keys inside a view, a story,
+     * a style, a formatter, a facet or a node type are under a key that is left out. The groups of the styles and of the
+     * formatters are listed too: they are counted one by one, so a new one would not be said by itself.
+     */
+    private static final Map<String, String> FATES = Map.of(
+        "carried",
+        """
+        Workspace.application Workspace.technology Application.elements Technology.elements Manifest.content
+        Node.id Node.type Node.name Node.description Node.relationships Node.elements Node.applications Node.uses
+        Relationship.destination Relationship.label Plateau.id Plateau.name Plateau.override
+        ManifestKind.component ManifestKind.container ManifestKind.person ManifestKind.solution ManifestKind.system
+        ManifestKind.environment ManifestKind.node ManifestKind.plateau
+        """,
+        // `kind` is the node type unless a `type` is, and `horizon` the date of its moment when it is one
+        "weakened",
+        """
+        Node.kind Node.qualifiers Node.tags Node.replaces Relationship.qualifiers Relationship.qualifier Relationship.tags
+        Plateau.horizon
+        """,
+        "left out",
+        """
+        Workspace.views Workspace.view Workspace.stories Workspace.story Workspace.styles Workspace.formatters
+        Settings.name Settings.current Settings.relationships Settings.facets Settings.node-types
+        Relationships.default-synthetic-label Views.labels Views.properties
+        Facets.global-enabled Facets.directory-name-template Facets.customs
+        Styles.atomic Styles.composite Styles.by-qualifiers Styles.by-tags
+        Formatters.atomic Formatters.composite Formatters.link
+        ManifestKind.view ManifestKind.story
+        """,
+        "only loading",
+        """
+        Workspace.settings Settings.manifests Manifests.paths Settings.views Views.path
+        Manifest.header Header.kind Header.version Header.parent Header.plateau
+        Plateau.patches Patch.operator Patch.target Patch.layer Patch.json-path Patch.expect Patch.field Patch.where
+        Patch.value Where.destination Where.label
+        """
+    );
+
+    /** The keys that the reader of a class lists when it refuses one it does not know, hidden from a schema or not. */
+    private static Stream<String> keysRead(Class<?> type, String yaml) {
+        val reader = new MapperFactory()
+            .create(MapperFormat.YAML)
+            .readerFor(type)
+            .withAttribute(NodeDeserializer.LAYER, NodeDeserializer.ANY);
+        val refusal = assertThrows(UnrecognizedPropertyException.class, () -> reader.readValue(yaml));
+        return refusal
+            .getKnownPropertyIds()
+            .stream()
+            .map(String::valueOf)
+            .filter(key -> !key.startsWith("$"))
+            .map(key -> type.getSimpleName() + "." + key);
+    }
+
+    /** Every key the program reads from the workspace file and the manifests, taken from the classes it reads them into. */
+    private static Set<String> keysRead() {
+        val keys = new TreeSet<String>();
+        Stream.of(
+            Workspace.class,
+            Settings.class,
+            Settings.Manifests.class,
+            Settings.Relationships.class,
+            Settings.Views.class,
+            Settings.Facets.class,
+            Styles.class,
+            Formatters.class,
+            Manifest.class,
+            Manifest.Header.class,
+            Application.class,
+            Technology.class,
+            Relationship.class,
+            Plateau.class,
+            Patch.class,
+            Patch.Where.class
+        ).forEach(type -> keysRead(type, "{ zzz: 1 }").forEach(keys::add));
+        NodeKinds.kinds()
+            .keySet()
+            .forEach(kind -> keysRead(Node.class, "{ kind: " + kind + ", zzz: 1 }").forEach(keys::add));
+        // the reader of a node takes its `kind` before it lists the keys of that kind
+        keys.add("Node.kind");
+        Stream.of(ManifestKind.values()).forEach(kind -> keys.add("ManifestKind." + kind.getSubTypeName()));
+        return keys;
+    }
+
+    /** A manifest of the given kind in {@code manifests/}, with what its header says beyond its kind and version. */
+    private void writeManifest(String name, String kind, String header, String content) {
+        write(
+            "manifests/" + name + ".yaml",
+            "header: { kind: \"archicode.morin.io/" +
+                kind +
+                "\", version: \"1\"" +
+                header +
+                " }\ncontent: " +
+                content +
+                "\n"
+        );
+    }
+
+    /**
+     * What a document of {@code drawings-calm} writes of each node, after its identifier, and of each relationship, after
+     * its sort and its two ends: every field but the identifier and the {@code relationship-type}.
+     */
+    @SneakyThrows
+    private List<String> written(String document) {
+        val architecture = new ObjectMapper().readTree(dir.resolve("drawings-calm/" + document).toFile());
+        val written = new ArrayList<String>();
+        for (val node : architecture.get("nodes")) {
+            val fields = ((ObjectNode) node).deepCopy();
+            written.add(fields.remove("unique-id").asText() + " " + fields);
+        }
+        for (val relationship : architecture.get("relationships")) {
+            val fields = ((ObjectNode) relationship).deepCopy();
+            fields.remove(List.of("unique-id", "relationship-type"));
+            written.add(link(relationship) + " " + fields);
+        }
+        return written;
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldSayEveryThingItLeavesOutOrWeakens() {
+        val classed = FATES.values()
+            .stream()
+            .flatMap(keys -> Stream.of(keys.strip().split("\\s+")))
+            .sorted()
+            .toList();
+        assertEquals(
+            List.copyOf(keysRead()),
+            classed,
+            "each key the program reads has one fate in FATES: a new one is carried by the export, or said"
+        );
+
+        write(
+            ".archicode.yaml",
+            """
+            settings:
+              name: Shop
+              current: next
+              manifests: { paths: [manifests] }
+              relationships: { default-synthetic-label: calls }
+              views:
+                path: drawings
+                labels: { overview: All }
+                properties: { overview: { wrap: 1 } }
+              facets:
+                global-enabled: false
+                directory-name-template: "%s_%s"
+                customs:
+                  - name: slim
+                    hide-unlinked: true
+                    actions: [{ operator: REMOVE, json-path: "$.application..elements[?(@.id == 'bank')]" }]
+              node-types:
+                service: { label: Service, shape: queue, holds: [component], layer: application }
+                team: { label: Team }
+            styles:
+              atomic: { background-color: white, line-color: red, line-style: 1, line-gap: 2, line-thickness: 3 }
+              composite: { round-corner: 4, font-color: red, font-style: bold, shadowing: true }
+              by-qualifiers: { https: { line-color: red } }
+              by-tags: { zone: { line-color: red } }
+            formatters:
+              atomic: { name: "%s", qualifiers: "%s", description: "%s" }
+              composite: { name: "%s", qualifiers: "%s" }
+              link: { label: "%s", qualifiers: "%s" }
+            application:
+              elements:
+                - kind: person
+                  id: customer
+                  name: Customer
+                  description: Buys
+                  relationships:
+                    - destination: retail.shop.web
+                      label: orders
+                      qualifiers: [tls]
+                      qualifier: https
+                      tags: { zone: public }
+                - { kind: system, id: bank, name: Bank, description: Pays }
+            technology:
+              elements:
+                - kind: environment
+                  id: prod
+                  name: Production
+                  description: Live
+                  uses: [spare]
+                  elements:
+                    - kind: node
+                      id: vm
+                      name: Server
+                      description: Runs
+                      applications: [retail.shop.web]
+                      elements: [{ kind: node, id: jvm, name: Jvm, description: Executes }]
+            views:
+              - id: landscape
+                viewpoint: overview
+                layer: application
+                name: Landscape
+                description: All of it
+                properties: { element: retail.shop }
+            view: { id: close, viewpoint: detailed, properties: { element: retail.shop } }
+            stories:
+              - id: tour
+                name: Tour
+                description: A tour
+                steps:
+                  - view: landscape
+                    text: Here
+                    at: next
+                    against: baseline
+                    highlight: [{ source: customer, destination: retail.shop.web, label: orders }]
+                  - { viewpoint: overview, layer: application, name: Inside, properties: { element: retail.shop } }
+            story: { id: visit, steps: [] }
+            """
+        );
+        writeManifest("solution", "solution", "", "{ id: retail, name: Retail, description: Trades }");
+        writeManifest(
+            "system",
+            "system",
+            ", parent: retail",
+            """
+            { id: shop, name: Shop, description: Sells,
+              elements: [{ kind: container, id: api, name: Api, description: Answers }] }"""
+        );
+        writeManifest(
+            "container",
+            "container",
+            ", parent: retail.shop",
+            """
+            { id: web, type: service, name: Web, description: Serves, qualifiers: [b, a],
+              tags: { critical: , zone: public }, replaces: [old], relationships: [{ destination: retail.shop.api }] }"""
+        );
+        writeManifest(
+            "component",
+            "component",
+            ", parent: retail.shop.web",
+            "{ id: cart, name: Cart, description: Keeps }"
+        );
+        writeManifest("person", "person", "", "{ id: clerk, name: Clerk, description: Serves }");
+        writeManifest("environment", "environment", "", "{ id: spare, name: Spare, description: Waits }");
+        writeManifest("node", "node", ", parent: prod", "{ id: db, name: Db, description: Stores }");
+        writeManifest("view", "view", "", "{ id: drawn, viewpoint: overview, properties: { element: retail.shop } }");
+        writeManifest("story", "story", "", "{ id: walk, steps: [] }");
+        writeManifest("mail", "system", ", plateau: next", "{ id: mail, name: Mail, description: Writes }");
+        writeManifest(
+            "next",
+            "plateau",
+            "",
+            """
+            { id: next, name: Soon, horizon: "2027-03-15", override: baseline, patches: [
+              { operator: SET, target: bank, layer: application, field: description, value: Lends },
+              { operator: SET, json-path: "$.application..elements[?(@.id == 'clerk')]", expect: 1, field: name,
+                value: Teller },
+              { operator: SET, target: customer, field: relationships,
+                where: { destination: retail.shop.web, label: orders }, value: { label: buys } }] }"""
+        );
+        writeManifest("last", "plateau", "", "{ id: last, name: Last, horizon: \"2028-Q1\", override: next }");
+        // so that a key the table gains is also one this workspace has to set
+        val workspace = String.join("\n", files().values());
+        for (val name : classed) {
+            val key = name.substring(name.indexOf('.') + 1);
+            val set = name.startsWith("ManifestKind.")
+                ? "archicode\\.morin\\.io/" + key + "\""
+                : "(?<![\\w-])" + key + ":";
+            assertTrue(Pattern.compile(set).matcher(workspace).find(), "the workspace of this test sets " + name);
+        }
+
+        val result = result("export", "calm");
+
+        // the lines on the plateaus are those of any workspace with some; a key that only shapes the loading has none
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 3
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: no description: plateau `last`
+            warning: horizons that are not dates, kept as text in the metadata of their moment: 1
+            warning: views left out of CALM: 3
+            warning: stories left out of CALM: 3
+            warning: styles left out of CALM: 4
+            warning: formatters left out of CALM: 3
+            warning: facets left out of CALM: 1
+            warning: settings left out of CALM: 9
+            warning: `kind` kept only as metadata in CALM: 1
+            warning: `qualifiers` kept only as metadata in CALM: 3
+            warning: `tags` kept only as metadata in CALM: 3
+            warning: `replaces` kept only as metadata in CALM: 1
+            """,
+            result.err()
+        );
+        val baseline = """
+        application:bank {"node-type":"system","name":"Bank","description":"Pays"}
+        application:clerk {"node-type":"person","name":"Clerk","description":"Serves"}
+        application:customer {"node-type":"person","name":"Customer","description":"Buys"}
+        application:retail {"node-type":"solution","name":"Retail","description":"Trades"}
+        application:retail.shop {"node-type":"system","name":"Shop","description":"Sells"}
+        application:retail.shop.api {"node-type":"container","name":"Api","description":"Answers"}
+        application:retail.shop.web {"node-type":"service","name":"Web","description":"Serves",\
+        "metadata":{"kind":"container","qualifiers":["a","b"],"tags":{"critical":null,"zone":"public"},\
+        "replaces":["old"]}}
+        application:retail.shop.web.cart {"node-type":"component","name":"Cart","description":"Keeps"}
+        technology:prod {"node-type":"environment","name":"Production","description":"Live"}
+        technology:prod.db {"node-type":"node","name":"Db","description":"Stores"}
+        technology:prod.vm {"node-type":"node","name":"Server","description":"Runs"}
+        technology:prod.vm.jvm {"node-type":"node","name":"Jvm","description":"Executes"}
+        technology:spare {"node-type":"environment","name":"Spare","description":"Waits"}
+        composed-of application:retail application:retail.shop {}
+        composed-of application:retail.shop application:retail.shop.api {}
+        composed-of application:retail.shop application:retail.shop.web {}
+        composed-of application:retail.shop.web application:retail.shop.web.cart {}
+        composed-of technology:prod technology:prod.db {}
+        composed-of technology:prod technology:prod.vm {}
+        composed-of technology:prod.vm technology:prod.vm.jvm {}
+        deployed-in technology:prod.vm application:retail.shop.web {}
+        relationship application:customer application:retail.shop.web {"description":"orders",\
+        "metadata":{"qualifiers":["https","tls"],"tags":{"zone":"public"}}}
+        relationship application:retail.shop.web application:retail.shop.api {}
+        uses technology:prod technology:spare {}
+        """;
+        // what the plateau `next` adds by the header of a manifest, and changes by its patches
+        val next = baseline
+            .replace("\"Pays\"", "\"Lends\"")
+            .replace("\"Clerk\"", "\"Teller\"")
+            .replace("\"orders\"", "\"buys\"")
+            .replace(
+                "application:retail {",
+                """
+                application:mail {"node-type":"system","name":"Mail","description":"Writes"}
+                application:retail {"""
+            );
+        assertEquals(baseline.lines().toList(), written("baseline.architecture.json"));
+        assertEquals(next.lines().toList(), written("next.architecture.json"));
+        assertEquals(next.lines().toList(), written("last.architecture.json"));
+        val moments = new ArrayList<String>();
+        new ObjectMapper()
+            .readTree(dir.resolve("drawings-calm/timeline.json").toFile())
+            .get("moments")
+            .forEach(moment -> moments.add(((ObjectNode) moment).without("details").toString()));
+        assertEquals(
+            """
+            {"unique-id":"baseline","node-type":"moment","name":"baseline","description":"baseline"}
+            {"unique-id":"next","node-type":"moment","name":"Soon","description":"Soon","predecessor":"baseline",\
+            "valid-from":"2027-03-15"}
+            {"unique-id":"last","node-type":"moment","name":"Last","description":"Last","predecessor":"next",\
+            "metadata":{"horizon":"2028-Q1"}}
+            """
+                .lines()
+                .toList(),
+            moments
+        );
+    }
+
+    /** The lines of the export on the declarations that no document holds. */
+    private static List<String> lost(String said) {
+        return said
+            .lines()
+            .filter(line -> line.startsWith("warning: not every declaration of "))
+            .toList();
+    }
+
+    /** The line that tells a reference, after its layer. */
+    private static String notEvery(String layer, String reference) {
+        return "warning: not every declaration of " + layer + " `" + reference + "` is written in CALM";
+    }
+
+    /** The lines of the export on the nestings that a document does not hold. */
+    private static List<String> unheld(String said) {
+        return said
+            .lines()
+            .filter(line -> line.endsWith(" with nothing that holds it"))
+            .toList();
+    }
+
+    /** The line that tells a reference, after its layer, and the holder it is declared under. */
+    private static String declaredUnder(String layer, String reference, String holder) {
+        return (
+            "warning: " +
+            layer +
+            " `" +
+            reference +
+            "` is declared under `" +
+            holder +
+            "`, and a CALM document writes it with nothing that holds it"
+        );
+    }
+
+    /** A manifest of a system, in the workspace of {@code folder}: in a plateau, or with no {@code plateau} key. */
+    private void writeSystemManifest(String folder, String name, String plateau, String content) {
+        write(
+            folder + "manifests/" + name + ".yaml",
+            "header: { kind: \"archicode.morin.io/system\", version: \"1\"" +
+                (plateau == null ? "" : ", plateau: " + plateau) +
+                " }\ncontent: " +
+                content +
+                "\n"
+        );
+    }
+
+    /** The node type that each architecture of the folder gives to a node. */
+    @SneakyThrows
+    private String nodeType(String folder, String plateau, String node) {
+        val file = dir.resolve(folder + "views-calm/" + plateau + ".architecture.json");
+        return nodeTypes(new ObjectMapper().readTree(file.toFile())).get(node);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldSayWhichElementIsLeftOutWhenTwoGiveOneReference() {
+        // two containers `web` that differ, two `api` that do not, and `bank` declared once more by a manifest
+        write(
+            "twins/.archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: shop
+                  elements:
+                    - { kind: container, id: web, name: One }
+                    - { kind: container, id: web, name: Two }
+                    - { kind: container, id: api }
+                    - { kind: container, id: api }
+                - { kind: system, id: bank, description: Pays }
+            """
+        );
+        writeSystemManifest("twins/", "bank", null, "{ id: bank, description: Lends }");
+        val twins = said("twins/");
+        assertEquals(List.of(notEvery("application", "bank"), notEvery("application", "shop.web")), lost(twins), twins);
+
+        // the only difference is a tag with no value, which the manifest, whose declaration is written, lacks
+        write("tag/.archicode.yaml", "application:\n  elements:\n    - { kind: system, id: bank, tags: { old: } }\n");
+        writeSystemManifest("tag/", "bank", null, "{ id: bank }");
+        val tag = said("tag/");
+        assertEquals(List.of(notEvery("application", "bank")), lost(tag), tag);
+
+        // the first declaration is written in the baseline, which is enough; in `next`, the system that replaces it has no
+        // container, so `core` is written there with nothing that holds it
+        write(
+            "renamed/.archicode.yaml",
+            """
+            application:
+              elements:
+                - { kind: system, id: bank, elements: [{ kind: container, id: core }] }
+            """
+        );
+        writeSystemManifest("renamed/", "bank", "next", "{ id: bank, name: Bank }");
+        val renamed = said("renamed/");
+        assertEquals(List.of(), lost(renamed), renamed);
+        assertEquals(List.of(declaredUnder("application", "bank.core", "bank")), unheld(renamed), renamed);
+
+        // equality does not see the type: the declaration of the manifest is in no document
+        write(
+            "actor/.archicode.yaml",
+            "application:\n  elements:\n    - { kind: system, id: desk, description: Sells }\n"
+        );
+        writeSystemManifest("actor/", "desk", "next", "{ id: desk, description: Sells, type: actor }");
+        val actor = said("actor/");
+        assertEquals(List.of(notEvery("application", "desk")), lost(actor), actor);
+        assertEquals("system", nodeType("actor/", "baseline", "application:desk"));
+        assertEquals("system", nodeType("actor/", "next", "application:desk"));
+
+        // an empty type is no type: it is an empty value, not a declaration that is left out
+        write(
+            "blank/.archicode.yaml",
+            "application:\n  elements:\n    - { kind: system, id: desk, description: Sells }\n"
+        );
+        writeSystemManifest("blank/", "desk", "next", "{ id: desk, description: Sells, type: \"\" }");
+        val blank = said("blank/");
+        assertEquals(List.of(), lost(blank), blank);
+        assertTrue(blank.contains("\nwarning: empty values not written in CALM: 1\n"), blank);
+
+        // the type alone tells the two apart, in one list of the workspace file
+        write(
+            "types/.archicode.yaml",
+            """
+            application:
+              elements:
+                - { kind: system, id: desk }
+                - { kind: system, id: desk, type: service }
+            """
+        );
+        val types = said("types/");
+        assertEquals(List.of(notEvery("application", "desk")), lost(types), types);
+
+        // nothing holds `payments`, which is written under the parent it names: that is no declaration left out. Its
+        // container is held by it, and the dot in the id of a system at the top names no holder
+        write("orphan/.archicode.yaml", "application:\n  elements:\n    - { kind: system, id: v1.2 }\n");
+        write(
+            "orphan/manifests/payments.yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", parent: retial }
+            content: { id: payments, elements: [{ kind: container, id: core }] }
+            """
+        );
+        val orphan = said("orphan/");
+        assertEquals(List.of(), lost(orphan), orphan);
+        assertEquals(List.of(declaredUnder("application", "retial.payments", "retial")), unheld(orphan), orphan);
+
+        // what a plateau declares and removes with its own patch is the effect of the patch
+        write("gone/.archicode.yaml", "");
+        writeSystemManifest("gone/", "bank", "next", "{ id: bank }");
+        writePlateau("gone/", "next", ", patches: [{ operator: REMOVE, target: bank }]");
+        val gone = said("gone/");
+        assertEquals(List.of(), lost(gone), gone);
+
+        // a child declared by its own manifest, under a system declared twice with no difference: it joins the
+        // declaration of the system that the tree of the layer does not keep, so no architecture has it
+        write("child/.archicode.yaml", "application:\n  elements:\n    - { kind: system, id: bank }\n");
+        writeSystemManifest("child/", "bank", null, "{ id: bank }");
+        write(
+            "child/manifests/core.yaml",
+            """
+            header: { kind: "archicode.morin.io/container", version: "1", parent: bank }
+            content: { id: core }
+            """
+        );
+        writePlateau("child/", "next", "");
+        val child = said("child/");
+        assertEquals(List.of(notEvery("application", "bank.core")), lost(child), child);
+
+        // both layers, once whatever the plateaus, the application first, after every line on what is written; the lines
+        // on what nothing holds come last, `env.vm` and `zoo.core` each once although two plateaus have them so
+        write(
+            "order/.archicode.yaml",
+            """
+            application:
+              elements:
+                - { kind: system, id: web, description: Sells, name: "" }
+                - { kind: system, id: web, description: Sells, name: Web }
+                - { kind: system, id: api, description: Sells, qualifiers: [a] }
+                - { kind: system, id: api, description: Pays, type: daemon }
+                - { kind: system, id: zoo, elements: [{ kind: container, id: core }] }
+            technology:
+              elements:
+                - { kind: environment, id: abc, description: Live }
+                - { kind: environment, id: abc, description: Gone }
+                - { kind: environment, id: env, elements: [{ kind: node, id: vm }] }
+            """
+        );
+        writeSystemManifest("order/", "bank", "next", "{ id: bank, description: Pays }");
+        writeSystemManifest("order/", "zoo", "next", "{ id: zoo, name: Zoo }");
+        write(
+            "order/manifests/env.yaml",
+            """
+            header: { kind: "archicode.morin.io/environment", version: "1", plateau: next }
+            content: { id: env, name: Env }
+            """
+        );
+        writePlateau("order/", "later", ", override: next");
+        val order = said("order/");
+        assertTrue(
+            order.endsWith(
+                String.join(
+                    "\n",
+                    "warning: empty values not written in CALM: 1",
+                    notEvery("application", "api"),
+                    notEvery("application", "web"),
+                    notEvery("technology", "abc"),
+                    declaredUnder("application", "zoo.core", "zoo"),
+                    declaredUnder("technology", "env.vm", "env"),
+                    ""
+                )
+            ),
+            order
+        );
     }
 
     /** Runs the export on the workspace of the folder, expecting it to refuse, and returns the error output. */

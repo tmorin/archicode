@@ -6,23 +6,38 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.morin.archicode.export.WrittenKeys.Declaration;
+import io.morin.archicode.manifest.ManifestParser;
 import io.morin.archicode.resource.element.Element;
+import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.resource.element.Replaces;
+import io.morin.archicode.resource.element.application.Application;
 import io.morin.archicode.resource.element.application.Relationship;
 import io.morin.archicode.resource.plateau.PlateauTree;
+import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.NodeTypes;
+import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.Workspace;
 import jakarta.enterprise.context.ApplicationScoped;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -39,6 +54,20 @@ import lombok.val;
  * Nothing is invented: a missing name is the id and a missing description is that name. An actor that holds or hosts takes
  * its kind as node type, since CALM refuses such an actor. A missing description and such an actor are kept in the
  * {@link Findings}, for the author to be told.
+ * <p>
+ * The label of a relationship is its description. What CALM has no field for is weakened into metadata, under the names
+ * ArchiCode writes: the qualifiers, tags and replaces, and the kind of a node whose type is another word. The
+ * {@link Findings} keep what holds each of them.
+ * <p>
+ * No empty text is written: a name falls back to the id and a type to the kind, an empty label gives no description, and a
+ * tag keeps its name, with the value null. The {@link Findings} keep where each empty text was, a missing description
+ * apart.
+ * <p>
+ * Of two declarations with one reference, one is written. The {@link Findings} also keep what each architecture holds and
+ * the declarations passed over, and {@link #findLost} then tells the references of which a declaration is in none.
+ * <p>
+ * A node may be written under the reference of a holder while no {@code composed-of} of its architecture holds it: its
+ * parent names nothing, or its holder was declared again without it. The {@link Findings} keep these too.
  * <p>
  * The plateaus of a workspace also make a CALM 1.4 timeline: a moment for each, which names the plateau it overrides as
  * its predecessor and the file of its architecture as its details. A horizon that is a date is the {@code valid-from} of
@@ -69,15 +98,52 @@ public class CalmMapper {
      * @param actors              the sentences about the actors that are written as their kind
      * @param undescribedPlateaus the plateaus with no description: all of them, since a plateau has no such key
      * @param undatedPlateaus     the plateaus whose horizon is not a date
+     * @param leftOut             for each kind of thing that CALM has no place for, how many the workspace holds
+     * @param inMetadata          for each key of a metadata, the identifiers of the nodes and relationships that hold it
+     * @param emptyValues         the empty texts that are not written, descriptions apart, each as what holds it (the
+     *                            identifier of a node or a relationship, or a plateau) and the path to it from there
+     * @param documents           what each architecture holds
+     * @param passedOver          the declarations that a loaded layer holds beside the one that is written, each as the
+     *                            node and the links it would be
+     * @param lost                the identifiers of the nodes of which a declaration is in no architecture, as
+     *                            {@link #findLost} finds them
+     * @param unheld              the identifiers of the nodes declared under a holder that no {@code composed-of} of an
+     *                            architecture holds, each with the reference of that holder
      */
     record Findings(
         Map<String, String> undescribed,
         Map<String, String> actors,
         List<String> undescribedPlateaus,
-        List<String> undatedPlateaus
+        List<String> undatedPlateaus,
+        Map<String, Integer> leftOut,
+        Map<String, Set<String>> inMetadata,
+        Set<List<String>> emptyValues,
+        List<Entries> documents,
+        Set<Entries> passedOver,
+        Set<String> lost,
+        Map<String, String> unheld
     ) {
         Findings() {
-            this(new TreeMap<>(), new TreeMap<>(), new ArrayList<>(), new ArrayList<>());
+            this(
+                new TreeMap<>(),
+                new TreeMap<>(),
+                new ArrayList<>(),
+                new ArrayList<>(),
+                new HashMap<>(),
+                new HashMap<>(),
+                new HashSet<>(),
+                new ArrayList<>(),
+                new HashSet<>(),
+                new TreeSet<>(),
+                new TreeMap<>()
+            );
+        }
+
+        /** Keeps the place of a text if it is empty: once, however many plateaus have it there. */
+        void noteIfEmpty(String text, String... place) {
+            if ("".equals(text)) {
+                emptyValues.add(List.of(place));
+            }
         }
 
         /** The warnings, without {@code warning:} in front of them. */
@@ -100,7 +166,50 @@ public class CalmMapper {
                         undatedPlateaus.size()
                 );
             }
+            for (val kind : List.of("views", "stories", "styles", "formatters", "facets", "settings")) {
+                val count = leftOut.getOrDefault(kind, 0);
+                if (count > 0) {
+                    sentences.add(kind + " left out of CALM: " + count);
+                }
+            }
+            for (val key : List.of("kind", "qualifiers", "tags", "replaces")) {
+                if (inMetadata.containsKey(key)) {
+                    sentences.add("`" + key + "` kept only as metadata in CALM: " + inMetadata.get(key).size());
+                }
+            }
+            if (!emptyValues.isEmpty()) {
+                sentences.add("empty values not written in CALM: " + emptyValues.size());
+            }
+            // by identifier: the application before the technology, then by reference
+            for (val identifier : lost) {
+                sentences.add("not every declaration of " + named(identifier) + " is written in CALM");
+            }
+            unheld.forEach((identifier, holder) ->
+                sentences.add(
+                    named(identifier) +
+                        " is declared under `" +
+                        holder +
+                        "`, and a CALM document writes it with nothing that holds it"
+                )
+            );
             return sentences;
+        }
+
+        /** A node as the warnings name it, from its identifier: its layer and its reference. */
+        private static String named(String identifier) {
+            val colon = identifier.indexOf(':');
+            return identifier.substring(0, colon) + " `" + identifier.substring(colon + 1) + "`";
+        }
+    }
+
+    /**
+     * Nodes, each under its identifier, and the identifiers of links: those of an architecture, or those one declaration
+     * would be.
+     */
+    record Entries(Map<String, JsonNode> nodes, Set<String> links) {
+        /** Whether all of the other is here: its nodes, each equal, and its links. */
+        boolean holds(Entries other) {
+            return nodes.entrySet().containsAll(other.nodes().entrySet()) && links.containsAll(other.links());
         }
     }
 
@@ -118,12 +227,217 @@ public class CalmMapper {
         workspace.techIndex.elementByReferenceIndex.forEach((reference, element) ->
             add(TECHNOLOGY, reference, element, nodes, links, findings)
         );
+        findings.documents().add(new Entries(nodes, links.keySet()));
+        findUnheld(APPLICATION, workspace.appIndex, links.keySet(), findings);
+        findUnheld(TECHNOLOGY, workspace.techIndex, links.keySet(), findings);
+        passOver(
+            APPLICATION,
+            "",
+            workspace.getApplication().getElements(),
+            referencesByObject(workspace.appIndex),
+            findings
+        );
+        passOver(
+            TECHNOLOGY,
+            "",
+            workspace.getTechnology().getElements(),
+            referencesByObject(workspace.techIndex),
+            findings
+        );
 
         val architecture = json.createObjectNode();
         architecture.put("$schema", SCHEMA);
         architecture.putArray("nodes").addAll(nodes.values());
         architecture.putArray("relationships").addAll(links.values());
         return architecture;
+    }
+
+    /**
+     * Keeps the nodes of an index that are written under the reference of a holder with no {@code composed-of} from it.
+     * The holder is what the reference has before the id of the element: an id that holds a dot is not cut.
+     */
+    private void findUnheld(String layer, ElementIndex index, Set<String> links, Findings findings) {
+        index.elementByReferenceIndex.forEach((reference, element) -> {
+            val step = "." + element.getId();
+            if (!reference.endsWith(step)) {
+                return;
+            }
+            val holder = reference.substring(0, reference.length() - step.length());
+            if (!links.contains(identifier("composed-of", ends(layer + holder, layer + reference)))) {
+                findings.unheld().put(layer + reference, holder);
+            }
+        });
+    }
+
+    /** Each element of an index, as the object it is, with its reference: two equal ones stay two. */
+    private static Map<Element, String> referencesByObject(ElementIndex index) {
+        val references = new IdentityHashMap<Element, String>();
+        index.elementByReferenceIndex.forEach((reference, element) -> references.put(element, reference));
+        return references;
+    }
+
+    /**
+     * Keeps the declarations of a layer that are not written from its index, since another one has their reference. An
+     * element of the index keeps the reference found there, which the tree alone does not tell: one whose parent names
+     * nothing is at the top of the tree.
+     *
+     * @param prefix the reference of the holder followed by a dot, or nothing at the top of the layer
+     */
+    private void passOver(
+        String layer,
+        String prefix,
+        Set<Node> elements,
+        Map<Element, String> indexed,
+        Findings findings
+    ) {
+        for (val element : elements) {
+            var reference = indexed.get(element);
+            if (reference == null) {
+                reference = prefix + element.getId();
+                val nodes = new TreeMap<String, JsonNode>();
+                val links = new TreeMap<String, JsonNode>();
+                val aside = new Findings();
+                add(layer, reference, element, nodes, links, aside);
+                findings.emptyValues().addAll(aside.emptyValues());
+                findings.passedOver().add(new Entries(nodes, links.keySet()));
+            }
+            passOver(layer, reference + ".", element.getElements(), indexed, findings);
+        }
+    }
+
+    /**
+     * Finds the declarations that no architecture holds, once all of them are made. Three things give one away: a
+     * declaration passed over that no architecture holds; a {@code type} or an entry of {@code replaces} that equality of
+     * elements does not see, among the declarations of one reference; a reference that a manifest declares and that has no
+     * node.
+     *
+     * @param inFile   the declarations of the workspace file, by the identifier of their node
+     * @param parsed   what the manifests declare, in every plateau
+     * @param removed  the elements that the patches of the plateaus removed
+     * @param findings the findings the architectures were made with; receives what is lost
+     */
+    void findLost(
+        @NonNull Map<String, List<Declaration>> inFile,
+        @NonNull ManifestParser.Parsed parsed,
+        @NonNull Set<Removal.Ref> removed,
+        @NonNull Findings findings
+    ) {
+        for (val declaration : findings.passedOver()) {
+            if (
+                findings
+                    .documents()
+                    .stream()
+                    .noneMatch(document -> document.holds(declaration))
+            ) {
+                findings.lost().addAll(declaration.nodes().keySet());
+            }
+        }
+
+        val inManifests = declarationsOf(parsed);
+        inFile.forEach((identifier, declarations) ->
+            findUnheldValues(
+                identifier,
+                Stream.concat(declarations.stream(), inManifests.getOrDefault(identifier, List.of()).stream()).toList(),
+                findings
+            )
+        );
+
+        val written = findings
+            .documents()
+            .stream()
+            .flatMap(document -> document.nodes().keySet().stream())
+            .collect(Collectors.toSet());
+        findings.lost().addAll(unwritten(parsed.declared(), written, removed));
+    }
+
+    /**
+     * @param declared the references that the manifests declare, by layer
+     * @param written  the identifiers of the nodes of every architecture
+     * @param removed  the elements that patches removed
+     * @return the identifiers of the declared references that have no node and were not removed
+     */
+    static Set<String> unwritten(Map<String, Set<String>> declared, Set<String> written, Set<Removal.Ref> removed) {
+        return declared
+            .entrySet()
+            .stream()
+            .flatMap(layer ->
+                layer
+                    .getValue()
+                    .stream()
+                    .filter(reference -> !removed.contains(new Removal.Ref(layer.getKey(), reference)))
+                    .map(reference -> layer.getKey() + ":" + reference)
+            )
+            .filter(identifier -> !written.contains(identifier))
+            .collect(Collectors.toSet());
+    }
+
+    /** What the manifests declare of each element, nested ones included, by the identifier of its node. */
+    private static Map<String, List<Declaration>> declarationsOf(ManifestParser.Parsed parsed) {
+        val declarations = new HashMap<String, List<Declaration>>();
+        parsed.elements().forEach((category, candidates) -> {
+            val layer = category == Application.class ? APPLICATION : TECHNOLOGY;
+            candidates.forEach(candidate ->
+                declare(layer + candidate.getReference(), (Node) candidate.getElement(), declarations)
+            );
+        });
+        return declarations;
+    }
+
+    private static void declare(String identifier, Node element, Map<String, List<Declaration>> declarations) {
+        val replaces = element.getReplaces() instanceof Replaces kept ? kept.getWritten() : null;
+        declarations
+            .computeIfAbsent(identifier, absent -> new ArrayList<>())
+            .add(new Declaration(element.getType(), replaces));
+        element.getElements().forEach(child -> declare(identifier + "." + child.getId(), child, declarations));
+    }
+
+    /**
+     * Holds the declarations of one reference to the nodes written for it: equality of elements sees neither
+     * {@code type} nor how {@code replaces} is written, so one of two that differ by these only is dropped with no trace.
+     * A reference declared once is what is written, and one with no node is told otherwise.
+     */
+    private void findUnheldValues(String identifier, List<Declaration> declarations, Findings findings) {
+        val nodes = findings
+            .documents()
+            .stream()
+            .map(document -> document.nodes().get(identifier))
+            .filter(Objects::nonNull)
+            .toList();
+        if (declarations.size() < 2 || nodes.isEmpty()) {
+            return;
+        }
+        val types = nodes
+            .stream()
+            .map(node -> node.get("node-type").asText())
+            .collect(Collectors.toCollection(HashSet::new));
+        // told as written another way, which its own line says
+        if (findings.actors().containsKey(identifier)) {
+            types.add("actor");
+        }
+        val replaced = nodes
+            .stream()
+            .flatMap(node -> entriesOf(node.path("metadata").get("replaces")))
+            .collect(Collectors.toSet());
+        for (val declaration : declarations) {
+            // an empty type is no type: it is counted with the empty values, once for the node
+            findings.noteIfEmpty(declaration.type(), identifier, "type");
+            val isTypeHeld = written(declaration.type()).map(types::contains).orElse(true);
+            // without what is empty in it, as the metadata is written
+            val areReplacesHeld = entriesOf(declaration.replaces())
+                .flatMap(entry -> pruned(entry, List.of(), new Findings()).stream())
+                .allMatch(replaced::contains);
+            if (!isTypeHeld || !areReplacesHeld) {
+                findings.lost().add(identifier);
+            }
+        }
+    }
+
+    /** The entries of a {@code replaces}: a value that is no list is its one entry, and none has none. */
+    private static Stream<JsonNode> entriesOf(JsonNode replaces) {
+        if (replaces == null) {
+            return Stream.empty();
+        }
+        return replaces.isArray() ? StreamSupport.stream(replaces.spliterator(), false) : Stream.of(replaces);
     }
 
     /**
@@ -139,6 +453,8 @@ public class CalmMapper {
     ObjectNode toTimeline(@NonNull List<PlateauTree.Node> plateaus, @NonNull Findings findings) {
         for (val plateau : plateaus) {
             findings.undescribedPlateaus().add(plateau.id());
+            findings.noteIfEmpty(plateau.name(), plateau.id(), "name");
+            findings.noteIfEmpty(plateau.horizon(), plateau.id(), "horizon");
             if (written(plateau.horizon()).isPresent() && !isDate(plateau.horizon())) {
                 findings.undatedPlateaus().add(plateau.id());
             }
@@ -222,6 +538,9 @@ public class CalmMapper {
         val id = layer + reference;
         // the element as the warnings name it: its layer and its reference
         val told = layer.substring(0, layer.length() - 1) + " `" + reference + "`";
+        findings.noteIfEmpty(element.getName(), id, "name");
+        // the type as written, else the kind, which is never empty
+        findings.noteIfEmpty(NodeTypes.effectiveType(element), id, "type");
         val name = written(element.getName()).orElse(element.getId());
         val description = written(element.getDescription());
         if (description.isEmpty()) {
@@ -238,15 +557,26 @@ public class CalmMapper {
                 "the type `actor` of " + told + " is written `" + type + "`: CALM lets no actor hold or host";
             findings.actors().put(id, sentence);
         }
-        nodes.put(
-            id,
-            json
-                .createObjectNode()
-                .put("unique-id", id)
-                .put("node-type", type)
-                .put("name", name)
-                .put("description", description.orElse(name))
-        );
+        val node = json
+            .createObjectNode()
+            .put("unique-id", id)
+            .put("node-type", type)
+            .put("name", name)
+            .put("description", description.orElse(name));
+        val metadata = json.createObjectNode();
+        if (!type.equals(element.getKind())) {
+            metadata.put("kind", element.getKind());
+        }
+        qualify(id, element.getQualifiers(), element.getTags(), metadata, findings);
+        // as written, which the set of the references is not
+        val replaces = element.getReplaces();
+        pruned(
+            replaces instanceof Replaces kept ? kept.getWritten() : json.valueToTree(replaces),
+            List.of(id, "replaces"),
+            findings
+        ).ifPresent(value -> metadata.set("replaces", value));
+        attach(node, metadata, findings);
+        nodes.put(id, node);
 
         // the child is told from the reference of its holder, never looked up from the object: equal twins would collide
         for (val child : element.getElements()) {
@@ -257,7 +587,13 @@ public class CalmMapper {
         }
         for (val relationship : element.getRelationships()) {
             val destination = layer + relationship.getDestination();
-            connect(identifierOfRelationship(id, destination, relationship), id, destination, links);
+            val identifier = identifierOfRelationship(id, destination, relationship);
+            val link = connect(identifier, id, destination, links);
+            findings.noteIfEmpty(relationship.getLabel(), identifier, "label");
+            written(relationship.getLabel()).ifPresent(label -> link.put("description", label));
+            val qualified = json.createObjectNode();
+            qualify(identifier, relationship.getQualifiers(), relationship.getTags(), qualified, findings);
+            attach(link, qualified, findings);
         }
         if (NodeKinds.usesElements(element.getKind())) {
             for (val used : element.getUses()) {
@@ -273,18 +609,89 @@ public class CalmMapper {
         link(identifier(sort, ends(container, contained)), type, links);
     }
 
-    private void connect(String identifier, String source, String destination, Map<String, JsonNode> links) {
+    private ObjectNode connect(String identifier, String source, String destination, Map<String, JsonNode> links) {
         val type = json.createObjectNode();
         val connects = type.putObject("connects");
         connects.putObject("source").put("node", source);
         connects.putObject("destination").put("node", destination);
-        link(identifier, type, links);
+        return link(identifier, type, links);
     }
 
-    private void link(String identifier, ObjectNode type, Map<String, JsonNode> links) {
+    private ObjectNode link(String identifier, ObjectNode type, Map<String, JsonNode> links) {
         val link = json.createObjectNode().put("unique-id", identifier);
         link.set("relationship-type", type);
         links.put(identifier, link);
+        return link;
+    }
+
+    /** The qualifiers in their order and the tags in the order of their keys, as far as there are any. */
+    private static void qualify(
+        String owner,
+        Set<String> qualifiers,
+        Map<String, String> tags,
+        ObjectNode metadata,
+        Findings findings
+    ) {
+        val sorted = new TreeSet<>(qualifiers);
+        // a set holds the empty text once at most, so it needs no place in the list
+        if (sorted.remove("")) {
+            findings.noteIfEmpty("", owner, "qualifiers");
+        }
+        tags.forEach((key, value) -> findings.noteIfEmpty(value, owner, "tags", key));
+        if (!sorted.isEmpty()) {
+            sorted.forEach(metadata.putArray("qualifiers")::add);
+        }
+        if (!tags.isEmpty()) {
+            val object = metadata.putObject("tags");
+            new TreeMap<>(tags).forEach((key, value) -> object.put(key, written(value).orElse(null)));
+        }
+    }
+
+    /**
+     * A value without the empty texts, nulls, lists and maps it holds at any depth; empty when nothing is left. Each empty
+     * text is kept in the findings, under the path to the value followed by its place in the value.
+     */
+    private Optional<JsonNode> pruned(JsonNode value, List<String> path, Findings findings) {
+        if (value.isArray()) {
+            val list = json.createArrayNode();
+            for (var index = 0; index < value.size(); index++) {
+                pruned(value.get(index), below(path, String.valueOf(index)), findings).ifPresent(list::add);
+            }
+            return Optional.<JsonNode>of(list).filter(kept -> !kept.isEmpty());
+        }
+        if (value.isObject()) {
+            val map = json.createObjectNode();
+            value
+                .properties()
+                .forEach(entry ->
+                    pruned(entry.getValue(), below(path, entry.getKey()), findings).ifPresent(kept ->
+                        map.set(entry.getKey(), kept)
+                    )
+                );
+            return Optional.<JsonNode>of(map).filter(kept -> !kept.isEmpty());
+        }
+        // `textValue` is null for what is no text
+        findings.noteIfEmpty(value.textValue(), path.toArray(String[]::new));
+        return value.isNull() || "".equals(value.textValue()) ? Optional.empty() : Optional.of(value);
+    }
+
+    private static List<String> below(List<String> path, String step) {
+        return Stream.concat(path.stream(), Stream.of(step)).toList();
+    }
+
+    /** Gives a node or a relationship its metadata, if it has any, and records what it holds there. */
+    private static void attach(ObjectNode entry, ObjectNode metadata, Findings findings) {
+        if (metadata.isEmpty()) {
+            return;
+        }
+        entry.set("metadata", metadata);
+        val identifier = entry.get("unique-id").asText();
+        metadata.fieldNames().forEachRemaining(key ->
+            findings
+                .inMetadata()
+                .computeIfAbsent(key, absent -> new HashSet<>())
+                .add(identifier)
+        );
     }
 
     private ArrayNode ends(String first, String second) {

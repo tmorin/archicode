@@ -162,7 +162,7 @@ content:
         - kind: "container"
           id: "export"
           name: "Export"
-          description: "Writes a loaded workspace as a CALM architecture: the archicode export calm command (package export)."
+          description: "Writes a workspace as CALM, an architecture for each plateau and a timeline, and says what they leave out: the archicode export calm command (package export)."
           tags:
             path: "src/main/java/io/morin/archicode/export, src/main/java/io/morin/archicode/cli/ExportGroup.java, src/main/java/io/morin/archicode/cli/ExportCalmCommand.java"
           relationships:
@@ -170,6 +170,9 @@ content:
               label: "imports the package"
               qualifiers: ["imports"]
             - destination: "archicode.commandline.resource"
+              label: "imports the package"
+              qualifiers: ["imports"]
+            - destination: "archicode.commandline.manifest"
               label: "imports the package"
               qualifiers: ["imports"]
         - kind: "container"

@@ -3,7 +3,7 @@
 
 **Left out of the need:** X1, Reading CALM back into ArchiCode; X2, A shared catalogue, an engine of rules and a site of documentation; X3, Points of access (CALM interfaces) and links to decisions and rules (CALM adrs and controls); X4, ArchiCode writes no CALM rule or pattern and runs no CALM check for the architect: the architect runs the official tool on the files; X5, Getting the CALM documents from the editor page.
 
-Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commits of 2 runs.
+Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commits of 3 runs.
 
 ## What was asked
 
@@ -31,7 +31,7 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - asked by: N4 “What is weakened or lost on the way is always said, never passed over in silence.”; and comes from E2, E5, E17, E31, D3, D4
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldSayEveryThingItLeavesOutOrWeakens`
   - before: false: nothing is written and nothing is said; no such test; not yet, the script saw no test of this name pass
-  - promised by r03, not started
+  - promised by [r03](runs/r03/result.md), done: K26 yes, K27 yes, K28 yes, K29 yes, K32 yes
 - C5, **not looked at yet**. An element or a plateau with no description gets its name there, or its identifier when it has no name either, a warning names it, and the documents hold no other text or date that the author did not write, apart from identifiers and the fixed words of CALM
   - asked by: N5 “When a description is missing, the name is used and the user is told: nothing is invented.”; and comes from E4, E6, E7, E13, D5, D6, D9
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldPutTheNameForAMissingDescriptionAndSayIt`
@@ -65,9 +65,14 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - before: false: nothing writes these documents; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K2 yes, K10 yes, K14 yes
 
+## Not proven by a test, in the runs done
+
+- [r03](runs/r03/result.md): K32 is read by an agent, not by a test: Does the test of C4 take the keys from the classes the program reads (builders and accepted spellings, hidden from a schema or not) rather than from a list kept by hand, fail for a key it does not class, and list each loading-only key by name?
+- [r03](runs/r03/result.md): K33 is read by an agent, not by a test: Does the manual's section on the export say which keys are carried, weakened (with their `metadata` names), left out or only loading, and what each new line counts, with nothing it says now contradicting the program?
+
 ## Time of the tests
 
-All the tests: 9 min 11 s now; 23 names more.
+All the tests: 7 min 16 s now; 31 names more.
 
 ## Why it was so when the work began
 
@@ -97,7 +102,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - full: a format of data (the timeline), and how the official tool takes a tree that forks was not tried
   - after r01: the timeline points to the architectures r01 writes, and is added to its command and to its check by the official tool
 - r03. Nothing is weakened or lost in silence. Every key the program reads from the workspace file and the manifests, taken from the classes it reads them into (hidden from a printed schema or not, `settings.node-types` among them), is in the CALM documents as written, or a `warning:` line says that its kind is left out (views, stories, styles, formatters, facets, settings) or weakened (kept only as free metadata), once for each kind with its count. An empty value that is not written is said too. A plain workspace from which nothing is lost gets no warning, and a new key fails the test until it is carried or said. Choice of this roadmap, not confirmed: a key that only shapes the loading (`header.version`, `patches`, `settings.manifests.paths`, and any other whose whole effect is found in the documents) counts as nothing lost, and the test lists each such key by name. The manual says what is carried, weakened and left out.
-  - Not started.
+  - Done. See [r03](runs/r03/result.md).
+  - its commit: feat: say what export calm leaves out or weakens
   - for C4
   - full: it changes what the command tells its user, and which keys count as carried, weakened, left out or only loading is not one obvious way
   - after r01: it says what is lost from the architectures r01 writes
@@ -126,6 +132,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - F4, noted: The only workspace that sets every key is built in r03, and r03's line does not say that the official tool must accept what is written for it. r03 may also add free metadata to the documents, where one empty string is an error (E5). r01's walk would check it only if it is shipped as a workspace file under `src/test/resources`; built in a temporary folder by the C4 test, it is never shown to the tool, and 'all that a workspace can hold' (N3) goes unverified. Right when r03's line says its all-keys workspace is shipped there, or that its documents pass the official tool. (r03, text and `src/test/resources/calm/**`)
 - [r01](runs/r01/result.md): 6 not acted on, told on its page
 - [r02](runs/r02/result.md): 1 not acted on, told on its page
+- [r03](runs/r03/result.md): 1 not acted on, told on its page
 
 ## Chosen without you, not confirmed
 
@@ -178,6 +185,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - set aside: the mapping as a new entry point of the Rust kernel: the editor gives no CALM document (X5), so no second host needs it
 - [r01](runs/r01/result.md): 9 in [needs](runs/r01/needs.md), 23 in [design](runs/r01/design.md)
 - [r02](runs/r02/result.md): 7 in [needs](runs/r02/needs.md), 12 in [design](runs/r02/design.md)
+- [r03](runs/r03/result.md): 8 in [needs](runs/r03/needs.md), 19 in [design](runs/r03/design.md)
 
 ## Left out of the need, and why
 
@@ -201,6 +209,11 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r01](runs/r01/result.md), The commit subject was not compared with the history: `git log` was refused to this step. The subject follows the rule written in the root `CLAUDE.md` (Conventional Commits, no scope).
 - [r02](runs/r02/result.md), The model's description of the export is narrower than what it does: `docs/architecture/manifests/archicode.yaml` describes the container `export` as writing 'a CALM architecture'. After this run it writes one for each plateau and a timeline. No coupling changes, and the model is not among this run's files.
 - [r02](runs/r02/result.md), The model's description of the export is narrower than what it does: `docs/architecture/manifests/archicode.yaml` describes the container `export` as writing 'a CALM architecture'. It already writes one for each plateau, and after this run a timeline too. No coupling changes, and the model is not among this run's files.
+- [r03](runs/r03/result.md), A second declaration of one reference is dropped by every command: In `.archicode.yaml`, two children with one id, or an element that a manifest declares again, load with no word and only one is kept, although a reference declared twice in manifests is refused. This run only makes `export calm` say it.
+- [r03](runs/r03/result.md), The model still says export writes one CALM architecture: `docs/architecture/manifests/archicode.yaml` describes the container `export` as writing a CALM architecture, while it now writes one for each plateau and a timeline (left open by the readers of r02).
+- [r03](runs/r03/result.md), In a layered workspace, a later manifest that changes only the `type` of an element of `.archicode.yaml` is ignored: Tried with `export calm`: a system declared again with `type: actor` by a manifest of a later plateau is still a `system` in that plateau's architecture. The two declarations are equal, so the tree keeps the first. `export calm` will say it (D78); by a reading of the code, the drawings and queries read the old type and say nothing.
+- [r03](runs/r03/result.md), In a layered workspace, a child added by `header.parent` may vanish: Read in the code, not tried. When a manifest declares again, identically, a system of `.archicode.yaml`, and another puts a child under that system by `header.parent`, the child can be added to the copy that the tree does not keep, depending on the order of a hash set. `export calm` will say it (D80); the other commands say nothing.
+- [r03](runs/r03/result.md), A `header.parent` that names nothing is accepted in a workspace with no plateau: Tried with `export calm`: a system under `parent: retial`, which no element declares, loads and is referenced as `retial.payments` with no word about the parent. `export calm` will say that nothing holds it (D79); by a reading of the code, the other commands say nothing.
 
 ## Not seen when the work began, and why
 
@@ -289,7 +302,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 
 ## Also
 
-- L42: 14939 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `jacoco-quarkus.exec`, `node_modules/.bin/acorn`, `node_modules/.bin/calm`…
+- L60: 14756 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
 
 ## Time and tokens
 
@@ -312,5 +325,6 @@ L: an agent. P: tests, run by the script.
 
 - [r01](runs/r01/result.md): 170 min 36 s; 66,584,168 tokens read, 588,067 written
 - [r02](runs/r02/result.md): 57 min 14 s; 16,823,639 tokens read, 247,034 written
+- [r03](runs/r03/result.md): 122 min 56 s; 52,409,265 tokens read, 629,921 written
 
-In all: 267 min 54 s; 92,977,397 tokens read, 1,039,734 written. Cost: 33.209011 $. Limit: 66.00 $.
+In all: 390 min 50 s; 145,386,662 tokens read, 1,669,655 written. Cost: 53.313771 $. Limit: 66.00 $.

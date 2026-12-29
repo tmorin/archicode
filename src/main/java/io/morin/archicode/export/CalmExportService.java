@@ -4,6 +4,7 @@ import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.Warnings;
 import io.morin.archicode.workspace.DanglingReferences;
 import io.morin.archicode.workspace.ElementIndex;
+import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.Workspace;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -11,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.TreeMap;
 import lombok.AccessLevel;
@@ -37,6 +39,8 @@ public class CalmExportService {
 
     CalmMapper calmMapper;
 
+    WrittenKeys writtenKeys;
+
     Warnings warnings;
 
     /**
@@ -46,16 +50,25 @@ public class CalmExportService {
      */
     @SneakyThrows
     public void export(@NonNull Path workspacePath, Path output) {
-        val tree = workspaceFactory.plateauTree(workspacePath);
+        // the manifests as parsed, which no load has merged: what they declare is compared with what is written
+        val parsed = workspaceFactory.facts(workspacePath).parsed();
+        val tree = parsed.plateaus();
         // every plateau is named to the load, so `settings.current` chooses none; a workspace without any has none to name
         val plateaus = tree.isLayered() ? tree.ids() : Collections.singletonList((String) null);
         val texts = new LinkedHashMap<String, String>();
         var views = "";
         val findings = new CalmMapper.Findings();
+        // one view or story is in every plateau, so they are counted by their ids
+        val viewIds = new HashSet<String>();
+        val storyIds = new HashSet<String>();
+        val removed = new HashSet<Removal.Ref>();
         for (val plateau : plateaus) {
             // the folder of --output is not handed to the load: a manifest below it must not be left out of the documents
             val workspace = workspaceFactory.create(workspacePath, null, plateau);
             requireWritable(workspace);
+            workspace.getViews().forEach(view -> viewIds.add(view.getId()));
+            workspace.getStories().forEach(story -> storyIds.add(story.getId()));
+            workspace.getRemovals().forEach(removal -> removed.addAll(removal.removed()));
             // a plateau reads the views folder as views-<plateau>: the path of the settings is what is before that
             val path = workspace.getSettings().getViews().getPath();
             views = plateau == null ? path : path.substring(0, path.length() - plateau.length() - 1);
@@ -65,6 +78,10 @@ public class CalmExportService {
         if (tree.isLayered()) {
             texts.put(TIMELINE_FILE, calmMapper.toText(calmMapper.toTimeline(tree.nodes(), findings)));
         }
+        findings.leftOut().put("views", viewIds.size());
+        findings.leftOut().put("stories", storyIds.size());
+        findings.leftOut().putAll(writtenKeys.count(workspacePath));
+        calmMapper.findLost(writtenKeys.declarations(workspacePath), parsed, removed, findings);
 
         // `-calm` is added to the path as written: it names the folder as the plateaus name theirs, so it is no manifest. A
         // path that names the folder of the workspace itself (`.`, `./`, empty) is taken as `.`: `.-calm` is hidden
