@@ -55,6 +55,12 @@ class HelpIT {
     }
 
     @Test
+    void helpOfTheExportCalmCommandStartsWithItsPath(QuarkusMainLauncher launcher) {
+        val result = succeeded(launcher.launch("export", "calm", "--help"));
+        assertTrue(firstLine(payload(result)).startsWith("Usage: archicode export calm"), () -> said(result));
+    }
+
+    @Test
     void usageAfterAnErrorStartsWithItsPath(QuarkusMainLauncher launcher) {
         val result = launcher.launch("views", "generate", "--bogus");
         assertEquals(2, result.exitCode(), () -> said(result));

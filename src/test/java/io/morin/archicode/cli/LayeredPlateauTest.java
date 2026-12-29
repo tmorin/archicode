@@ -3,10 +3,12 @@ package io.morin.archicode.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -54,7 +56,7 @@ class LayeredPlateauTest {
             """.formatted(kind, headerKey)
         );
         Files.writeString(dir.resolve(".archicode.yaml"), "settings: {}\n");
-        val args = new java.util.ArrayList<>(List.of("-w", dir.resolve(".archicode.yaml").toString()));
+        val args = new ArrayList<>(List.of("-w", dir.resolve(".archicode.yaml").toString()));
         args.addAll(List.of(command));
         return CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
     }
@@ -73,6 +75,139 @@ class LayeredPlateauTest {
         assertFalse(result.err().contains("\tat "), "no stack trace: " + result.err());
         assertFalse(result.err().contains("Exception"), "no class name: " + result.err());
         assertEquals("", result.out());
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldDrawPlateausThatHoldATagWithNoValue() {
+        // on an element and on relationships, one inherited from the baseline and one that the patched plateau adds; the
+        // view kernel, which is not given such a tag, reads the two links of `a` as the same
+        Files.createDirectories(dir.resolve("manifests"));
+        Files.writeString(
+            dir.resolve(".archicode.yaml"),
+            """
+            application:
+              elements:
+                - kind: system
+                  id: a
+                  tags: { critical: , rendering-shape: }
+                  relationships: [{ destination: b, tags: { critical: } }, { destination: b }]
+                - { kind: system, id: b }
+            """
+        );
+        Files.writeString(
+            dir.resolve("manifests/next.yaml"),
+            """
+            header: { kind: "archicode.morin.io/plateau", version: "1" }
+            content: { id: next, patches: [{ operator: SET, target: b, field: name, value: B }] }
+            """
+        );
+        Files.writeString(
+            dir.resolve("manifests/late.yaml"),
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", plateau: next }
+            content: { id: late, relationships: [{ destination: b, tags: { critical: } }] }
+            """
+        );
+        Files.writeString(
+            dir.resolve("manifests/view.yaml"),
+            """
+            header: { kind: "archicode.morin.io/view", version: "1" }
+            content: { id: around_b, viewpoint: overview, layer: application, properties: { element: b } }
+            """
+        );
+
+        for (val plateau : List.of("baseline", "next")) {
+            val result = CliHarness.run(
+                factory,
+                errorOutput,
+                "-w",
+                dir.resolve(".archicode.yaml").toString(),
+                "views",
+                "generate",
+                "--plateau",
+                plateau
+            );
+            assertEquals(0, result.exit(), result.err());
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldSeeATagWithNoValueThatAPlateauAddsOrRemoves() {
+        // `gains` and `loses` are elements, `calls` is a link: each gains or loses a tag with no value, `keeps` does neither
+        Files.createDirectories(dir.resolve("manifests"));
+        Files.writeString(
+            dir.resolve(".archicode.yaml"),
+            """
+            application:
+              elements:
+                - { kind: system, id: keeps, tags: { critical: }, relationships: [{ destination: gains, tags: { critical: } }] }
+                - { kind: system, id: gains }
+                - { kind: system, id: loses, tags: { critical: } }
+                - { kind: system, id: calls, relationships: [{ destination: gains }] }
+            """
+        );
+        Files.writeString(
+            dir.resolve("manifests/next.yaml"),
+            """
+            header: { kind: "archicode.morin.io/plateau", version: "1" }
+            content:
+              id: next
+              patches:
+                - { operator: SET, target: gains, field: tags, value: { critical: } }
+                - { operator: REMOVE, target: loses, field: tags }
+                - { operator: SET, target: calls, field: relationships, value: [{ destination: gains, tags: { critical: } }] }
+            """
+        );
+        Files.writeString(
+            dir.resolve("manifests/view.yaml"),
+            """
+            header: { kind: "archicode.morin.io/view", version: "1" }
+            content: { id: around_gains, viewpoint: overview, layer: application, properties: { element: gains } }
+            """
+        );
+        val workspace = dir.resolve(".archicode.yaml").toString();
+
+        val diff = CliHarness.run(
+            factory,
+            errorOutput,
+            "-w",
+            workspace,
+            "diff",
+            "--plateau",
+            "next",
+            "--fail-on",
+            "changed",
+            "-f",
+            "json"
+        );
+
+        assertEquals(ErrorOutput.CHANGES_FOUND, diff.exit(), diff.out() + diff.err());
+        val changes = new ArrayList<String>();
+        for (val row : new ObjectMapper().readTree(diff.out()).path("changes")) {
+            changes.add(
+                "%s %s %s %s".formatted(
+                    row.path("change").asText(),
+                    row.path("thing").asText(),
+                    row.path("reference").asText(),
+                    row.path("natures")
+                )
+            );
+        }
+        assertEquals(
+            List.of(
+                "changed element calls [\"relationships-changed\"]",
+                "changed element gains [\"tags\"]",
+                "changed element loses [\"tags\"]",
+                "changed relationship calls [\"tags\"]"
+            ),
+            changes,
+            diff.out()
+        );
+        // the views of the comparison find the declaration of each link again, the tag given as the kernel reads it
+        val views = CliHarness.run(factory, errorOutput, "-w", workspace, "views", "generate", "--plateau", "next");
+        assertEquals(0, views.exit(), views.err());
     }
 
     @Test

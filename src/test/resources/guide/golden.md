@@ -2,7 +2,7 @@ archicode guide @VERSION@
 
 # ArchiCode, a guide for an agent
 
-ArchiCode draws an architecture that is written as files. You write a **workspace**: a folder with a `.archicode.yaml` at its root and YAML manifests. Each manifest is an element (a person, a system, a container, a component, an environment, a node), a view, a story or a plateau. The tools check the files, resolve the references between them and draw PlantUML files. This guide is printed by the binary you are running and is all you need: `guide` loads no workspace and reads nothing outside the application. The kinds and the commands below are generated from the code that reads the files; the rest is the conventions an agent cannot guess.
+ArchiCode draws an architecture that is written as files. You write a **workspace**: a folder with a `.archicode.yaml` at its root and YAML manifests, each an element (a person, a system, a container, a component, an environment, a node), a view, a story or a plateau. The tools check the files, resolve their references and draw PlantUML files. The kinds and commands below are generated from the code; the rest is what an agent cannot guess.
 
 ## Starting from nothing
 
@@ -206,7 +206,7 @@ Conventions:
 
 ## Commands
 
-Every command takes `-h`/`--help` and `-w`/`--workspace=<workspace file>` (default `.archicode.yaml`). The commands that load a workspace take `--plateau=<id>`. Each line is the first sentence of the command's help; `archicode <command> --help` says the rest.
+Every command takes `-h`/`--help` and `-w`/`--workspace=<workspace file>` (default `.archicode.yaml`); those that load one take `--plateau=<id>`, except `export calm`. `archicode <command> --help` says more than its line here.
 
 - `archicode`: ArchiCode provides features to support architecture work with an as-code approach.
   - `-V, --version`: Print the version of ArchiCode and exit.
@@ -222,6 +222,9 @@ Every command takes `-h`/`--help` and `-w`/`--workspace=<workspace file>` (defau
   - `-p, --port=port`: The TCP port to listen on.
   - `--host=host`: The address to bind to.
   - `--allowed-host=name`: A host name, besides localhost, 127.0.0.1 and [::1], that a request may be addressed to.
+- `archicode export`: Write the workspace in the form of another tool.
+- `archicode export calm`: Write the workspace as CALM architectures.
+  - `-o, --output=PATH`: The folder to write in (default: views-calm).
 - `archicode guide`: Print the guide to ArchiCode for an agent that has only this program.
 - `archicode import`: Import a model written for another tool into an ArchiCode workspace.
 - `archicode import likec4` `<model.json>`: Import the JSON export of a LikeC4 model (elements, their kinds and their relationships) into a new ArchiCode workspace.

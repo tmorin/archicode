@@ -20,6 +20,7 @@ import picocli.CommandLine;
         PlateauGroup.class,
         StoriesGroup.class,
         ImportGroup.class,
+        ExportGroup.class,
         DiffCommand.class,
         GuideCommand.class,
         InitCommand.class

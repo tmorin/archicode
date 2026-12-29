@@ -1,5 +1,6 @@
 package io.morin.archicode.workspace;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonInclude.Include;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -239,8 +240,9 @@ public class LayerLoader {
     /**
      * The mapper that writes the graph for the kernel and reads it back. It is the mapper of the facets with two
      * differences, so that an element a patch does not touch comes back as it went: it keeps the empty texts that the
-     * manifests hold (a tag, a label), which the mapper of the files leaves out, and it writes {@code replaces} as the
-     * author wrote it (the kernel's warnings about a duplicate or an entry that is not a reference are told from that).
+     * manifests hold (a tag, a label) and the tags with no value, which the mapper of the files leaves out, and it writes
+     * {@code replaces} as the author wrote it (the kernel's warnings about a duplicate or an entry that is not a
+     * reference are told from that).
      */
     private ObjectMapper patchMapper() {
         val module = new SimpleModule();
@@ -248,7 +250,8 @@ public class LayerLoader {
         return mapperFactory
             .create(MapperFormat.JSON)
             .copy()
-            .setSerializationInclusion(Include.NON_NULL)
+            // no key that the model holds as null, but every entry of a map: `tags: { critical: }` is a tag
+            .setPropertyInclusion(JsonInclude.Value.construct(Include.NON_NULL, Include.ALWAYS))
             .registerModule(module);
     }
 

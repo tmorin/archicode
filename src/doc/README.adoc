@@ -2505,6 +2505,7 @@ ArchiCode runs as `archicode <command>`; the usage of every command, with all it
 - `guide`: Print the guide to ArchiCode for an agent that has only this program (see <<guide>>).
 - `init`: Write a small workspace (.archicode.yaml, a person, a system with a container, a relationship and a view) that loads and is drawn (see <<init>>).
 - `import`: Import a model written for another tool into an ArchiCode workspace (see <<import-structurizr>> and <<import-likec4>>).
+- `export`: Write the workspace in the form of another tool (see <<export-calm>>).
 
 [[version]]
 === Print the version
@@ -2593,6 +2594,28 @@ archicode import likec4 cloud-system.json --output my-architecture --map app=con
 
 *The refusals.* Each is one line on the error output, starts with `error: `, exits with the code 1 and writes nothing: an input that does not exist, that is a folder or that is not JSON; a file that ends in `.c4` or `.likec4` (export it to JSON first); a JSON that is not an export of a model, with no elements, or whose element has no kind or has no parent in the file; a file of several projects when `--project` is not given or names none of them; a kind to map, as above; an output folder that is not empty, or that is a file. The files are written in a folder next to the output and moved into place at the end, so that a failed write leaves no half of a workspace.
 
+[[export-calm]]
+=== Write the workspace as CALM architectures
+
+.Write the CALM architectures of a workspace - The command line
+[source,shell]
+----
+archicode export calm              # in the folder views-calm
+archicode export calm -o reports   # in another folder
+----
+
+`archicode export calm` writes the workspace as https://calm.finos.org[CALM] architectures, for the tools of CALM to check: the model stays written in ArchiCode, and the rules stay in CALM. CALM 1.4 is the version aimed at, and every file names it in its `$schema`. The command prints `wrote <folder>`.
+
+*What a file holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier. The `node-type` of a node is the `type` of the element, else its kind.
+
+*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0; an element is named by its layer and reference, once whatever the number of plateaus. When elements have no description, one line gives their number, then one line names each of them; an element that only lacks a name is not listed, and a relationship with no label gets no text. CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does, and a line names it.
+
+*What is refused.* `export calm` writes nothing from a workspace that it cannot write whole: it prints `error: ` lines, exits with the code 1 and writes no file, of any plateau. A relationship, a `uses` or a hosted application that leads to no element is told as the other commands tell it (see <<errors-and-warnings>>), with or without plateaus. An element with an empty `id` has no identifier to be written under, so it is refused too, with its file when the workspace has no plateau and a manifest declares it.
+
+*The files.* They are written beside the workspace file, in a folder named after the views folder, `views-calm` for the default `views` (when `views.path` names the folder of the workspace file itself, as `.`, `./` or an empty text do, it is the hidden folder `.-calm`): one `architecture.json` for a workspace with no plateau, or one `<plateau>.architecture.json` for each plateau. Every plateau is written, the branches of a fork included: the command has no `--plateau`, `settings.current` chooses none and no facet is applied. An element or a link that two plateaus hold unchanged has the same `unique-id` in both. A file of the same name is written over. No file is deleted, so the file of a plateau that was renamed or removed stays.
+
+*Another folder.* `-o` (`--output`) names the folder that receives the files, relative to the folder of the workspace file or absolute. A folder listed in `settings.manifests.paths`, or below a `+/**+` manifests path and not a views folder, is read as manifests: the files written there are read on the next load, which fails. Choose a folder that begins with the views folder, or a folder outside `manifests.paths`.
+
 [[errors-and-warnings]]
 === Errors, warnings and exit codes
 
@@ -2630,7 +2653,8 @@ An option that does not exist or a missing argument is a usage error: the comman
 * a view that cannot be drawn in the plateau, because it names an element that the plateau does not have and another plateau has: skipped by `views generate --view`, or, for the entries of the lists of a map, left out (see <<plateau-views-lacking>>);
 * a viewpoint that the command line has no service for, skipped by `views generate --view`;
 * what a comparison ignored in the `replaces` of a plateau, with `archicode diff` and `archicode views generate` (see <<plateau-replaces-warnings>>);
-* a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>).
+* a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>);
+* an element with no description, or of type `actor` while it holds or hosts, that `archicode export calm` writes another way (see <<export-calm>>).
 
 A command that has nothing to warn of prints nothing on its error output. Nothing here makes a warning fail a command: the exit code tells whether the command did its work.
 
@@ -3181,6 +3205,7 @@ Commands:
   plateau  Manage the plateaus of the workspace.
   stories  Manage the stories of the workspace.
   import   Import a model written for another tool into an ArchiCode workspace.
+  export   Write the workspace in the form of another tool.
   diff     Compare a plateau with another one: the elements and the
              relationships that are new, changed or removed, and what changed
              in each, as a table.
@@ -3568,6 +3593,37 @@ written.
       --project=<id>        The project to read when the file holds several.
   -w, --workspace=<workspace file>
                             The workspace file.
+----
+
+.archicode export
+----
+Usage: archicode export [-h] [-w=<workspace file>] [COMMAND]
+Write the workspace in the form of another tool.
+  -h, --help   Display this help message.
+  -w, --workspace=<workspace file>
+               The workspace file.
+Commands:
+  calm  Write the workspace as CALM architectures.
+----
+
+.archicode export calm
+----
+Usage: archicode export calm [-h] [-o=PATH] [-w=<workspace file>]
+Write the workspace as CALM architectures.
+The tools of CALM check them, and CALM 1.4 is the version aimed at. The files
+go to the folder named after the views folder with `-calm` (views-calm), beside
+the workspace file: one architecture.json for a workspace with no plateau, or
+<plateau>.architecture.json for each plateau. No file is deleted, so the file
+of a plateau that was renamed or removed stays.
+  -h, --help          Display this help message.
+  -o, --output=PATH   The folder to write in (default: views-calm).
+                      A folder listed in `settings.manifests.paths`, or below a
+                        `/**` manifests path and not a views folder, is read as
+                        manifests.
+                      A relative PATH starts at the folder of the workspace
+                        file.
+  -w, --workspace=<workspace file>
+                      The workspace file.
 ----
 
 .archicode diff
@@ -4224,7 +4280,7 @@ The editor shows the same rows in the _Cascade of the removals_ section of its C
 === Choosing a plateau
 
 [[plateau-choose]]
-*Choosing a plateau on the command line.* The commands that load a workspace (`views generate`, `diff`, `query views`, `query graph`) take `--plateau <id>`. Without it, the command reads:
+*Choosing a plateau on the command line.* The commands that load a workspace (`views generate`, `diff`, `query views`, `query graph`) take `--plateau <id>`; `export calm` has none, since it writes every plateau (see <<export-calm>>). Without it, the command reads:
 
 . the plateau that `settings.current` names;
 . else the last plateau, when the plateaus form one line (each overrides the one before it);

@@ -1,0 +1,1212 @@
+package io.morin.archicode.cli;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.morin.archicode.TestFolders;
+import io.morin.archicode.doc.ShippedFilesTest;
+import io.morin.archicode.resource.element.NodeKinds;
+import io.morin.archicode.workspace.WorkspaceFactory;
+import io.quarkus.test.junit.QuarkusTest;
+import jakarta.inject.Inject;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+import lombok.SneakyThrows;
+import lombok.val;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
+
+/**
+ * {@code archicode export calm} through the command line. What ArchiCode writes in CALM is judged by the official tool of
+ * CALM, the devDependency {@code @finos/calm-cli} of {@code package.json}, which {@code npm ci} installs.
+ */
+@QuarkusTest
+class CalmExportTest {
+
+    /** The seven kinds, a declared type, nestings in both layers, the four sorts of links, and the texts that are missing. */
+    private static final String EVERY_KIND = """
+    settings:
+      node-types:
+        service:
+          label: Service
+    application:
+      elements:
+        - kind: person
+          id: customer
+          name: Customer
+          description: Buys
+          relationships:
+            - destination: retail.shop.web
+              label: orders
+              qualifiers: [tls, https]
+              tags: { zone: public, auth: "" }
+        - kind: solution
+          id: retail
+          name: ""
+          elements:
+            - kind: system
+              id: shop
+              name: Shop
+              description: ""
+              type: ""
+              elements:
+                - kind: container
+                  id: web
+                  type: service
+                  relationships:
+                    - destination: retail.shop.api
+                      label: ""
+                - kind: container
+                  id: api
+                  elements:
+                    - kind: component
+                      id: cart
+                      description: Keeps the cart
+    technology:
+      elements:
+        - kind: environment
+          id: prod
+          uses: [shared]
+          relationships:
+            - destination: shared
+          elements:
+            - kind: node
+              id: vm
+              applications: [retail.shop.web]
+              relationships:
+                - destination: prod.db
+                  label: queries
+            - kind: node
+              id: db
+        - kind: environment
+          id: shared
+    """;
+
+    private static final String EVERY_KIND_AS_CALM = """
+    {
+      "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+      "nodes": [
+        { "unique-id": "application:customer", "node-type": "person", "name": "Customer", "description": "Buys" },
+        { "unique-id": "application:retail", "node-type": "solution", "name": "retail", "description": "retail" },
+        { "unique-id": "application:retail.shop", "node-type": "system", "name": "Shop", "description": "Shop" },
+        { "unique-id": "application:retail.shop.api", "node-type": "container", "name": "api", "description": "api" },
+        {
+          "unique-id": "application:retail.shop.api.cart",
+          "node-type": "component",
+          "name": "cart",
+          "description": "Keeps the cart"
+        },
+        { "unique-id": "application:retail.shop.web", "node-type": "service", "name": "web", "description": "web" },
+        { "unique-id": "technology:prod", "node-type": "environment", "name": "prod", "description": "prod" },
+        { "unique-id": "technology:prod.db", "node-type": "node", "name": "db", "description": "db" },
+        { "unique-id": "technology:prod.vm", "node-type": "node", "name": "vm", "description": "vm" },
+        { "unique-id": "technology:shared", "node-type": "environment", "name": "shared", "description": "shared" }
+      ],
+      "relationships": [
+        {
+          "unique-id": "composed-of:[\\"application:retail\\",\\"application:retail.shop\\"]",
+          "relationship-type": {
+            "composed-of": { "container": "application:retail", "nodes": ["application:retail.shop"] }
+          }
+        },
+        {
+          "unique-id": "composed-of:[\\"application:retail.shop\\",\\"application:retail.shop.api\\"]",
+          "relationship-type": {
+            "composed-of": { "container": "application:retail.shop", "nodes": ["application:retail.shop.api"] }
+          }
+        },
+        {
+          "unique-id": "composed-of:[\\"application:retail.shop\\",\\"application:retail.shop.web\\"]",
+          "relationship-type": {
+            "composed-of": { "container": "application:retail.shop", "nodes": ["application:retail.shop.web"] }
+          }
+        },
+        {
+          "unique-id": "composed-of:[\\"application:retail.shop.api\\",\\"application:retail.shop.api.cart\\"]",
+          "relationship-type": {
+            "composed-of": { "container": "application:retail.shop.api", "nodes": ["application:retail.shop.api.cart"] }
+          }
+        },
+        {
+          "unique-id": "composed-of:[\\"technology:prod\\",\\"technology:prod.db\\"]",
+          "relationship-type": { "composed-of": { "container": "technology:prod", "nodes": ["technology:prod.db"] } }
+        },
+        {
+          "unique-id": "composed-of:[\\"technology:prod\\",\\"technology:prod.vm\\"]",
+          "relationship-type": { "composed-of": { "container": "technology:prod", "nodes": ["technology:prod.vm"] } }
+        },
+        {
+          "unique-id": "deployed-in:[\\"technology:prod.vm\\",\\"application:retail.shop.web\\"]",
+          "relationship-type": {
+            "deployed-in": { "container": "technology:prod.vm", "nodes": ["application:retail.shop.web"] }
+          }
+        },
+        {
+          "unique-id": "relationship:[\\"application:customer\\",\\"application:retail.shop.web\\",\\"orders\\",[\\"https\\",\\"tls\\"],{\\"auth\\":\\"\\",\\"zone\\":\\"public\\"}]",
+          "relationship-type": {
+            "connects": {
+              "source": { "node": "application:customer" },
+              "destination": { "node": "application:retail.shop.web" }
+            }
+          }
+        },
+        {
+          "unique-id": "relationship:[\\"application:retail.shop.web\\",\\"application:retail.shop.api\\",null,[],{}]",
+          "relationship-type": {
+            "connects": {
+              "source": { "node": "application:retail.shop.web" },
+              "destination": { "node": "application:retail.shop.api" }
+            }
+          }
+        },
+        {
+          "unique-id": "relationship:[\\"technology:prod\\",\\"technology:shared\\",null,[],{}]",
+          "relationship-type": {
+            "connects": { "source": { "node": "technology:prod" }, "destination": { "node": "technology:shared" } }
+          }
+        },
+        {
+          "unique-id": "relationship:[\\"technology:prod.vm\\",\\"technology:prod.db\\",\\"queries\\",[],{}]",
+          "relationship-type": {
+            "connects": { "source": { "node": "technology:prod.vm" }, "destination": { "node": "technology:prod.db" } }
+          }
+        },
+        {
+          "unique-id": "uses:[\\"technology:prod\\",\\"technology:shared\\"]",
+          "relationship-type": {
+            "connects": { "source": { "node": "technology:prod" }, "destination": { "node": "technology:shared" } }
+          }
+        }
+      ]
+    }
+    """;
+
+    private static final String ACCEPTED = """
+    {
+      "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+      "nodes": [
+        { "unique-id": "application:shop", "node-type": "system", "name": "Shop", "description": "Sells" },
+        { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" }
+      ],
+      "relationships": [
+        {
+          "unique-id": "shop-bank",
+          "relationship-type": {
+            "connects": { "source": { "node": "application:shop" }, "destination": { "node": "application:bank" } }
+          }
+        }
+      ]
+    }
+    """;
+
+    /** The shipped workspace files the official tool judges: a file the repository gains or loses is told here. */
+    private static final List<String> SHIPPED = List.of(
+        "docs/architecture/.archicode.yaml",
+        "src/doc/examples/domain_application/.archicode.yaml",
+        "src/doc/examples/domain_manifest_folders/.archicode.yaml",
+        "src/doc/examples/domain_node_types/node-types.archicode.yaml",
+        "src/doc/examples/domain_plateaus/.archicode.yaml",
+        "src/doc/examples/domain_technology/.archicode.yaml",
+        "src/doc/examples/domain_technology_map/.archicode.yaml",
+        "src/doc/examples/domain_viewpoint_views/.archicode.yaml",
+        "src/doc/examples/domain_workspace/.archicode.yaml",
+        "src/doc/examples/facet_example_step_1/.archicode.yaml",
+        "src/doc/examples/facet_example_step_2/.archicode.yaml",
+        "src/doc/examples/facet_example_step_3/.archicode.yaml",
+        "src/doc/examples/facet_example_step_4/.archicode.yaml",
+        "src/test/resources/application-typed/twin/.archicode.yaml",
+        "src/test/resources/application-typed/twin/twin-deep.archicode.yaml",
+        "src/test/resources/application-typed/typed/typed-deep.archicode.yaml",
+        "src/test/resources/application-typed/typed/typed.archicode.yaml",
+        "src/test/resources/brightcart/layered/.archicode.yaml",
+        "src/test/resources/hyphen-ids/.archicode.yaml",
+        "src/test/resources/likec4-expected/.archicode.yaml",
+        "src/test/resources/node-types/node-types.archicode.yaml",
+        "src/test/resources/plateau-comparison/.archicode.yaml",
+        "src/test/resources/plateau-comparison/replaces/.archicode.yaml",
+        "src/test/resources/plateau-state-hints/.archicode.yaml",
+        "src/test/resources/plateau-state-tags/.archicode.yaml",
+        "src/test/resources/replaces-large-pair/.archicode.yaml",
+        "src/test/resources/split-relationships/.archicode.yaml",
+        "src/test/resources/structurizr/expected/.archicode.yaml",
+        "src/test/resources/technology-typed/twin/.archicode.yaml",
+        "src/test/resources/technology-typed/typed/typed.archicode.yaml",
+        "src/test/resources/viewpoint-kernel/workspace/.archicode.yaml",
+        "src/test/workspaces/case_a.yaml",
+        "src/test/workspaces/case_b.yaml",
+        "src/test/workspaces/case_c.yaml",
+        "src/test/workspaces/case_graph_dangling.yaml",
+        "src/test/workspaces/case_graph_deployments.yaml",
+        "src/test/workspaces/case_graph_deployments_dangling.yaml",
+        "src/test/workspaces/case_graph_ok.yaml",
+        "src/doc/examples/design_example_step_1/workspace_element.yaml (alone)",
+        "src/doc/examples/design_example_step_1/workspace_relationship.yaml (alone)",
+        "src/doc/examples/design_example_step_2/workspace_element.yaml (alone)",
+        "src/doc/examples/design_example_step_2/workspace_refined.yaml (alone)",
+        "src/doc/examples/design_example_step_2/workspace_relationship.yaml (alone)",
+        "src/doc/examples/design_example_step_3/workspace_element.yaml (alone)",
+        "src/doc/examples/design_example_step_3/workspace_refined.yaml (alone)",
+        "src/doc/examples/design_example_step_3/workspace_relationship.yaml (alone)",
+        "src/doc/examples/domain_configuration/default_formatters.yaml (alone)",
+        "src/doc/examples/domain_configuration/default_settings.yaml (alone)",
+        "src/doc/examples/domain_configuration/default_styles.yaml (alone)",
+        "src/doc/examples/domain_node_types/node-types.archicode.yaml (alone)",
+        "src/doc/examples/domain_workspace/default.yaml (alone)",
+        "src/doc/examples/domain_workspace/empty.yaml (alone)",
+        "archicode init"
+    );
+
+    /** Those, and the hard cases, that the export refuses, each with what it says. */
+    private static final Map<String, String> REFUSED = Map.of(
+        "src/test/workspaces/case_graph_dangling.yaml",
+        "error: `sol.sys_b` has a relationship towards `sol.sys_missing`, which does not exist, at " +
+            "`relationships[0].destination`\n",
+        "src/test/workspaces/case_graph_deployments_dangling.yaml",
+        "error: `env.node_a` hosts `sol.sys_missing`, which does not exist, at `applications[0]`\n",
+        "a uses towards nothing",
+        "error: `prod` uses `gone`, which does not exist, at `uses[0]`\n"
+    );
+
+    @Inject
+    CommandLine.IFactory factory;
+
+    @Inject
+    ErrorOutput errorOutput;
+
+    @Inject
+    WorkspaceFactory workspaceFactory;
+
+    @TempDir
+    Path dir;
+
+    /** A folder outside the one of the workspace. */
+    @TempDir
+    Path elsewhere;
+
+    /** The official CALM tool, run by node from the file at {@code index}. It never skips: a missing tool is a failure. */
+    record CalmTool(Path index) {
+        CalmTool() {
+            this(Path.of("node_modules/@finos/calm-cli/dist/index.js"));
+        }
+
+        /** Fails, with the output of the tool, when it reports an error on the architecture; its warnings pass. */
+        @SneakyThrows
+        void accept(Path architecture) {
+            assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
+            val process = new ProcessBuilder(
+                "node",
+                index.toString(),
+                "validate",
+                "-a",
+                architecture.toString(),
+                "-f",
+                "pretty"
+            )
+                .redirectErrorStream(true)
+                .start();
+            val output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            assertEquals(0, process.waitFor(), output);
+        }
+    }
+
+    @SneakyThrows
+    private Path write(String name, String content) {
+        val file = dir.resolve(name);
+        Files.createDirectories(file.getParent());
+        return Files.writeString(file, content);
+    }
+
+    /** Runs a command on the workspace of the folder, expecting it to succeed (it may warn), and returns what it printed. */
+    private String succeeded(String... command) {
+        return result(command).out();
+    }
+
+    /** As {@link #succeeded}, with what the command said on the error output too. */
+    private CliHarness.Result result(String... command) {
+        val args = new ArrayList<>(List.of("-w", dir.resolve(".archicode.yaml").toString()));
+        args.addAll(List.of(command));
+        val result = CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
+        assertEquals(0, result.exit(), result.err());
+        return result;
+    }
+
+    /** Every file below the folder of the workspace, by its path from there, with its bytes as text. */
+    private Map<String, String> files() {
+        return files(dir);
+    }
+
+    /** Every file below a folder, by its path from there, with its bytes as text. */
+    @SneakyThrows
+    private static Map<String, String> files(Path folder) {
+        try (Stream<Path> paths = Files.walk(folder)) {
+            val files = new LinkedHashMap<String, String>();
+            for (val path : paths.filter(Files::isRegularFile).sorted().toList()) {
+                files.put(
+                    folder.relativize(path).toString().replace('\\', '/'),
+                    Files.readString(path, StandardCharsets.ISO_8859_1)
+                );
+            }
+            return files;
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveEveryElementAndEveryLinkOfTheWorkspace() {
+        write(".archicode.yaml", EVERY_KIND);
+
+        val out = succeeded("export", "calm");
+
+        val folder = dir.resolve("views-calm");
+        assertEquals("wrote " + folder + "\n", out);
+        val architecture = folder.resolve("architecture.json");
+        val text = Files.readString(architecture);
+        val mapper = new ObjectMapper();
+        assertEquals(
+            mapper.readTree(EVERY_KIND_AS_CALM).toPrettyString(),
+            mapper.readTree(text).toPrettyString(),
+            "the whole document, nodes and relationships sorted by unique-id"
+        );
+        assertTrue(text.endsWith("}\n") && !text.contains("\r"), "line feeds only");
+        new CalmTool().accept(architecture);
+    }
+
+    /** Copies a shipped workspace into the folder of the test. */
+    @SneakyThrows
+    private void copy(Path source) {
+        try (Stream<Path> paths = Files.walk(source)) {
+            for (val path : paths.filter(Files::isRegularFile).toList()) {
+                write(source.relativize(path).toString(), Files.readString(path));
+            }
+        }
+    }
+
+    /** The architecture written under this name in the default folder. */
+    @SneakyThrows
+    private JsonNode architecture(String name) {
+        return new ObjectMapper().readTree(dir.resolve("views-calm").resolve(name).toFile());
+    }
+
+    /** The nodes and the relationships of an architecture, each whole, after checking that no identifier is used twice. */
+    private static Set<JsonNode> entries(JsonNode architecture) {
+        val entries = new ArrayList<JsonNode>();
+        architecture.get("nodes").forEach(entries::add);
+        architecture.get("relationships").forEach(entries::add);
+        val identifiers = entries
+            .stream()
+            .map(entry -> entry.get("unique-id").asText())
+            .toList();
+        assertEquals(new HashSet<>(identifiers).size(), identifiers.size(), "used twice: " + identifiers);
+        return new HashSet<>(entries);
+    }
+
+    /** Each relationship of an architecture as the sort of its link and its two ends, the holder or the source first. */
+    private static List<String> links(JsonNode architecture) {
+        val links = new ArrayList<String>();
+        for (val relationship : architecture.get("relationships")) {
+            val identifier = relationship.get("unique-id").asText();
+            val sort = identifier.substring(0, identifier.indexOf(':'));
+            val type = relationship.get("relationship-type");
+            if (type.has("connects")) {
+                val connects = type.get("connects");
+                links.add(
+                    sort +
+                        " " +
+                        connects.get("source").get("node").asText() +
+                        " " +
+                        connects.get("destination").get("node").asText()
+                );
+            } else {
+                val held = type.elements().next();
+                links.add(sort + " " + held.get("container").asText() + " " + held.get("nodes").get(0).asText());
+            }
+        }
+        links.sort(null);
+        return links;
+    }
+
+    @Test
+    void shouldWriteOneArchitectureForEveryPlateau() {
+        copy(Path.of("src/test/resources/brightcart/layered"));
+        // neither of the two may take anything away: a plateau chosen by default, and a facet that removes elements
+        val settings = files().get(".archicode.yaml");
+        val changed = settings.replace("settings:\n", "settings:\n  current: \"inhouse\"\n").replace(
+            "    customs:\n",
+            """
+                customs:
+                  - name: "no-customer"
+                    actions:
+                      - operator: REMOVE
+                        json-path: "$.application..elements[?(@.id == 'customer')]"
+            """
+        );
+        assertTrue(changed.contains("current: \"inhouse\"") && changed.contains("no-customer"), changed);
+        write(".archicode.yaml", changed);
+        val written = files();
+
+        assertEquals("wrote " + dir.resolve("views-calm") + "\n", succeeded("export", "calm"));
+
+        val after = files();
+        written.forEach((file, bytes) -> assertEquals(bytes, after.remove(file), file));
+        val plateaus = List.of("baseline", "inhouse", "marketplace", "saas");
+        assertEquals(
+            plateaus
+                .stream()
+                .map(plateau -> "views-calm/" + plateau + ".architecture.json")
+                .toList(),
+            List.copyOf(after.keySet())
+        );
+        for (val plateau : plateaus) {
+            val graph = GetGraphQuery.buildGraph(
+                workspaceFactory.create(dir.resolve(".archicode.yaml"), null, plateau)
+            );
+            val nodes = new TreeSet<String>();
+            val links = new ArrayList<String>();
+            for (val entry : graph.getElements()) {
+                val layer = entry.getLayer().name().toLowerCase(Locale.ROOT) + ":";
+                val node = layer + entry.getReference();
+                nodes.add(node);
+                if (entry.getReference().contains(".")) {
+                    links.add("composed-of " + node.substring(0, node.lastIndexOf('.')) + " " + node);
+                }
+                if (NodeKinds.usesElements(entry.getElement().getKind())) {
+                    entry
+                        .getElement()
+                        .getUses()
+                        .forEach(used -> links.add("uses " + node + " " + layer + used));
+                }
+            }
+            for (val relationship : graph.getRelationships()) {
+                val layer = relationship.getLayer().name().toLowerCase(Locale.ROOT) + ":";
+                links.add(
+                    "relationship " +
+                        layer +
+                        relationship.getSource() +
+                        " " +
+                        layer +
+                        relationship.getRelationship().getDestination()
+                );
+            }
+            for (val deployment : graph.getDeployments()) {
+                links.add(
+                    "deployed-in technology:" + deployment.getNode() + " application:" + deployment.getApplication()
+                );
+            }
+            links.sort(null);
+
+            val architecture = architecture(plateau + ".architecture.json");
+            entries(architecture);
+            val identifiers = new TreeSet<String>();
+            architecture.get("nodes").forEach(node -> identifiers.add(node.get("unique-id").asText()));
+            assertEquals(nodes, identifiers, plateau);
+            assertTrue(identifiers.contains("application:customer"), "no facet is applied: " + plateau);
+            assertEquals(links, links(architecture), plateau);
+            new CalmTool().accept(dir.resolve("views-calm/" + plateau + ".architecture.json"));
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldMakeTheSameIdentifiersWhateverElseIsThere() {
+        // the ids of the four elements would confuse two links whose ends are joined with `>`
+        val odd = List.of(
+            "- { kind: system, id: a, relationships: [{ destination: \"b>application:c\" }] }",
+            "- { kind: system, id: \"a>application:b\", relationships: [{ destination: c }] }",
+            "- { kind: system, id: \"b>application:c\" }",
+            "- { kind: system, id: c }"
+        );
+        val header = "header: { kind: \"archicode.morin.io/system\", version: \"1\" }\n";
+        write(".archicode.yaml", "application:\n  elements:\n    " + String.join("\n    ", odd) + "\n");
+        val first = write(
+            "manifests/shop.yaml",
+            header +
+                """
+                content:
+                  id: shop
+                  elements:
+                    - kind: container
+                      id: web
+                      relationships:
+                        - { destination: shop.api, qualifiers: ["a,b"] }
+                        - { destination: shop.api, qualifiers: [a, b] }
+                        - { destination: shop.api, tags: { zone: public, tier: front } }
+                        - { destination: shop.api, label: "" }
+                        - { destination: shop.api }
+                    - kind: container
+                      id: api
+                """
+        );
+        succeeded("export", "calm");
+        val alone = architecture("architecture.json");
+        assertEquals(7, alone.get("nodes").size(), alone.toString());
+        // two nestings, the two links of the odd ids, and four from web to api: an empty label is no label
+        assertEquals(8, alone.get("relationships").size(), alone.toString());
+
+        // the same things, in other files and in another order, among others; then one plateau more
+        val reversed = new ArrayList<>(odd);
+        Collections.reverse(reversed);
+        write(".archicode.yaml", "application:\n  elements:\n    " + String.join("\n    ", reversed) + "\n");
+        Files.delete(first);
+        write(
+            "manifests/z-store.yaml",
+            header +
+                """
+                content:
+                  id: shop
+                  elements:
+                    - kind: container
+                      id: api
+                    - kind: container
+                      id: web
+                      relationships:
+                        - { destination: shop.api }
+                        - { destination: shop.api, tags: { tier: front, zone: public } }
+                        - { destination: shop.api, qualifiers: [b, a] }
+                        - { destination: shop.api, qualifiers: ["a,b"] }
+                """
+        );
+        // `bank.api` is the twin of `shop.api`: nothing but its holder tells them apart
+        write(
+            "manifests/bank.yaml",
+            header +
+                """
+                content:
+                  id: bank
+                  relationships: [{ destination: shop }]
+                  elements: [{ kind: container, id: api }]
+                """
+        );
+        write(
+            "manifests/later.yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", plateau: next }
+            content:
+              id: later
+              relationships: [{ destination: bank }]
+            """
+        );
+        succeeded("export", "calm");
+
+        val baseline = entries(architecture("baseline.architecture.json"));
+        val next = entries(architecture("next.architecture.json"));
+        assertTrue(baseline.containsAll(entries(alone)), baseline.toString());
+        assertEquals(entries(alone).size() + 4, baseline.size(), "bank, bank.api and their two links");
+        assertTrue(next.containsAll(baseline), next.toString());
+        assertEquals(baseline.size() + 2, next.size(), "later and its link");
+
+        // a plateau with a patch writes its elements and reads them back: a tag with no value comes back, and the link
+        // that has it is not taken for the one that differs by that tag only
+        write(
+            "manifests/tagged.yaml",
+            header +
+                """
+                content:
+                  id: tagged
+                  relationships:
+                    - { destination: bank, tags: { critical: , zone: "" } }
+                    - { destination: bank, tags: { zone: "" } }
+                """
+        );
+        write(
+            "manifests/next.yaml",
+            """
+            header: { kind: "archicode.morin.io/plateau", version: "1" }
+            content: { id: next, patches: [{ operator: SET, target: bank, field: name, value: Bank }] }
+            """
+        );
+        succeeded("export", "calm");
+
+        val unpatched = architecture("baseline.architecture.json");
+        val patched = architecture("next.architecture.json");
+        assertTrue(patched.toString().contains("\"name\":\"Bank\""), "the patch is applied: " + patched);
+        assertEquals(2, taggedLinks(unpatched).size(), unpatched.toString());
+        assertEquals(taggedLinks(unpatched), taggedLinks(patched));
+    }
+
+    /** The relationships that start at {@code tagged}, each whole. */
+    private static List<JsonNode> taggedLinks(JsonNode architecture) {
+        val links = new ArrayList<JsonNode>();
+        for (val relationship : architecture.get("relationships")) {
+            if (relationship.get("unique-id").asText().startsWith("relationship:[\"application:tagged\"")) {
+                links.add(relationship);
+            }
+        }
+        return links;
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldNameCalm14InEveryDocumentAndInItsHelp() {
+        write(".archicode.yaml", "");
+        write(
+            "manifests/shop.yaml",
+            "header: { kind: \"archicode.morin.io/system\", version: \"1\" }\ncontent: { id: shop }\n"
+        );
+        succeeded("export", "calm");
+        write(
+            "manifests/bank.yaml",
+            "header: { kind: \"archicode.morin.io/system\", version: \"1\", plateau: next }\ncontent: { id: bank }\n"
+        );
+        succeeded("export", "calm");
+
+        // the file of the first run, with no plateau, stays beside those of the two plateaus
+        val documents = List.of("architecture.json", "baseline.architecture.json", "next.architecture.json");
+        try (Stream<Path> paths = Files.list(dir.resolve("views-calm"))) {
+            assertEquals(
+                documents,
+                paths
+                    .map(path -> path.getFileName().toString())
+                    .sorted()
+                    .toList()
+            );
+        }
+        for (val document : documents) {
+            assertEquals(
+                "https://calm.finos.org/release/1.4/meta/calm.json",
+                architecture(document).path("$schema").asText(),
+                document
+            );
+        }
+
+        val help = succeeded("export", "calm", "--help").replaceAll("\\s+", " ");
+        assertTrue(help.contains("CALM 1.4 is the version aimed at"), help);
+    }
+
+    /** A manifest that declares the plateau {@code next}, with a name and a horizon that no architecture takes. */
+    private void writeNextPlateau() {
+        write(
+            "manifests/next.yaml",
+            """
+            header: { kind: "archicode.morin.io/plateau", version: "1" }
+            content: { id: next, name: Later, horizon: "2027-Q1" }
+            """
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldPutTheNameForAMissingDescriptionAndSayIt() {
+        // `shop` is a reference of both layers; `crm` lacks a name only; `mail` is in one plateau, the others in two
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - { kind: person, id: customer, relationships: [{ destination: shop }] }
+                - { kind: system, id: shop, name: Shop }
+                - { kind: system, id: bank, name: Bank, description: "" }
+                - { kind: system, id: crm, description: Keeps the customers }
+            technology:
+              elements:
+                - { kind: environment, id: shop }
+            """
+        );
+        writeNextPlateau();
+        write(
+            "manifests/mail.yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", plateau: next }
+            content: { id: mail }
+            """
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals(
+            """
+            warning: elements with no description, the name is written in its place: 5
+            warning: no description: application `bank`
+            warning: no description: application `customer`
+            warning: no description: application `mail`
+            warning: no description: application `shop`
+            warning: no description: technology `shop`
+            """,
+            result.err()
+        );
+        val mapper = new ObjectMapper();
+        val baseline = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "nodes": [
+            { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Bank" },
+            { "unique-id": "application:crm", "node-type": "system", "name": "crm", "description": "Keeps the customers" },
+            { "unique-id": "application:customer", "node-type": "person", "name": "customer", "description": "customer" },
+            { "unique-id": "application:shop", "node-type": "system", "name": "Shop", "description": "Shop" },
+            { "unique-id": "technology:shop", "node-type": "environment", "name": "shop", "description": "shop" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "relationship:[\\"application:customer\\",\\"application:shop\\",null,[],{}]",
+              "relationship-type": {
+                "connects": { "source": { "node": "application:customer" }, "destination": { "node": "application:shop" } }
+              }
+            }
+          ]
+        }
+        """;
+        val next = baseline.replace(
+            "{ \"unique-id\": \"application:shop\"",
+            """
+            { "unique-id": "application:mail", "node-type": "system", "name": "mail", "description": "mail" },
+            { "unique-id": "application:shop\""""
+        );
+        assertEquals(mapper.readTree(baseline), architecture("baseline.architecture.json"));
+        assertEquals(mapper.readTree(next), architecture("next.architecture.json"));
+    }
+
+    @Test
+    void shouldGiveTheKindToAnActorThatHoldsAndSayIt() {
+        // `desk` and `kiosk` hold in both plateaus, `stall` in `next` only, `clerk` in none
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: desk
+                  type: actor
+                  description: Sells
+                  elements: [{ kind: container, id: till, description: Counts }]
+                - { kind: system, id: stall, type: actor, description: Waits }
+                - { kind: person, id: clerk, type: actor, description: Serves }
+            technology:
+              elements:
+                - kind: environment
+                  id: prod
+                  description: Live
+                  elements:
+                    - { kind: node, id: kiosk, type: actor, description: Stands, applications: [desk.till] }
+            """
+        );
+        writeNextPlateau();
+        write(
+            "manifests/queue.yaml",
+            """
+            header: { kind: "archicode.morin.io/container", version: "1", parent: stall, plateau: next }
+            content: { id: queue, description: Queues }
+            """
+        );
+
+        val result = result("export", "calm");
+
+        assertEquals(
+            """
+            warning: the type `actor` of application `desk` is written `system`: CALM lets no actor hold or host
+            warning: the type `actor` of application `stall` is written `system`: CALM lets no actor hold or host
+            warning: the type `actor` of technology `prod.kiosk` is written `node`: CALM lets no actor hold or host
+            """,
+            result.err()
+        );
+        val baseline = new LinkedHashMap<>(
+            Map.of(
+                "application:clerk",
+                "actor",
+                "application:desk",
+                "system",
+                "application:desk.till",
+                "container",
+                "application:stall",
+                "actor",
+                "technology:prod",
+                "environment",
+                "technology:prod.kiosk",
+                "node"
+            )
+        );
+        assertEquals(baseline, nodeTypes(architecture("baseline.architecture.json")));
+        val next = new LinkedHashMap<>(baseline);
+        next.put("application:stall", "system");
+        next.put("application:stall.queue", "container");
+        assertEquals(next, nodeTypes(architecture("next.architecture.json")));
+        new CalmTool().accept(dir.resolve("views-calm/baseline.architecture.json"));
+        new CalmTool().accept(dir.resolve("views-calm/next.architecture.json"));
+    }
+
+    /** The node type of each node, by its identifier. */
+    private static Map<String, String> nodeTypes(JsonNode architecture) {
+        val types = new LinkedHashMap<String, String>();
+        architecture
+            .get("nodes")
+            .forEach(node -> types.put(node.get("unique-id").asText(), node.get("node-type").asText()));
+        return types;
+    }
+
+    /** Runs the export on the workspace of the folder, expecting it to refuse, and returns the error output. */
+    private String refused() {
+        val result = CliHarness.run(
+            factory,
+            errorOutput,
+            "-w",
+            dir.resolve(".archicode.yaml").toString(),
+            "export",
+            "calm"
+        );
+        assertEquals(1, result.exit(), result.err());
+        assertEquals("", result.out());
+        assertFalse(Files.exists(dir.resolve("views-calm")), "no file of any plateau is written");
+        return result.err();
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteNothingWhenALinkLeadsNowhere() {
+        // in .archicode.yaml, which the sentences name no file for
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - { kind: system, id: shop, relationships: [{ destination: nowhere }] }
+            """
+        );
+        assertEquals(
+            "error: `shop` has a relationship towards `nowhere`, which does not exist, at `relationships[0].destination`\n",
+            refused()
+        );
+
+        // without plateaus, the load reads neither a `uses` nor a hosted application: all are told, one line each
+        write(".archicode.yaml", "");
+        write(
+            "manifests/prod.yaml",
+            """
+            header: { kind: "archicode.morin.io/environment", version: "1" }
+            content:
+              id: prod
+              uses: [gone]
+              elements: [{ kind: node, id: vm, applications: [lost] }]
+            """
+        );
+        assertEquals(
+            """
+            error: `prod` uses `gone`, which does not exist, in `manifests/prod.yaml` at `uses[0]`
+            error: `prod.vm` hosts `lost`, which does not exist, in `manifests/prod.yaml` at `applications[0]`
+            """,
+            refused()
+        );
+
+        // in one plateau only, read after the baseline, which is whole
+        Files.delete(dir.resolve("manifests/prod.yaml"));
+        writeNextPlateau();
+        val header = "header: { kind: \"archicode.morin.io/environment\", version: \"1\", plateau: next }\n";
+        for (val link : List.of(
+            Map.entry(
+                "relationships: [{ destination: gone }]",
+                "has a relationship towards `gone`, which does not exist, in `manifests/prod.yaml` at " +
+                    "`relationships[0].destination`"
+            ),
+            Map.entry("uses: [gone]", "uses `gone`, which does not exist, in `manifests/prod.yaml` at `uses[0]`"),
+            Map.entry(
+                "elements: [{ kind: node, id: vm, applications: [gone] }]",
+                "hosts `gone`, which does not exist, in `manifests/prod.yaml` at `applications[0]`"
+            )
+        )) {
+            write("manifests/prod.yaml", header + "content: { id: prod, " + link.getKey() + " }\n");
+            val holder = link.getValue().startsWith("hosts") ? "prod.vm" : "prod";
+            assertEquals("error: in the plateau `next`, `" + holder + "` " + link.getValue() + "\n", refused());
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldRefuseAnElementWithAnEmptyId() {
+        write(".archicode.yaml", "");
+        write(
+            "manifests/shop.yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1" }
+            content:
+              id: shop
+              elements: [{ kind: container, id: "" }]
+            """
+        );
+        assertEquals(
+            "error: an element of the application layer has an empty `id`, in `manifests/shop.yaml`: write one\n",
+            refused()
+        );
+
+        // no file is told for an element of .archicode.yaml; the empty id is told before the link towards nothing
+        write(".archicode.yaml", "technology:\n  elements:\n    - { kind: environment, id: \"\", uses: [gone] }\n");
+        Files.delete(dir.resolve("manifests/shop.yaml"));
+        assertEquals("error: an element of the technology layer has an empty `id`: write one\n", refused());
+
+        // in a plateau read after the baseline, which is whole
+        write(".archicode.yaml", "");
+        writeNextPlateau();
+        write(
+            "manifests/shop.yaml",
+            "header: { kind: \"archicode.morin.io/system\", version: \"1\", plateau: next }\ncontent: { id: \"\" }\n"
+        );
+        assertEquals("error: an element of the application layer has an empty `id`: write one\n", refused());
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldLeaveTheWorkspaceAsItWas() {
+        write(
+            "shop.yaml",
+            """
+            header:
+              kind: "archicode.morin.io/system"
+              version: "1"
+            content:
+              id: "shop"
+            """
+        );
+        // the default views folder, then three ways to name the folder of the workspace itself
+        for (val views : List.of("views", ".", "./", "")) {
+            write(
+                ".archicode.yaml",
+                "settings:\n  views:\n    path: \"%s\"\n  manifests:\n    paths: [\"./**\"]\n".formatted(views)
+            );
+            val written = files();
+            val graph = succeeded("query", "graph");
+
+            succeeded("export", "calm");
+            succeeded("export", "calm");
+
+            assertEquals(graph, succeeded("query", "graph"), views);
+            val after = files();
+            val document = ("views".equals(views) ? "views-calm" : ".-calm") + "/architecture.json";
+            assertTrue(after.remove(document) != null, views + ": " + after.keySet());
+            assertEquals(written, after, views);
+            Files.delete(dir.resolve(document));
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteTheFilesInTheFolderOfTheOutputOption() {
+        write(".archicode.yaml", EVERY_KIND);
+        write("out/calm/architecture.json", "of an earlier run");
+        write("out/calm/removed.architecture.json", "of a plateau that is gone");
+
+        assertEquals("wrote " + dir.resolve("out/calm") + "\n", succeeded("export", "calm", "-o", "out/calm"));
+        assertEquals("wrote " + elsewhere + "\n", succeeded("export", "calm", "--output", elsewhere.toString()));
+
+        val relative = Files.readString(dir.resolve("out/calm/architecture.json"));
+        assertTrue(relative.contains("\"application:customer\""), relative);
+        assertEquals(relative, Files.readString(elsewhere.resolve("architecture.json")));
+        assertEquals("of a plateau that is gone", Files.readString(dir.resolve("out/calm/removed.architecture.json")));
+        assertFalse(Files.exists(dir.resolve("views-calm")));
+
+        val help = succeeded("export", "calm", "--help").replaceAll("\\s+", " ");
+        assertTrue(help.contains("`settings.manifests.paths`"), help);
+        assertTrue(help.contains("`/**` manifests path and not a views folder, is read as manifests."), help);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldBeListedInTheGuideAndTheManual() {
+        val guide = succeeded("guide");
+        assertTrue(guide.contains("- `archicode export calm`: "), guide);
+        val size = guide.getBytes(StandardCharsets.UTF_8).length;
+        assertTrue(size <= GuideTest.BUDGET, "the guide is " + size + " bytes, the budget " + GuideTest.BUDGET);
+
+        val manual = Files.readString(Path.of("src/doc/README.adoc"));
+        assertTrue(manual.contains("[[export-calm]]"), "the manual has a section on the export");
+        assertTrue(manual.contains("\n.archicode export calm\n"), "the command reference lists the command");
+    }
+
+    /**
+     * The workspace files the repository ships, each by its path, with the file to give to {@code -w} in a copy of its
+     * whole folder, since manifests are beside it. A file the manual includes under another name is alone in its folder,
+     * as the {@code .archicode.yaml}; the workspace that {@code init} writes comes last.
+     */
+    @SneakyThrows
+    private Map<String, Path> shippedWorkspaces() {
+        val sources = new TreeSet<String>();
+        for (val root : List.of("docs/architecture", "src/doc/examples", "src/test/resources", "src/test/workspaces")) {
+            try (Stream<Path> paths = Files.walk(Path.of(root))) {
+                paths
+                    .map(path -> path.toString().replace('\\', '/'))
+                    .filter(path ->
+                        "src/test/workspaces".equals(root)
+                            ? path.endsWith(".yaml") && Path.of(path).getParent().equals(Path.of(root))
+                            : path.endsWith(".archicode.yaml")
+                    )
+                    .forEach(sources::add);
+            }
+        }
+        val workspaces = new LinkedHashMap<String, Path>();
+        for (val source : sources) {
+            val copy = dir.resolve("shipped/" + workspaces.size());
+            TestFolders.copyTree(Path.of(source).getParent(), copy);
+            workspaces.put(source, copy.resolve(Path.of(source).getFileName()));
+        }
+        for (val source : ShippedFilesTest.workspaceFilesUnderAnotherName()) {
+            val alone = "alone/" + workspaces.size() + "/.archicode.yaml";
+            workspaces.put(source + " (alone)", write(alone, Files.readString(Path.of(source))));
+        }
+        val init = CliHarness.run(factory, errorOutput, "init", dir.resolve("init").toString());
+        assertEquals(0, init.exit(), init.err());
+        workspaces.put("archicode init", dir.resolve("init/.archicode.yaml"));
+        return workspaces;
+    }
+
+    /** What a workspace can hold that CALM could refuse, each case as a workspace of its own. */
+    private Map<String, Path> hardWorkspaces() {
+        val workspaces = new LinkedHashMap<String, Path>();
+        // no name, no description, empty texts, `shop` in both layers, links told apart by qualifiers or tags only,
+        // and `lonely`, which no link touches
+        workspaces.put(
+            "texts",
+            write(
+                "texts/.archicode.yaml",
+                """
+                application:
+                  elements:
+                    - kind: system
+                      id: shop
+                      relationships:
+                        - { destination: bank, label: "" }
+                        - { destination: bank, qualifiers: [""] }
+                        - { destination: bank, qualifiers: [https] }
+                        - { destination: bank, qualifiers: [amqp] }
+                        - { destination: bank, tags: { "": nameless } }
+                        - { destination: bank, tags: { zone: "" } }
+                        - { destination: bank, tags: { zone: public } }
+                    - { kind: system, id: bank, name: "", description: "", type: "" }
+                    - { kind: system, id: lonely }
+                technology:
+                  elements:
+                    - { kind: environment, id: shop }
+                """
+            )
+        );
+        workspaces.put(
+            "no link",
+            write("no-link/.archicode.yaml", "application:\n  elements:\n    - { kind: system, id: shop }\n")
+        );
+        workspaces.put("no element", write("no-element/.archicode.yaml", ""));
+        workspaces.put(
+            "a fork",
+            write(
+                "fork/.archicode.yaml",
+                """
+                application:
+                  elements:
+                    - { kind: system, id: desk, type: actor, elements: [{ kind: container, id: till }] }
+                """
+            )
+        );
+        // two plateaus over the baseline, each with a horizon that is no date
+        for (val plateau : List.of(Map.entry("next", "2027-Q1"), Map.entry("other", "some day"))) {
+            write(
+                "fork/manifests/" + plateau.getKey() + ".yaml",
+                """
+                header: { kind: "archicode.morin.io/plateau", version: "1" }
+                content: { id: %s, horizon: "%s" }
+                """.formatted(plateau.getKey(), plateau.getValue())
+            );
+        }
+        workspaces.put(
+            "a uses towards nothing",
+            write(
+                "uses/.archicode.yaml",
+                "technology:\n  elements:\n    - { kind: environment, id: prod, uses: [gone] }\n"
+            )
+        );
+        return workspaces;
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteOnlyWhatTheOfficialToolAccepts() {
+        val shipped = shippedWorkspaces();
+        assertEquals(SHIPPED, List.copyOf(shipped.keySet()), "the shipped workspace files that are checked");
+        val workspaces = new LinkedHashMap<>(shipped);
+        workspaces.putAll(hardWorkspaces());
+
+        val refused = new TreeMap<String, String>();
+        val written = new LinkedHashMap<String, List<Path>>();
+        for (val workspace : workspaces.entrySet()) {
+            val folder = workspace.getValue().getParent();
+            val before = files(folder);
+            val result = CliHarness.run(factory, errorOutput, "-w", workspace.getValue().toString(), "export", "calm");
+            if (result.exit() == 0) {
+                try (Stream<Path> documents = Files.list(Path.of(result.out().substring("wrote ".length()).strip()))) {
+                    written.put(workspace.getKey(), documents.sorted().toList());
+                }
+                assertFalse(written.get(workspace.getKey()).isEmpty(), workspace.getKey());
+            } else {
+                assertEquals(1, result.exit(), workspace.getKey() + ": " + result.err());
+                assertEquals(before, files(folder), "nothing is written: " + workspace.getKey());
+                refused.put(workspace.getKey(), result.err());
+            }
+        }
+        assertEquals(REFUSED, refused);
+        // the hard cases are what they say: no link of `texts` is lost, and the fork has its three plateaus
+        val texts = new ObjectMapper().readTree(written.get("texts").get(0).toFile());
+        assertEquals(7, texts.get("relationships").size(), texts.toString());
+        assertEquals(
+            List.of("baseline.architecture.json", "next.architecture.json", "other.architecture.json"),
+            written
+                .get("a fork")
+                .stream()
+                .map(document -> document.getFileName().toString())
+                .toList()
+        );
+
+        // the judgement depends on the text only, so each text is judged once; a call takes one file
+        val documents = new LinkedHashMap<String, Map.Entry<String, Path>>();
+        for (val workspace : written.entrySet()) {
+            for (val document : workspace.getValue()) {
+                documents.putIfAbsent(Files.readString(document), Map.entry(workspace.getKey(), document));
+            }
+        }
+        val tool = new CalmTool();
+        val errors = documents
+            .values()
+            .parallelStream()
+            .map(document -> {
+                try {
+                    tool.accept(document.getValue());
+                    return null;
+                } catch (AssertionError e) {
+                    return document.getKey() + ", " + document.getValue().getFileName() + ": " + e.getMessage();
+                }
+            })
+            .filter(Objects::nonNull)
+            .toList();
+        assertEquals(List.of(), errors);
+    }
+
+    @Test
+    void shouldBeRefusedByTheOfficialToolWhenADocumentIsWrong() {
+        val tool = new CalmTool();
+        tool.accept(write("accepted.json", ACCEPTED));
+
+        val wrong = ACCEPTED.replace(", \"description\": \"Pays\"", "");
+        assertNotEquals(ACCEPTED, wrong);
+        val architecture = write("wrong.json", wrong);
+        val refusal = assertThrows(AssertionError.class, () -> tool.accept(architecture));
+        assertTrue(refusal.getMessage().contains("must have required property 'description'"), refusal.getMessage());
+    }
+
+    @Test
+    void shouldFailInCiWhenTheOfficialToolIsMissing() {
+        val tool = new CalmTool(dir.resolve("index.js"));
+        val architecture = write("accepted.json", ACCEPTED);
+        val failure = assertThrows(AssertionError.class, () -> tool.accept(architecture));
+        assertTrue(failure.getMessage().contains("run `npm ci`"), failure.getMessage());
+    }
+}

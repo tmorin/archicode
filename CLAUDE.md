@@ -59,7 +59,7 @@ This project builds and runs on Java 25 — `.sdkmanrc`, `pom.xml` (`maven.compi
 
 ## Architecture
 
-Entry point is a Picocli `@TopCommand` (`cli/ArchiCode.java`; `-V`/`--version` is its alone and prints the one line `archicode <version>` through `cli/VersionProvider`, which reads `quarkus.application.version`, the `<version>` of the `pom.xml` fixed by the Quarkus build, so the jar, the image and the native runner each tell what they were built from, with nothing to read at run time and no resource to add to `quarkus.native.resources.includes`; exit 0, no workspace loaded; the usage of every other command is unchanged) with the subcommand groups `ViewsGroup`, `QueryGroup`, `EditorGroup`, `PlateauGroup` and `StoriesGroup` and the command `DiffCommand`. Flow:
+Entry point is a Picocli `@TopCommand` (`cli/ArchiCode.java`; `-V`/`--version` is its alone and prints the one line `archicode <version>` through `cli/VersionProvider`, which reads `quarkus.application.version`, the `<version>` of the `pom.xml` fixed by the Quarkus build, so the jar, the image and the native runner each tell what they were built from, with nothing to read at run time and no resource to add to `quarkus.native.resources.includes`; exit 0, no workspace loaded; the usage of every other command is unchanged) with the subcommand groups `ViewsGroup`, `QueryGroup`, `EditorGroup`, `PlateauGroup`, `StoriesGroup` and `ExportGroup` and the command `DiffCommand`. Flow:
 
 ```
 .archicode.yaml --> workspace/WorkspaceFactory --> manifest/ManifestParser
