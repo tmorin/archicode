@@ -3,7 +3,7 @@
 
 **Left out of the need:** X1, Reading CALM back into ArchiCode; X2, A shared catalogue, an engine of rules and a site of documentation; X3, Points of access (CALM interfaces) and links to decisions and rules (CALM adrs and controls); X4, ArchiCode writes no CALM rule or pattern and runs no CALM check for the architect: the architect runs the official tool on the files; X5, Getting the CALM documents from the editor page.
 
-Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commit of one run.
+Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commits of 2 runs.
 
 ## What was asked
 
@@ -21,12 +21,12 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldWriteOnlyWhatTheOfficialToolAccepts`
   - before: false: nothing is written, and a field by field copy of a valid workspace is refused (E22, E23); no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K3 yes, K4 yes, K5 yes, K6 yes, K11 yes, K12 yes, K13 yes
-  - promised by r02, not started
+  - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K17 yes, K18 yes, K20 yes, K23 yes
 - C3, **not looked at yet**. For a workspace with plateaus, one run gives an architecture for every plateau, forks included, and a CALM timeline that names each plateau once, with the plateau it overrides as its predecessor and its own architecture as its details
   - asked by: N3 “The official tool of CALM accepts without error what ArchiCode gives it, for all that a workspace can hold, the steps in time included.”; and comes from E11, E12, E13, E14, D9
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldGiveEveryPlateauAndTheirTreeAsATimeline`
   - before: false: no command writes a timeline, and a command reads one plateau at a time; no such test; not yet, the script saw no test of this name pass
-  - promised by r02, not started
+  - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K19 yes, K21 yes, K22 yes, K23 yes
 - C4, **not looked at yet**. For a workspace that sets every key the program reads from the manifests and the workspace file, `settings.node-types` and the other keys a printed schema hides included, each value is in the CALM documents as written or a `warning:` line says that its kind is left out or weakened, while a plain workspace from which nothing is lost or weakened gets no warning
   - asked by: N4 “What is weakened or lost on the way is always said, never passed over in silence.”; and comes from E2, E5, E17, E31, D3, D4
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldSayEveryThingItLeavesOutOrWeakens`
@@ -37,7 +37,7 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldPutTheNameForAMissingDescriptionAndSayIt`
   - before: false: nothing is written; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K7 yes
-  - promised by r02, not started
+  - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K19 yes, K20 yes, K22 yes
 - C6, **not looked at yet**. No identifier is used twice in a document, and an element or a link keeps its identifier from one run to the next and from one plateau to another where it is unchanged, whatever the order of the files and declarations and whatever other elements or links are added
   - asked by: N6 “The identifier of a link is always made in the same way.”; and comes from E8, E9, E10, D7
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldMakeTheSameIdentifiersWhateverElseIsThere`
@@ -48,7 +48,7 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldNameCalm14InEveryDocumentAndInItsHelp`
   - before: false: no document and no help speak of CALM; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K9 yes, K15 yes
-  - promised by r02, not started
+  - promised by [r02](runs/r02/result.md), done: K16 yes, K19 yes, K22 yes
 - C8, **not looked at yet**. CI runs the official tool, at one pinned version, on what ArchiCode writes for every pull request that can alter it and for every push to main, and a missing tool fails the run there instead of skipping the check
   - asked by: N8 “All this is tested at each change of ArchiCode.”; and comes from E16, E27, E28, D10
   - to be seen by the test `src/test/javascript/ci-workflow.test.js › the official CALM tool checks every change that can alter what ArchiCode writes`
@@ -58,7 +58,7 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
   - asked by: N1 “An architect who describes a system in ArchiCode must be able to have it checked by the tools of CALM, without describing anything twice.”; N3 “The official tool of CALM accepts without error what ArchiCode gives it, for all that a workspace can hold, the steps in time included.”; N8 “All this is tested at each change of ArchiCode.”; and comes from E29
   - to be seen by the test `src/test/java/io/morin/archicode/it/CalmExportIT.java › shouldWriteCalmFromThePackagedProgram`
   - before: false: the program writes no CALM; no such test; not yet, the script saw no test of this name pass
-  - promised by r02, not started
+  - promised by [r02](runs/r02/result.md), done: K24 yes
 - C10, **not looked at yet**. After the documents are written twice at their default place, in a workspace whose manifests are read recursively from its own folder, the workspace loads and answers as before and no file of the author has changed
   - asked by: N2 “ArchiCode stays the place where the model is written, seen and told; CALM stays the one that holds the rules and checks them.”; and comes from E24, D11
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldLeaveTheWorkspaceAsItWas`
@@ -67,7 +67,7 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
 
 ## Time of the tests
 
-All the tests: 9 min 26 s now; 18 names more.
+All the tests: 9 min 11 s now; 23 names more.
 
 ## Why it was so when the work began
 
@@ -91,7 +91,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - for C1, C2, C5, C6, C7, C8, C10
   - full: a new command and a format of data, more than five files, and third-party code that CI installs and runs (every Maven build runs `npm ci`, the publishing ones included, if the tool joins the npm dependencies)
 - r02. For a workspace with plateaus, the same command also writes a CALM 1.4 timeline: each plateau once, with the plateau it overrides as its predecessor (alternative futures where the tree forks) and its own architecture as its details. A horizon that is not a date is never given as one: it is kept as text where CALM takes it, and said. A plateau with no description gets its name, else its identifier, and a warning names it. A workspace with no plateau still gives no timeline. The official tool accepts the timeline, and each architecture is still validated on its own, since validating a timeline does not check them. The packaged program (the jar, and the native binary in CI) writes all these documents for a shipped workspace with plateaus.
-  - Not started.
+  - Done. See [r02](runs/r02/result.md).
+  - its commit: feat: give the plateaus of a workspace as a CALM timeline
   - for C2, C3, C5, C7, C9
   - full: a format of data (the timeline), and how the official tool takes a tree that forks was not tried
   - after r01: the timeline points to the architectures r01 writes, and is added to its command and to its check by the official tool
@@ -124,6 +125,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - F3, noted: r01's line asks for no error on 'each hard case of C2' without listing them, and a run receives its line alone. The rest of the line does not mention an empty text, one reference used in both layers, or two links that differ only by qualifiers or tags. A run that does not also get C2 could leave these untested, although the official tool refuses them (E5, E8, E23). Right when the line lists the cases. (r01, 'for each hard case of C2')
   - F4, noted: The only workspace that sets every key is built in r03, and r03's line does not say that the official tool must accept what is written for it. r03 may also add free metadata to the documents, where one empty string is an error (E5). r01's walk would check it only if it is shipped as a workspace file under `src/test/resources`; built in a temporary folder by the C4 test, it is never shown to the tool, and 'all that a workspace can hold' (N3) goes unverified. Right when r03's line says its all-keys workspace is shipped there, or that its documents pass the official tool. (r03, text and `src/test/resources/calm/**`)
 - [r01](runs/r01/result.md): 6 not acted on, told on its page
+- [r02](runs/r02/result.md): 1 not acted on, told on its page
 
 ## Chosen without you, not confirmed
 
@@ -175,6 +177,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - set aside: O3, a converter beside the program
   - set aside: the mapping as a new entry point of the Rust kernel: the editor gives no CALM document (X5), so no second host needs it
 - [r01](runs/r01/result.md): 9 in [needs](runs/r01/needs.md), 23 in [design](runs/r01/design.md)
+- [r02](runs/r02/result.md): 7 in [needs](runs/r02/needs.md), 12 in [design](runs/r02/design.md)
 
 ## Left out of the need, and why
 
@@ -196,6 +199,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r01](runs/r01/result.md), The notes for agents do not get the export: The design asks for a section on the export in `src/main/java/io/morin/archicode/CLAUDE.md`, and `src/test/CLAUDE.md` would also lack the official tool that the tests now need. No task holds them: a task may not change a file that sets up an agent.
 - [r01](runs/r01/result.md), The model of ArchiCode is at its limit: `docs/architecture` has 49 elements and `ArchitectureModelTest` and `architecture-model.test.js` allow 50. The design asks for a container `export` and a component `export_calm`, which would make 51, so T2 adds the container only. Any later element needs the limit to be raised on purpose.
 - [r01](runs/r01/result.md), The commit subject was not compared with the history: `git log` was refused to this step. The subject follows the rule written in the root `CLAUDE.md` (Conventional Commits, no scope).
+- [r02](runs/r02/result.md), The model's description of the export is narrower than what it does: `docs/architecture/manifests/archicode.yaml` describes the container `export` as writing 'a CALM architecture'. After this run it writes one for each plateau and a timeline. No coupling changes, and the model is not among this run's files.
+- [r02](runs/r02/result.md), The model's description of the export is narrower than what it does: `docs/architecture/manifests/archicode.yaml` describes the container `export` as writing 'a CALM architecture'. It already writes one for each plateau, and after this run a timeline too. No coupling changes, and the model is not among this run's files.
 
 ## Not seen when the work began, and why
 
@@ -284,7 +289,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 
 ## Also
 
-- L27: 14880 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `jacoco-quarkus.exec`, `node_modules/.bin/acorn`, `node_modules/.bin/calm`…
+- L42: 14939 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `jacoco-quarkus.exec`, `node_modules/.bin/acorn`, `node_modules/.bin/calm`…
 
 ## Time and tokens
 
@@ -306,5 +311,6 @@ L: an agent. P: tests, run by the script.
 | L10 | review-roadmap | 2 min 19 s | 911,987 | 21,025 |
 
 - [r01](runs/r01/result.md): 170 min 36 s; 66,584,168 tokens read, 588,067 written
+- [r02](runs/r02/result.md): 57 min 14 s; 16,823,639 tokens read, 247,034 written
 
-In all: 210 min 41 s; 76,153,758 tokens read, 792,700 written. Cost: 25.626373 $. Limit: 66.00 $.
+In all: 267 min 54 s; 92,977,397 tokens read, 1,039,734 written. Cost: 33.209011 $. Limit: 66.00 $.

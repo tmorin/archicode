@@ -9,15 +9,20 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.NodeKinds;
 import io.morin.archicode.resource.element.application.Relationship;
+import io.morin.archicode.resource.plateau.PlateauTree;
 import io.morin.archicode.workspace.NodeTypes;
 import io.morin.archicode.workspace.Workspace;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -34,11 +39,21 @@ import lombok.val;
  * Nothing is invented: a missing name is the id and a missing description is that name. An actor that holds or hosts takes
  * its kind as node type, since CALM refuses such an actor. A missing description and such an actor are kept in the
  * {@link Findings}, for the author to be told.
+ * <p>
+ * The plateaus of a workspace also make a CALM 1.4 timeline: a moment for each, which names the plateau it overrides as
+ * its predecessor and the file of its architecture as its details. A horizon that is a date is the {@code valid-from} of
+ * its moment; any other is kept as text in its metadata, and no date is made up from it. What a moment lacks or weakens
+ * is kept in the {@link Findings} too.
  */
 @ApplicationScoped
 public class CalmMapper {
 
     static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
+
+    private static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
+
+    /** The only form of a date: {@link LocalDate#parse} alone also reads signed years of more than four digits. */
+    private static final Pattern DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
 
     private static final String APPLICATION = "application:";
     private static final String TECHNOLOGY = "technology:";
@@ -47,15 +62,22 @@ public class CalmMapper {
     private final JsonMapper json = JsonMapper.builder().build();
 
     /**
-     * What there is to tell the author about the elements, gathered over the architectures: each element once, under its
-     * identifier, which gives the order.
+     * What there is to tell the author. The elements are gathered over the architectures: each element once, under its
+     * identifier, which gives the order. The plateaus keep the order the timeline receives them in.
      *
-     * @param undescribed the elements with no description, each as its layer and reference
-     * @param actors      the sentences about the actors that are written as their kind
+     * @param undescribed         the elements with no description, each as its layer and reference
+     * @param actors              the sentences about the actors that are written as their kind
+     * @param undescribedPlateaus the plateaus with no description: all of them, since a plateau has no such key
+     * @param undatedPlateaus     the plateaus whose horizon is not a date
      */
-    record Findings(Map<String, String> undescribed, Map<String, String> actors) {
+    record Findings(
+        Map<String, String> undescribed,
+        Map<String, String> actors,
+        List<String> undescribedPlateaus,
+        List<String> undatedPlateaus
+    ) {
         Findings() {
-            this(new TreeMap<>(), new TreeMap<>());
+            this(new TreeMap<>(), new TreeMap<>(), new ArrayList<>(), new ArrayList<>());
         }
 
         /** The warnings, without {@code warning:} in front of them. */
@@ -66,6 +88,18 @@ public class CalmMapper {
                 undescribed.values().forEach(element -> sentences.add("no description: " + element));
             }
             sentences.addAll(actors.values());
+            if (!undescribedPlateaus.isEmpty()) {
+                sentences.add(
+                    "plateaus with no description, the name is written in its place: " + undescribedPlateaus.size()
+                );
+                undescribedPlateaus.forEach(plateau -> sentences.add("no description: plateau `" + plateau + "`"));
+            }
+            if (!undatedPlateaus.isEmpty()) {
+                sentences.add(
+                    "horizons that are not dates, kept as text in the metadata of their moment: " +
+                        undatedPlateaus.size()
+                );
+            }
             return sentences;
         }
     }
@@ -93,14 +127,87 @@ public class CalmMapper {
     }
 
     /**
-     * @param architecture the architecture
+     * The moments are in the order of the plateaus received, except that the official tool refuses a {@code valid-from}
+     * earlier than one listed before it, whatever the predecessors say: the dated plateaus, in the order of their dates,
+     * take in turn the places that dated plateaus hold. The tree is in the predecessors, so a moment may come before its
+     * predecessor.
+     *
+     * @param plateaus the plateaus of the workspace, in the order of {@code plateau list}
+     * @param findings receives what there is to tell about the plateaus, in the order received
+     * @return the timeline, whose details are beside it under the names of {@link #architectureFile}
+     */
+    ObjectNode toTimeline(@NonNull List<PlateauTree.Node> plateaus, @NonNull Findings findings) {
+        for (val plateau : plateaus) {
+            findings.undescribedPlateaus().add(plateau.id());
+            if (written(plateau.horizon()).isPresent() && !isDate(plateau.horizon())) {
+                findings.undatedPlateaus().add(plateau.id());
+            }
+        }
+
+        // the sort is stable: equal dates stay in the order received; `yyyy-mm-dd` sorts as the date does
+        val dated = plateaus
+            .stream()
+            .filter(plateau -> isDate(plateau.horizon()))
+            .sorted(Comparator.comparing(PlateauTree.Node::horizon))
+            .iterator();
+
+        val timeline = json.createObjectNode();
+        timeline.put("$schema", TIMELINE_SCHEMA);
+        val moments = timeline.putArray("moments");
+        for (val place : plateaus) {
+            val plateau = isDate(place.horizon()) ? dated.next() : place;
+            val name = written(plateau.name()).orElseGet(plateau::id);
+            val moment = moments
+                .addObject()
+                .put("unique-id", plateau.id())
+                .put("node-type", "moment")
+                .put("name", name)
+                .put("description", name);
+            moment.putObject("details").put("detailed-architecture", architectureFile(plateau.id()));
+            if (plateau.parent() != null) {
+                moment.put("predecessor", plateau.parent());
+            }
+            written(plateau.horizon()).ifPresent(horizon -> {
+                if (isDate(horizon)) {
+                    moment.put("valid-from", horizon);
+                } else {
+                    moment.putObject("metadata").put("horizon", horizon);
+                }
+            });
+        }
+        return timeline;
+    }
+
+    /** A day that exists, written {@code yyyy-mm-dd}: a year, a month, a quarter or a half is not a date. */
+    private static boolean isDate(String horizon) {
+        if (horizon == null || !DAY.matcher(horizon).matches()) {
+            return false;
+        }
+        try {
+            LocalDate.parse(horizon);
+            return true;
+        } catch (DateTimeParseException e) {
+            return false;
+        }
+    }
+
+    /**
+     * @param plateau the id of a plateau, or null for a workspace with none
+     * @return the name of the file of its architecture
+     */
+    static String architectureFile(String plateau) {
+        return plateau == null ? "architecture.json" : plateau + ".architecture.json";
+    }
+
+    /**
+     * @param document an architecture or a timeline
      * @return its text, indented, with line feeds on every system
      */
     @SneakyThrows
-    public String toText(@NonNull ObjectNode architecture) {
+    public String toText(@NonNull ObjectNode document) {
         val indenter = new DefaultIndenter("  ", "\n");
         val printer = new DefaultPrettyPrinter().withObjectIndenter(indenter).withArrayIndenter(indenter);
-        return json.writer(printer).writeValueAsString(architecture) + "\n";
+        return json.writer(printer).writeValueAsString(document) + "\n";
     }
 
     /** The node of an element, and the links the element is the start of. */

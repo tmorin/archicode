@@ -2604,15 +2604,23 @@ archicode export calm              # in the folder views-calm
 archicode export calm -o reports   # in another folder
 ----
 
-`archicode export calm` writes the workspace as https://calm.finos.org[CALM] architectures, for the tools of CALM to check: the model stays written in ArchiCode, and the rules stay in CALM. CALM 1.4 is the version aimed at, and every file names it in its `$schema`. The command prints `wrote <folder>`.
+`archicode export calm` writes the workspace as https://calm.finos.org[CALM] architectures, for the tools of CALM to check: the model stays written in ArchiCode, and the rules stay in CALM. CALM 1.4 is the version aimed at, and every file names it in its `$schema`. A workspace with plateaus also gets the CALM timeline of its plateaus, `timeline.json`. The command prints `wrote <folder>`.
 
-*What a file holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier. The `node-type` of a node is the `type` of the element, else its kind.
+*What an architecture holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier. The `node-type` of a node is the `type` of the element, else its kind.
 
-*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0; an element is named by its layer and reference, once whatever the number of plateaus. When elements have no description, one line gives their number, then one line names each of them; an element that only lacks a name is not listed, and a relationship with no label gets no text. CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does, and a line names it.
+*What the timeline holds.* `timeline.json` has one moment for each plateau, those that only headers name included. A moment has the `id` of the plateau as `unique-id`, `moment` as `node-type`, the name of the plateau, else its `id`, as `name` and as `description`, and the file name of the architecture of the plateau as its details (`details.detailed-architecture`), so the folder can be moved as a whole. The plateau it overrides is its `predecessor`; `baseline` has none, and two moments with the same predecessor are alternative futures. A workspace whose only plateau is a written `baseline` has a timeline of one moment; a workspace with no plateau has no timeline. No `current-moment` and no `decision-status` is written, since the workspace says neither: the official tool warns that no current moment is set, which is not an error.
+
+The moments are in the order of `plateau list` (a plateau, then what overrides it, siblings by `id`), except that the dated ones take, among the places they hold in that order, the order of their dates, equal dates staying as they were. CALM refuses a date earlier than one listed before it; the tree is in the predecessors, so a moment may come before its predecessor.
+
+*What a horizon becomes.* A `horizon` written `yyyy-mm-dd`, for a day that exists, is the `valid-from` of its moment. Any other one, such as `2027`, `2027-Q1` or a few words, is not a date: it is kept as written in `metadata.horizon`, and no date is made up from it. A plateau with no horizon, or with an empty one, has neither.
+
+*Checking the files.* The official tool checks the timeline with `calm validate --timeline views-calm/timeline.json`. `validate --timeline` does not check the architectures the moments point to, so each architecture is checked on its own, for instance with `calm validate -a views-calm/baseline.architecture.json`.
+
+*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0; an element is named by its layer and reference, once whatever the number of plateaus. When elements have no description, one line gives their number, then one line names each of them; an element that only lacks a name is not listed, and a relationship with no label gets no text. CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does, and a line names it. A plateau has no description, so one line gives the number of plateaus, then one line names each of them, in the order of `plateau list`. When horizons are not dates, one line gives the number of such plateaus.
 
 *What is refused.* `export calm` writes nothing from a workspace that it cannot write whole: it prints `error: ` lines, exits with the code 1 and writes no file, of any plateau. A relationship, a `uses` or a hosted application that leads to no element is told as the other commands tell it (see <<errors-and-warnings>>), with or without plateaus. An element with an empty `id` has no identifier to be written under, so it is refused too, with its file when the workspace has no plateau and a manifest declares it.
 
-*The files.* They are written beside the workspace file, in a folder named after the views folder, `views-calm` for the default `views` (when `views.path` names the folder of the workspace file itself, as `.`, `./` or an empty text do, it is the hidden folder `.-calm`): one `architecture.json` for a workspace with no plateau, or one `<plateau>.architecture.json` for each plateau. Every plateau is written, the branches of a fork included: the command has no `--plateau`, `settings.current` chooses none and no facet is applied. An element or a link that two plateaus hold unchanged has the same `unique-id` in both. A file of the same name is written over. No file is deleted, so the file of a plateau that was renamed or removed stays.
+*The files.* They are written beside the workspace file, in a folder named after the views folder, `views-calm` for the default `views` (when `views.path` names the folder of the workspace file itself, as `.`, `./` or an empty text do, it is the hidden folder `.-calm`): one `architecture.json` for a workspace with no plateau, or one `<plateau>.architecture.json` for each plateau and `timeline.json`. Every plateau is written, the branches of a fork included: the command has no `--plateau`, `settings.current` chooses none and no facet is applied. An element or a link that two plateaus hold unchanged has the same `unique-id` in both. A file of the same name is written over. No file is deleted, so the file of a plateau that was renamed or removed stays, and so does a `timeline.json` when the workspace no longer has plateaus.
 
 *Another folder.* `-o` (`--output`) names the folder that receives the files, relative to the folder of the workspace file or absolute. A folder listed in `settings.manifests.paths`, or below a `+/**+` manifests path and not a views folder, is read as manifests: the files written there are read on the next load, which fails. Choose a folder that begins with the views folder, or a folder outside `manifests.paths`.
 
@@ -2654,7 +2662,7 @@ An option that does not exist or a missing argument is a usage error: the comman
 * a viewpoint that the command line has no service for, skipped by `views generate --view`;
 * what a comparison ignored in the `replaces` of a plateau, with `archicode diff` and `archicode views generate` (see <<plateau-replaces-warnings>>);
 * a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>);
-* an element with no description, or of type `actor` while it holds or hosts, that `archicode export calm` writes another way (see <<export-calm>>).
+* an element or a plateau with no description, an element of type `actor` while it holds or hosts, and horizons that are not dates, all of which `archicode export calm` writes another way (see <<export-calm>>).
 
 A command that has nothing to warn of prints nothing on its error output. Nothing here makes a warning fail a command: the exit code tells whether the command did its work.
 
@@ -3610,6 +3618,8 @@ Commands:
 ----
 Usage: archicode export calm [-h] [-o=PATH] [-w=<workspace file>]
 Write the workspace as CALM architectures.
+A workspace with plateaus also gets timeline.json, the CALM timeline of its
+plateaus.
 The tools of CALM check them, and CALM 1.4 is the version aimed at. The files
 go to the folder named after the views folder with `-calm` (views-calm), beside
 the workspace file: one architecture.json for a workspace with no plateau, or
@@ -4146,7 +4156,7 @@ ArchiCode looks at what a view or a story names without a plateau, once the laye
 |===
 | `id` | Required. What `plateau:` in a header, `override`, `--plateau` and `--against` name. Lowercase letters, digits, `_` and `-` (no dot, no capital): the identifier is also used in folder names. `baseline` is the id of the root.
 | `name` | Optional. The name shown to people; the `id` when absent.
-| `horizon` | Optional. A free-text label for when the plateau is meant to hold, such as `2027-Q1`. ArchiCode does not interpret it, except to order sibling plateaus in the lists of the editor and to warn when it is earlier than the horizon of the parent, when both read as a period (see below).
+| `horizon` | Optional. A free-text label for when the plateau is meant to hold, such as `2027-Q1`. ArchiCode does not interpret it, except to order sibling plateaus in the lists of the editor, to warn when it is earlier than the horizon of the parent, when both read as a period (see below), and to give a day written `yyyy-mm-dd` as a date in a CALM timeline (see <<export-calm>>).
 | `override` | Optional. The one plateau this one is a layer over: `baseline` when absent. The plateaus form a tree whose root is `baseline`; two plateaus that override the same one are alternatives. The root overrides nothing.
 | `patches` | Optional. What the plateau changes in what it inherits, applied in order (see <<plateau-patches>>).
 |===

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.TestFolders;
 import io.morin.archicode.doc.ShippedFilesTest;
 import io.morin.archicode.resource.element.NodeKinds;
@@ -218,6 +219,23 @@ class CalmExportTest {
     }
     """;
 
+    /** A timeline of one moment, with a date as its {@code valid-from}. */
+    private static final String TIMELINE = """
+    {
+      "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+      "moments": [
+        {
+          "unique-id": "baseline",
+          "node-type": "moment",
+          "name": "Baseline",
+          "description": "Baseline",
+          "details": { "detailed-architecture": "baseline.architecture.json" },
+          "valid-from": "2027-03-15"
+        }
+      ]
+    }
+    """;
+
     /** The shipped workspace files the official tool judges: a file the repository gains or loses is told here. */
     private static final List<String> SHIPPED = List.of(
         "docs/architecture/.archicode.yaml",
@@ -308,16 +326,20 @@ class CalmExportTest {
             this(Path.of("node_modules/@finos/calm-cli/dist/index.js"));
         }
 
-        /** Fails, with the output of the tool, when it reports an error on the architecture; its warnings pass. */
+        /**
+         * Fails, with the output of the tool, when it reports an error on the document; its warnings pass.
+         * A file named {@code timeline.json} is judged as a timeline, any other as an architecture.
+         */
         @SneakyThrows
-        void accept(Path architecture) {
+        void accept(Path document) {
             assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
+            val kind = "timeline.json".equals(document.getFileName().toString()) ? "--timeline" : "-a";
             val process = new ProcessBuilder(
                 "node",
                 index.toString(),
                 "validate",
-                "-a",
-                architecture.toString(),
+                kind,
+                document.toString(),
                 "-f",
                 "pretty"
             )
@@ -400,7 +422,7 @@ class CalmExportTest {
         }
     }
 
-    /** The architecture written under this name in the default folder. */
+    /** The document written under this name in the default folder: an architecture, or the timeline. */
     @SneakyThrows
     private JsonNode architecture(String name) {
         return new ObjectMapper().readTree(dir.resolve("views-calm").resolve(name).toFile());
@@ -469,10 +491,10 @@ class CalmExportTest {
         written.forEach((file, bytes) -> assertEquals(bytes, after.remove(file), file));
         val plateaus = List.of("baseline", "inhouse", "marketplace", "saas");
         assertEquals(
-            plateaus
-                .stream()
-                .map(plateau -> "views-calm/" + plateau + ".architecture.json")
-                .toList(),
+            Stream.concat(
+                plateaus.stream().map(plateau -> "views-calm/" + plateau + ".architecture.json"),
+                Stream.of("views-calm/timeline.json")
+            ).toList(),
             List.copyOf(after.keySet())
         );
         for (val plateau : plateaus) {
@@ -668,27 +690,297 @@ class CalmExportTest {
         );
         succeeded("export", "calm");
 
-        // the file of the first run, with no plateau, stays beside those of the two plateaus
-        val documents = List.of("architecture.json", "baseline.architecture.json", "next.architecture.json");
+        // the file of the first run, with no plateau, stays beside those of the two plateaus and their timeline
+        val architectureSchema = "https://calm.finos.org/release/1.4/meta/calm.json";
+        val schemas = new TreeMap<>(
+            Map.of(
+                "architecture.json",
+                architectureSchema,
+                "baseline.architecture.json",
+                architectureSchema,
+                "next.architecture.json",
+                architectureSchema,
+                "timeline.json",
+                "https://calm.finos.org/release/1.4/meta/calm-timeline.json"
+            )
+        );
         try (Stream<Path> paths = Files.list(dir.resolve("views-calm"))) {
             assertEquals(
-                documents,
+                List.copyOf(schemas.keySet()),
                 paths
                     .map(path -> path.getFileName().toString())
                     .sorted()
                     .toList()
             );
         }
-        for (val document : documents) {
-            assertEquals(
-                "https://calm.finos.org/release/1.4/meta/calm.json",
-                architecture(document).path("$schema").asText(),
-                document
-            );
-        }
+        schemas.forEach((document, schema) ->
+            assertEquals(schema, architecture(document).path("$schema").asText(), document)
+        );
 
         val help = succeeded("export", "calm", "--help").replaceAll("\\s+", " ");
         assertTrue(help.contains("CALM 1.4 is the version aimed at"), help);
+    }
+
+    /** A manifest that adds one system to a plateau, in a file named after it. */
+    private void writeSystem(String id, String plateau) {
+        write(
+            "manifests/" + id + ".yaml",
+            """
+            header: { kind: "archicode.morin.io/system", version: "1", plateau: %s }
+            content: { id: %s }
+            """.formatted(plateau, id)
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveEveryPlateauAndTheirTreeAsATimeline() {
+        write(".archicode.yaml", "application:\n  elements:\n    - { kind: system, id: shop }\n");
+        // `next` has a name, `after` an empty one, `other` none, and `solo` has no manifest of its own
+        for (val content : List.of(
+            "{ id: next, name: Later }",
+            "{ id: after, name: \"\", override: next }",
+            "{ id: other, override: baseline }"
+        )) {
+            write(
+                "manifests/plateau-" + content.substring(6, content.indexOf(',')) + ".yaml",
+                "header: { kind: \"archicode.morin.io/plateau\", version: \"1\" }\ncontent: " + content + "\n"
+            );
+        }
+        writeSystem("mail", "next");
+        writeSystem("cart", "after");
+        writeSystem("crm", "other");
+        writeSystem("bank", "solo");
+
+        succeeded("export", "calm");
+
+        val mapper = new ObjectMapper();
+        val timeline = architecture("timeline.json");
+        assertEquals(
+            mapper
+                .readTree(
+                    """
+                    {
+                      "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+                      "moments": [
+                        {
+                          "unique-id": "baseline",
+                          "node-type": "moment",
+                          "name": "baseline",
+                          "description": "baseline",
+                          "details": { "detailed-architecture": "baseline.architecture.json" }
+                        },
+                        {
+                          "unique-id": "next",
+                          "node-type": "moment",
+                          "name": "Later",
+                          "description": "Later",
+                          "details": { "detailed-architecture": "next.architecture.json" },
+                          "predecessor": "baseline"
+                        },
+                        {
+                          "unique-id": "after",
+                          "node-type": "moment",
+                          "name": "after",
+                          "description": "after",
+                          "details": { "detailed-architecture": "after.architecture.json" },
+                          "predecessor": "next"
+                        },
+                        {
+                          "unique-id": "other",
+                          "node-type": "moment",
+                          "name": "other",
+                          "description": "other",
+                          "details": { "detailed-architecture": "other.architecture.json" },
+                          "predecessor": "baseline"
+                        },
+                        {
+                          "unique-id": "solo",
+                          "node-type": "moment",
+                          "name": "solo",
+                          "description": "solo",
+                          "details": { "detailed-architecture": "solo.architecture.json" },
+                          "predecessor": "baseline"
+                        }
+                      ]
+                    }
+                    """
+                )
+                .toPrettyString(),
+            timeline.toPrettyString()
+        );
+        val elements = new LinkedHashMap<String, Set<String>>();
+        for (val moment : timeline.get("moments")) {
+            val architecture = architecture(moment.get("details").get("detailed-architecture").asText());
+            elements.put(moment.get("unique-id").asText(), nodeTypes(architecture).keySet());
+        }
+        assertEquals(
+            Map.of(
+                "baseline",
+                Set.of("application:shop"),
+                "next",
+                Set.of("application:shop", "application:mail"),
+                "after",
+                Set.of("application:shop", "application:mail", "application:cart"),
+                "other",
+                Set.of("application:shop", "application:crm"),
+                "solo",
+                Set.of("application:shop", "application:bank")
+            ),
+            elements
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteATimelineOnlyForAWorkspaceWithPlateaus() {
+        write(".archicode.yaml", "");
+        writeSystem("shop", "baseline");
+
+        succeeded("export", "calm");
+
+        val moments = architecture("timeline.json").get("moments");
+        assertEquals(1, moments.size(), moments.toString());
+        assertEquals("baseline", moments.get(0).get("unique-id").asText());
+        assertFalse(moments.get(0).has("predecessor"), moments.toString());
+
+        write(
+            "manifests/shop.yaml",
+            "header: { kind: \"archicode.morin.io/system\", version: \"1\" }\ncontent: { id: shop }\n"
+        );
+        succeeded("export", "calm", "-o", elsewhere.toString());
+
+        assertEquals(Set.of("architecture.json"), files(elsewhere).keySet());
+    }
+
+    /**
+     * A manifest of kind {@code plateau} in the workspace of {@code folder} ({@code ""} or one that ends with {@code /}),
+     * whose content is the id followed by {@code keys}.
+     */
+    private void writePlateau(String folder, String id, String keys) {
+        write(
+            folder + "manifests/plateau-" + id + ".yaml",
+            "header: { kind: \"archicode.morin.io/plateau\", version: \"1\" }\ncontent: { id: " + id + keys + " }\n"
+        );
+    }
+
+    /**
+     * A workspace whose day dates run against its tree: between siblings, and {@code c} dated earlier than {@code a},
+     * which it overrides. Returns its {@code .archicode.yaml}.
+     */
+    private Path writeDatesAgainstTheTree(String folder) {
+        writePlateau(folder, "a", ", horizon: \"2028-01-01\"");
+        writePlateau(folder, "b", ", horizon: \"2027-01-01\"");
+        writePlateau(folder, "c", ", horizon: \"2027-01-01\", override: a");
+        writePlateau(folder, "d", "");
+        writePlateau(folder, "e", ", horizon: \"2026-01-01\"");
+        return write(folder + ".archicode.yaml", "");
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldListTheDatedPlateausInTheOrderOfTheirDates() {
+        writeDatesAgainstTheTree("");
+
+        val result = result("export", "calm");
+
+        // each moment as its id, its predecessor and its date
+        val moments = new ArrayList<String>();
+        for (val moment : architecture("timeline.json").get("moments")) {
+            moments.add(
+                moment.path("unique-id").asText() +
+                    " " +
+                    moment.path("predecessor").asText("-") +
+                    " " +
+                    moment.path("valid-from").asText("-")
+            );
+        }
+        assertEquals(
+            List.of(
+                "baseline - -",
+                "e baseline 2026-01-01",
+                "c a 2027-01-01",
+                "b baseline 2027-01-01",
+                "d baseline -",
+                "a baseline 2028-01-01"
+            ),
+            moments
+        );
+        // the load warns of `c` first; the lines of the export keep the order of `plateau list`, not that of the moments
+        assertEquals(
+            """
+            warning: the horizon `2027-01-01` of the plateau `c` is earlier than the horizon `2028-01-01` of the plateau it overrides, `a`
+            warning: plateaus with no description, the name is written in its place: 6
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `a`
+            warning: no description: plateau `c`
+            warning: no description: plateau `b`
+            warning: no description: plateau `d`
+            warning: no description: plateau `e`
+            """,
+            result.err()
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldKeepAHorizonThatIsNoDateAsTextAndSayIt() {
+        write(".archicode.yaml", "");
+        writePlateau("", "day", ", horizon: \"2027-03-15\"");
+        writePlateau("", "noday", ", horizon: \"2027-02-30\"");
+        writePlateau("", "year", ", horizon: \"2027\"");
+        writePlateau("", "quarter", ", horizon: \"2027-Q1\"");
+        writePlateau("", "words", ", horizon: \"some day\"");
+        writePlateau("", "empty", ", name: \"\", horizon: \"\"");
+        writePlateau("", "none", "");
+
+        val result = result("export", "calm");
+
+        // what each moment has of a horizon, and its name and description
+        val horizons = new LinkedHashMap<String, String>();
+        val names = new LinkedHashMap<String, String>();
+        for (val moment : architecture("timeline.json").get("moments")) {
+            val id = moment.get("unique-id").asText();
+            names.put(id, moment.get("name").asText() + " " + moment.get("description").asText());
+            horizons.put(id, ((ObjectNode) moment).retain("valid-from", "metadata").toString());
+        }
+        assertEquals(
+            Map.of(
+                "baseline",
+                "{}",
+                "day",
+                "{\"valid-from\":\"2027-03-15\"}",
+                "noday",
+                "{\"metadata\":{\"horizon\":\"2027-02-30\"}}",
+                "year",
+                "{\"metadata\":{\"horizon\":\"2027\"}}",
+                "quarter",
+                "{\"metadata\":{\"horizon\":\"2027-Q1\"}}",
+                "words",
+                "{\"metadata\":{\"horizon\":\"some day\"}}",
+                "empty",
+                "{}",
+                "none",
+                "{}"
+            ),
+            horizons
+        );
+        assertEquals("empty empty", names.get("empty"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 8
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `day`
+            warning: no description: plateau `empty`
+            warning: no description: plateau `noday`
+            warning: no description: plateau `none`
+            warning: no description: plateau `quarter`
+            warning: no description: plateau `words`
+            warning: no description: plateau `year`
+            warning: horizons that are not dates, kept as text in the metadata of their moment: 4
+            """,
+            result.err()
+        );
     }
 
     /** A manifest that declares the plateau {@code next}, with a name and a horizon that no architecture takes. */
@@ -739,10 +1031,44 @@ class CalmExportTest {
             warning: no description: application `mail`
             warning: no description: application `shop`
             warning: no description: technology `shop`
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: horizons that are not dates, kept as text in the metadata of their moment: 1
             """,
             result.err()
         );
         val mapper = new ObjectMapper();
+        assertEquals(
+            mapper
+                .readTree(
+                    """
+                    {
+                      "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+                      "moments": [
+                        {
+                          "unique-id": "baseline",
+                          "node-type": "moment",
+                          "name": "baseline",
+                          "description": "baseline",
+                          "details": { "detailed-architecture": "baseline.architecture.json" }
+                        },
+                        {
+                          "unique-id": "next",
+                          "node-type": "moment",
+                          "name": "Later",
+                          "description": "Later",
+                          "details": { "detailed-architecture": "next.architecture.json" },
+                          "predecessor": "baseline",
+                          "metadata": { "horizon": "2027-Q1" }
+                        }
+                      ]
+                    }
+                    """
+                )
+                .toPrettyString(),
+            architecture("timeline.json").toPrettyString()
+        );
         val baseline = """
         {
           "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
@@ -813,6 +1139,10 @@ class CalmExportTest {
             warning: the type `actor` of application `desk` is written `system`: CALM lets no actor hold or host
             warning: the type `actor` of application `stall` is written `system`: CALM lets no actor hold or host
             warning: the type `actor` of technology `prod.kiosk` is written `node`: CALM lets no actor hold or host
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: horizons that are not dates, kept as text in the metadata of their moment: 1
             """,
             result.err()
         );
@@ -1024,6 +1354,13 @@ class CalmExportTest {
         val manual = Files.readString(Path.of("src/doc/README.adoc"));
         assertTrue(manual.contains("[[export-calm]]"), "the manual has a section on the export");
         assertTrue(manual.contains("\n.archicode export calm\n"), "the command reference lists the command");
+
+        val help = succeeded("export", "calm", "--help");
+        assertTrue(help.contains("timeline.json"), help);
+        val section = manual.substring(manual.indexOf("[[export-calm]]"), manual.indexOf("[[errors-and-warnings]]"));
+        assertTrue(section.contains("timeline.json"), section);
+        assertTrue(section.contains("--timeline"), section);
+        assertTrue(section.contains("each architecture is checked on its own"), section);
     }
 
     /**
@@ -1108,16 +1445,15 @@ class CalmExportTest {
                 """
             )
         );
-        // two plateaus over the baseline, each with a horizon that is no date
-        for (val plateau : List.of(Map.entry("next", "2027-Q1"), Map.entry("other", "some day"))) {
-            write(
-                "fork/manifests/" + plateau.getKey() + ".yaml",
-                """
-                header: { kind: "archicode.morin.io/plateau", version: "1" }
-                content: { id: %s, horizon: "%s" }
-                """.formatted(plateau.getKey(), plateau.getValue())
-            );
-        }
+        // plateaus over the baseline: two with a horizon that is no date, one with a date, one whose name and horizon are
+        // empty
+        writePlateau("fork/", "next", ", horizon: \"2027-Q1\"");
+        writePlateau("fork/", "other", ", horizon: \"some day\"");
+        writePlateau("fork/", "dated", ", horizon: \"2027-03-15\"");
+        writePlateau("fork/", "blank", ", name: \"\", horizon: \"\"");
+        workspaces.put("dates against the tree", writeDatesAgainstTheTree("dates/"));
+        writePlateau("only-baseline/", "baseline", "");
+        workspaces.put("a written baseline alone", write("only-baseline/.archicode.yaml", ""));
         workspaces.put(
             "a uses towards nothing",
             write(
@@ -1126,6 +1462,14 @@ class CalmExportTest {
             )
         );
         return workspaces;
+    }
+
+    /** The file names of the documents. */
+    private static List<String> names(List<Path> documents) {
+        return documents
+            .stream()
+            .map(document -> document.getFileName().toString())
+            .toList();
     }
 
     @Test
@@ -1154,17 +1498,29 @@ class CalmExportTest {
             }
         }
         assertEquals(REFUSED, refused);
-        // the hard cases are what they say: no link of `texts` is lost, and the fork has its three plateaus
+        // the hard cases are what they say: no link of `texts` is lost, and the fork has its five plateaus
         val texts = new ObjectMapper().readTree(written.get("texts").get(0).toFile());
         assertEquals(7, texts.get("relationships").size(), texts.toString());
         assertEquals(
-            List.of("baseline.architecture.json", "next.architecture.json", "other.architecture.json"),
-            written
-                .get("a fork")
-                .stream()
-                .map(document -> document.getFileName().toString())
-                .toList()
+            List.of(
+                "baseline.architecture.json",
+                "blank.architecture.json",
+                "dated.architecture.json",
+                "next.architecture.json",
+                "other.architecture.json",
+                "timeline.json"
+            ),
+            names(written.get("a fork"))
         );
+        // architectures named by plateau have a timeline, and only those
+        written.forEach((workspace, documents) -> {
+            val names = names(documents);
+            assertEquals(
+                names.stream().anyMatch(name -> name.endsWith(".architecture.json")),
+                names.contains("timeline.json"),
+                workspace + ": " + names
+            );
+        });
 
         // the judgement depends on the text only, so each text is judged once; a call takes one file
         val documents = new LinkedHashMap<String, Map.Entry<String, Path>>();
@@ -1200,6 +1556,13 @@ class CalmExportTest {
         val architecture = write("wrong.json", wrong);
         val refusal = assertThrows(AssertionError.class, () -> tool.accept(architecture));
         assertTrue(refusal.getMessage().contains("must have required property 'description'"), refusal.getMessage());
+
+        tool.accept(write("timeline/accepted/timeline.json", TIMELINE));
+        val wrongDate = TIMELINE.replace("2027-03-15", "2027-Q1");
+        assertNotEquals(TIMELINE, wrongDate);
+        val timeline = write("timeline/wrong/timeline.json", wrongDate);
+        val dateRefusal = assertThrows(AssertionError.class, () -> tool.accept(timeline));
+        assertTrue(dateRefusal.getMessage().contains("must match format \"date\""), dateRefusal.getMessage());
     }
 
     @Test

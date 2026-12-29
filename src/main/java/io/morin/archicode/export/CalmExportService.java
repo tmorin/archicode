@@ -22,15 +22,16 @@ import lombok.val;
 
 /**
  * {@code archicode export calm}: loads the workspace as the other commands do, one plateau after the other when it has
- * some, builds the whole text of every CALM architecture, then writes them, so that a plateau that is refused leaves no
- * file of any. No file is deleted.
+ * some, builds the whole text of every CALM document, then writes them, so that a plateau that is refused leaves no
+ * file of any. A workspace with plateaus gets an architecture for each and, written after them, their timeline. No file
+ * is deleted.
  */
 @ApplicationScoped
 @RequiredArgsConstructor
 @FieldDefaults(makeFinal = true, level = AccessLevel.PRIVATE)
 public class CalmExportService {
 
-    private static final String FILE = "architecture.json";
+    private static final String TIMELINE_FILE = "timeline.json";
 
     WorkspaceFactory workspaceFactory;
 
@@ -58,10 +59,11 @@ public class CalmExportService {
             // a plateau reads the views folder as views-<plateau>: the path of the settings is what is before that
             val path = workspace.getSettings().getViews().getPath();
             views = plateau == null ? path : path.substring(0, path.length() - plateau.length() - 1);
-            texts.put(
-                plateau == null ? FILE : plateau + "." + FILE,
-                calmMapper.toText(calmMapper.toTree(workspace, findings))
-            );
+            texts.put(CalmMapper.architectureFile(plateau), calmMapper.toText(calmMapper.toTree(workspace, findings)));
+        }
+        // last, so that it is written after every architecture it names
+        if (tree.isLayered()) {
+            texts.put(TIMELINE_FILE, calmMapper.toText(calmMapper.toTimeline(tree.nodes(), findings)));
         }
 
         // `-calm` is added to the path as written: it names the folder as the plateaus name theirs, so it is no manifest. A
