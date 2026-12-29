@@ -1,9 +1,9 @@
 # An architect who describes a system in ArchiCode must be able to have it…
-**Under way:** its runs are made one after the other.
+**Closed, objective reached.**
 
 **Left out of the need:** X1, Reading CALM back into ArchiCode; X2, A shared catalogue, an engine of rules and a site of documentation; X3, Points of access (CALM interfaces) and links to decisions and rules (CALM adrs and controls); X4, ArchiCode writes no CALM rule or pattern and runs no CALM check for the architect: the architect runs the official tool on the files; X5, Getting the CALM documents from the editor page.
 
-Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commits of 3 runs.
+Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code. It looked at `main` at 6a430bc2f269160c4583bd07f9ae28654b40b422. On the branch `runizer/20261229-an-architect-who-describes-a-fbcb`: the commits of 3 runs, then that of the closing.
 
 ## What was asked
 
@@ -11,59 +11,69 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
 
 ## What must be true at the end
 
-- C1, **not looked at yet**. With nothing written for CALM beside the workspace, ArchiCode gives CALM documents in which every element of both layers is a node with its reference, name, description and kind or declared type, and every nesting, relationship, `uses` and hosted application is a CALM relationship between the same two elements
+- C1, **confirmed**. With nothing written for CALM beside the workspace, ArchiCode gives CALM documents in which every element of both layers is a node with its reference, name, description and kind or declared type, and every nesting, relationship, `uses` and hosted application is a CALM relationship between the same two elements
   - asked by: N1 “An architect who describes a system in ArchiCode must be able to have it checked by the tools of CALM, without describing anything twice.”; N2 “ArchiCode stays the place where the model is written, seen and told; CALM stays the one that holds the rules and checks them.”; and comes from E1, E2, D1
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldGiveEveryElementAndEveryLinkOfTheWorkspace`
   - before: false: ArchiCode writes nothing in CALM; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K1 yes, K2 yes
-- C2, **not looked at yet**. The official CALM tool reports no error on any document ArchiCode writes, from each workspace file the repository ships that loads, whatever its name (`.archicode.yaml`, a `*.archicode.yaml` such as those that declare node types, or a file the manual includes under another name), and from workspaces that hold each hard case: no name, no description, an empty text, one reference in both layers, two links between the same ends that differ only by qualifiers or tags, an element that no link touches, plateaus that fork with a free horizon, and a `uses` towards nothing
+  - at the end: the script saw it pass, among all the tests
+- C2, **confirmed**. The official CALM tool reports no error on any document ArchiCode writes, from each workspace file the repository ships that loads, whatever its name (`.archicode.yaml`, a `*.archicode.yaml` such as those that declare node types, or a file the manual includes under another name), and from workspaces that hold each hard case: no name, no description, an empty text, one reference in both layers, two links between the same ends that differ only by qualifiers or tags, an element that no link touches, plateaus that fork with a free horizon, and a `uses` towards nothing
   - asked by: N3 “The official tool of CALM accepts without error what ArchiCode gives it, for all that a workspace can hold, the steps in time included.”; and comes from E4, E5, E6, E8, E9, E10, E13, E14, E15, E22, E23, E32, D2, D8
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldWriteOnlyWhatTheOfficialToolAccepts`
   - before: false: nothing is written, and a field by field copy of a valid workspace is refused (E22, E23); no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K3 yes, K4 yes, K5 yes, K6 yes, K11 yes, K12 yes, K13 yes
   - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K17 yes, K18 yes, K20 yes, K23 yes
-- C3, **not looked at yet**. For a workspace with plateaus, one run gives an architecture for every plateau, forks included, and a CALM timeline that names each plateau once, with the plateau it overrides as its predecessor and its own architecture as its details
+  - at the end: the script saw it pass, among all the tests
+- C3, **confirmed**. For a workspace with plateaus, one run gives an architecture for every plateau, forks included, and a CALM timeline that names each plateau once, with the plateau it overrides as its predecessor and its own architecture as its details
   - asked by: N3 “The official tool of CALM accepts without error what ArchiCode gives it, for all that a workspace can hold, the steps in time included.”; and comes from E11, E12, E13, E14, D9
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldGiveEveryPlateauAndTheirTreeAsATimeline`
   - before: false: no command writes a timeline, and a command reads one plateau at a time; no such test; not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K19 yes, K21 yes, K22 yes, K23 yes
-- C4, **not looked at yet**. For a workspace that sets every key the program reads from the manifests and the workspace file, `settings.node-types` and the other keys a printed schema hides included, each value is in the CALM documents as written or a `warning:` line says that its kind is left out or weakened, while a plain workspace from which nothing is lost or weakened gets no warning
+  - at the end: the script saw it pass, among all the tests
+- C4, **confirmed**. For a workspace that sets every key the program reads from the manifests and the workspace file, `settings.node-types` and the other keys a printed schema hides included, each value is in the CALM documents as written or a `warning:` line says that its kind is left out or weakened, while a plain workspace from which nothing is lost or weakened gets no warning
   - asked by: N4 “What is weakened or lost on the way is always said, never passed over in silence.”; and comes from E2, E5, E17, E31, D3, D4
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldSayEveryThingItLeavesOutOrWeakens`
   - before: false: nothing is written and nothing is said; no such test; not yet, the script saw no test of this name pass
   - promised by [r03](runs/r03/result.md), done: K26 yes, K27 yes, K28 yes, K29 yes, K32 yes
-- C5, **not looked at yet**. An element or a plateau with no description gets its name there, or its identifier when it has no name either, a warning names it, and the documents hold no other text or date that the author did not write, apart from identifiers and the fixed words of CALM
+  - at the end: the script saw it pass, among all the tests
+- C5, **confirmed**. An element or a plateau with no description gets its name there, or its identifier when it has no name either, a warning names it, and the documents hold no other text or date that the author did not write, apart from identifiers and the fixed words of CALM
   - asked by: N5 “When a description is missing, the name is used and the user is told: nothing is invented.”; and comes from E4, E6, E7, E13, D5, D6, D9
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldPutTheNameForAMissingDescriptionAndSayIt`
   - before: false: nothing is written; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K7 yes
   - promised by [r02](runs/r02/result.md), done: K16 yes, K25 yes, K19 yes, K20 yes, K22 yes
-- C6, **not looked at yet**. No identifier is used twice in a document, and an element or a link keeps its identifier from one run to the next and from one plateau to another where it is unchanged, whatever the order of the files and declarations and whatever other elements or links are added
+  - at the end: the script saw it pass, among all the tests
+- C6, **confirmed**. No identifier is used twice in a document, and an element or a link keeps its identifier from one run to the next and from one plateau to another where it is unchanged, whatever the order of the files and declarations and whatever other elements or links are added
   - asked by: N6 “The identifier of a link is always made in the same way.”; and comes from E8, E9, E10, D7
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldMakeTheSameIdentifiersWhateverElseIsThere`
   - before: false: a link has no identifier and nothing is written; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K1 yes, K8 yes
-- C7, **not looked at yet**. Every document ArchiCode writes names CALM 1.4 as its schema, and the help of what writes it says that 1.4 is the version aimed at
+  - at the end: the script saw it pass, among all the tests
+- C7, **confirmed**. Every document ArchiCode writes names CALM 1.4 as its schema, and the help of what writes it says that 1.4 is the version aimed at
   - asked by: N7 “One version of CALM is aimed at, 1.4, and it is shown.”; and comes from E3, E16
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldNameCalm14InEveryDocumentAndInItsHelp`
   - before: false: no document and no help speak of CALM; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K9 yes, K15 yes
   - promised by [r02](runs/r02/result.md), done: K16 yes, K19 yes, K22 yes
-- C8, **not looked at yet**. CI runs the official tool, at one pinned version, on what ArchiCode writes for every pull request that can alter it and for every push to main, and a missing tool fails the run there instead of skipping the check
+  - at the end: the script saw it pass, among all the tests
+- C8, **confirmed**. CI runs the official tool, at one pinned version, on what ArchiCode writes for every pull request that can alter it and for every push to main, and a missing tool fails the run there instead of skipping the check
   - asked by: N8 “All this is tested at each change of ArchiCode.”; and comes from E16, E27, E28, D10
   - to be seen by the test `src/test/javascript/ci-workflow.test.js › the official CALM tool checks every change that can alter what ArchiCode writes`
   - before: false: no CALM tool is in the build or in CI (E1); no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K3 yes, K4 yes, K5 yes, K6 yes
-- C9, **not looked at yet**. The packaged program, jar or native binary, writes the CALM documents of a shipped workspace with plateaus
+  - at the end: the script saw it pass, among all the tests
+- C9, **confirmed**. The packaged program, jar or native binary, writes the CALM documents of a shipped workspace with plateaus
   - asked by: N1 “An architect who describes a system in ArchiCode must be able to have it checked by the tools of CALM, without describing anything twice.”; N3 “The official tool of CALM accepts without error what ArchiCode gives it, for all that a workspace can hold, the steps in time included.”; N8 “All this is tested at each change of ArchiCode.”; and comes from E29
   - to be seen by the test `src/test/java/io/morin/archicode/it/CalmExportIT.java › shouldWriteCalmFromThePackagedProgram`
   - before: false: the program writes no CALM; no such test; not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K24 yes
-- C10, **not looked at yet**. After the documents are written twice at their default place, in a workspace whose manifests are read recursively from its own folder, the workspace loads and answers as before and no file of the author has changed
+  - at the end: the script saw it pass, among all the tests
+- C10, **confirmed**. After the documents are written twice at their default place, in a workspace whose manifests are read recursively from its own folder, the workspace loads and answers as before and no file of the author has changed
   - asked by: N2 “ArchiCode stays the place where the model is written, seen and told; CALM stays the one that holds the rules and checks them.”; and comes from E24, D11
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldLeaveTheWorkspaceAsItWas`
   - before: false: nothing writes these documents; no such test; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K2 yes, K10 yes, K14 yes
+  - at the end: the script saw it pass, among all the tests
 
 ## Not proven by a test, in the runs done
 
@@ -72,7 +82,15 @@ Wave `20261229-an-architect-who-describes-a-fbcb`, profile LOW, with claude-code
 
 ## Time of the tests
 
-All the tests: 7 min 16 s now; 31 names more.
+All the tests: 9 min 19 s now; 31 names more.
+
+## To try by hand
+
+- First, a cleanup that I owe you: remove `src/doc/examples/domain_plateaus/.runizer/` before anything is merged. I created it by mistake, by exporting with a relative `-o`, which is read from the workspace folder and not from where the command is run. Removing it needed an approval that I did not have. It holds three exported JSON files that git sees as untracked: if a commit of this branch holds them, take them out.
+- Check a real workspace of your own, with plateaus if you have one. In a checkout of this branch, run `npm ci`, then `./mvnw package -DskipTests`, then `java -jar target/quarkus-app/quarkus-run.jar export calm -w <your folder>/.archicode.yaml -o /tmp/calm` (keep `-o` absolute). Run `node_modules/.bin/calm validate -a <file>` on each architecture file (`architecture.json`, or `<plateau>.architecture.json` with plateaus) and, with plateaus, `node_modules/.bin/calm validate --timeline /tmp/calm/timeline.json`. You should see no error; warnings from CALM are allowed, such as no current moment. Then compare your model with the `warning:` lines: nothing you care about should be missing or weakened without a line that says so. I did not run the CALM tool by hand, here or in the next items, because the command needed an approval: what it answers is what is expected, not what I saw.
+- Copy `src/doc/examples/domain_plateaus` to `/tmp/bookshop` and run `java -jar target/quarkus-app/quarkus-run.jar export calm -w /tmp/bookshop/.archicode.yaml`. In `/tmp/bookshop/views-calm` you should see `baseline.architecture.json`, `to-be.architecture.json` and `timeline.json`. The timeline has `As is`, then `To be` with `baseline` as its predecessor, and `2026-Q3` and `2027-Q1` kept as text, not as dates. The warnings include 5 elements and 2 plateaus with no description, 1 story and 1 setting left out, and `replaces` kept only as metadata 5 times. Decide whether counting the stories, settings and metadata, without naming them, tells you enough.
+- Write a rule as a CALM pattern and check the Bookshop against it. Use JSON Schema `contains`, which looks for a node or a link anywhere in the list. Do not use `prefixItems`, the form of the CALM guide's examples: it checks positions (`shop.web` is the 11th node of the baseline), so it would fail on an unchanged export, and positions move when elements are added. Save this as `/tmp/bookshop/pattern.json`: `{"$schema":"https://calm.finos.org/release/1.4/meta/calm.json","$id":"https://example.com/shop-pattern.json","type":"object","properties":{"nodes":{"type":"array","contains":{"type":"object","required":["unique-id"],"properties":{"unique-id":{"const":"application:shop.web"}}}},"relationships":{"type":"array","contains":{"type":"object","required":["unique-id"],"properties":{"unique-id":{"const":"relationship:[\"application:customer\",\"application:shop.web\",\"orders on\",[],{}]"}}}}},"required":["nodes","relationships"]}`. Run `node_modules/.bin/calm validate -p /tmp/bookshop/pattern.json -a /tmp/bookshop/views-calm/baseline.architecture.json`: it should pass. Then delete the last three lines of `/tmp/bookshop/plateaus/baseline/customer.yaml` (the link), export and validate again: it should fail on `relationships`. To require several nodes or links, put one `contains` for each under `allOf`. Judge whether identifiers written like this are usable in your rules.
+- Put those three lines back, change the label `orders on`, export again and validate with the same pattern. The link has a new identifier in both architectures, so the rule no longer finds it and should fail. This was chosen without your confirmation: check that you accept it.
 
 ## Why it was so when the work began
 
@@ -130,6 +148,11 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - F2, noted: r01 says the native reflection list follows the new command, but nothing in r01 can show it. The Native job runs only the `*IT` classes. The one IT r01 names, `HelpIT`, only asks for `--help` and usage texts, and `CalmExportIT` is r02's. A missing registration for the classes that write the CALM documents would pass r01, leaving `export calm` broken in the native binary on main until r02. Right when `CalmExportIT`, with one export from the packaged program, starts in r01 and r02 adds the timeline to it. (r01 and r02, text and files)
   - F3, noted: r01's line asks for no error on 'each hard case of C2' without listing them, and a run receives its line alone. The rest of the line does not mention an empty text, one reference used in both layers, or two links that differ only by qualifiers or tags. A run that does not also get C2 could leave these untested, although the official tool refuses them (E5, E8, E23). Right when the line lists the cases. (r01, 'for each hard case of C2')
   - F4, noted: The only workspace that sets every key is built in r03, and r03's line does not say that the official tool must accept what is written for it. r03 may also add free metadata to the documents, where one empty string is an error (E5). r01's walk would check it only if it is shipped as a workspace file under `src/test/resources`; built in a temporary folder by the C4 test, it is never shown to the tool, and 'all that a workspace can hold' (N3) goes unverified. Right when r03's line says its all-keys workspace is shipped there, or that its documents pass the official tool. (r03, text and `src/test/resources/calm/**`)
+- L63, review-observation: **refused**
+  - F1, serious: The second thing to try says a CALM pattern naming `application:shop.web` and one link "should pass", without saying how to write it. The usual CALM form, `prefixItems`, matches by position. The bundled CALM guide says so, and the validator is a plain Ajv 2020 JSON Schema check, with no matching by `unique-id`. In the bookshop baseline, `nodes[0]` is `application:customer` and `shop.web` is the 11th node; the `orders on` link is the 11th relationship. So a one-entry `prefixItems` pattern fails on the unchanged export. The human would think the export or the identifiers are wrong. They would also not learn that such a rule depends on order, which shifts when elements are added. This comes from reading the tool and the exported file, as running `calm validate` needed an approval. Right when the item says to write the pattern with JSON Schema `contains` (one per element or link, with `required: ["unique-id"]` and a `const`), or gives such a pattern, and says that `prefixItems` checks positions. (to\_try, second item; node\_modules/@finos/calm-cli/dist/index.js:75061-75090 and :74981-75007; node\_modules/@finos/calm-cli/dist/calm-ai/tools/pattern-creation.md:171-173)
+  - F2, noted: `node_modules/.bin/calm validate` was refused here too, so no expected result of the CALM tool in the list was observed by hand. The export and the third item's files, moments and warning counts were checked by running the jar, and they match. Without this note, a reader could take "no error" and "should pass" as seen. Right when a hand run of `calm validate` has been made, or the final page keeps saying it was not. (to\_try, first and second items)
+- L65, review-observation: passed
+  - F3, noted: The first item says the stray folder `src/doc/examples/domain_plateaus/.runizer/` holds three exported JSON files that git sees as untracked. It no longer does: it holds only empty directories (down to `.runizer/local/try/calm/`), `git ls-files --others` lists nothing there, and `git log --all` shows no commit that ever held it. If this stays, the human looks for files to take out of the branch that are not there. Right when the item is dropped, or says only that an empty folder may be left in this working copy and that no commit holds it. (to\_try, first item; src/doc/examples/domain\_plateaus/.runizer/local/try/calm)
 - [r01](runs/r01/result.md): 6 not acted on, told on its page
 - [r02](runs/r02/result.md): 1 not acted on, told on its page
 - [r03](runs/r03/result.md): 1 not acted on, told on its page
@@ -300,6 +323,10 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - `shouldRunTheCaseTheEditorRunsToo(String)[17]`
 - `theGuideIsTheGoldenFile(QuarkusMainLauncher)`
 
+## Put back after an agent that had to change nothing, or was stopped
+
+- L64: `src/doc/examples/domain_plateaus/.runizer/local/try/calm/baseline.architecture.json`, `src/doc/examples/domain_plateaus/.runizer/local/try/calm/timeline.json`, `src/doc/examples/domain_plateaus/.runizer/local/try/calm/to-be.architecture.json`; a copy is in `.runizer/local/waves/20261229-an-architect-who-describes-a-fbcb/saved/L64`
+
 ## Also
 
 - L60: 14756 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
@@ -322,9 +349,24 @@ L: an agent. P: tests, run by the script.
 | L8 | review-analysis | 85 s | 339,142 | 13,270 |
 | L9 | roadmap | 91 s | 253,512 | 13,832 |
 | L10 | review-roadmap | 2 min 19 s | 911,987 | 21,025 |
+| P44 | all the tests: 6022 passed, 2 failed | 9 min 19 s | | |
+| L62 | observation | 63 s | 462,785 | 8,276 |
+| L63 | review-observation | 102 s | 982,716 | 14,590 |
+| L64 | observation | 87 s | 519,507 | 12,172 |
+| L65 | review-observation | 81 s | 585,480 | 11,886 |
 
 - [r01](runs/r01/result.md): 170 min 36 s; 66,584,168 tokens read, 588,067 written
 - [r02](runs/r02/result.md): 57 min 14 s; 16,823,639 tokens read, 247,034 written
 - [r03](runs/r03/result.md): 122 min 56 s; 52,409,265 tokens read, 629,921 written
 
-In all: 390 min 50 s; 145,386,662 tokens read, 1,669,655 written. Cost: 53.313771 $. Limit: 66.00 $.
+In all: 405 min 43 s; 147,937,150 tokens read, 1,716,579 written. Cost: 54.634606 $. Limit: 66.00 $.
+
+## To keep the work, or to drop it
+
+To keep it:
+
+    git switch main && git merge --no-edit runizer/20261229-an-architect-who-describes-a-fbcb
+
+To drop it:
+
+    git switch main && git branch -D runizer/20261229-an-architect-who-describes-a-fbcb
