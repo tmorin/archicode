@@ -195,6 +195,7 @@ jobs:
             target/editor-coverage/report.txt
             target/editor-coverage/uncovered-functions.txt
             target/editor-coverage/uncovered-lines.txt
+            target/editor-coverage/uncovered-branches.txt
           if-no-files-found: warn
           retention-days: 3
       - name: "Check the time budget of the kernel"
@@ -204,7 +205,7 @@ jobs:
         run: npm run test:timing
 
   Kernel:
-    # The viewpoint kernel (Rust compiled to WebAssembly): tests, format, lint and line coverage. It compares no built
+    # The viewpoint kernel (Rust compiled to WebAssembly): tests, format, lint and coverage. It compares no built
     # file with one in git: the WebAssembly is not committed, Maven and the scripts of the page build it. Needs rustup (on
     # the runner), nothing else: rustup installs the toolchain, the components and the wasm target of rust-toolchain.toml
     # at the first cargo command, and this job does not cache them (the jobs that build the jar or the page do).
@@ -229,12 +230,10 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.9.1
       - name: "Cover the viewpoint kernel"
-        # line coverage of the kernel by all its tests (llvm-tools-preview of rust-toolchain.toml); the step fails below 90 %. The unit tests are in
-        # src/*_tests.rs, which are not counted (the coverage is of production code); run the same command to see the table by file
+        # the lines and the branches of the kernel by all its tests (llvm-tools-preview of rust-toolchain.toml); fails below 90 %
         run: |
-          cd src/main/rust/viewpoint-kernel
-          cargo llvm-cov --ignore-filename-regex '_tests\.rs$' --fail-under-lines 90 \
-            || { echo "::error::the line coverage of the viewpoint kernel is below 90 % (the table above says where)"; exit 1; }
+          src/main/rust/viewpoint-kernel/coverage.sh \
+            || { echo "::error::the coverage of the viewpoint kernel failed (the output above says where)"; exit 1; }
 
   E2E:
     # The end-to-end suite: a real browser against `archicode editor serve` on the packaged application. It builds its own

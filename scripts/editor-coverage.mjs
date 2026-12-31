@@ -10,9 +10,9 @@
 //
 //   1. extracts the scripts of the page as ESLint reads them (scripts/extract-editor-script.mjs, line numbers = lines of the HTML),
 //   2. runs the suite with NODE_V8_COVERAGE (every test file is a process; the test output is the one of `test:unit`),
-//   3. merges what each process ran of `standalone.html-script.js`: a line or a function is covered when ANY process ran it,
+//   3. merges what each process ran of `standalone.html-script.js`: a line, a function or a branch is covered when ANY process ran it,
 //   4. prints the figure by area and in total, writes target/editor-coverage/ (report.json, report.txt and
-//      uncovered-functions.txt, with the line of the HTML), and
+//      the uncovered functions, lines and branches, with the line of the HTML), and
 //   5. fails (exit 1) when the total, or an area, is below the floor of scripts/editor-coverage-floor.json.
 //
 // What is counted. LINES: a line of code is a line of the script that is not blank and not a comment (// or inside
@@ -22,6 +22,10 @@
 // are those of precise coverage with block counts (`NODE_V8_COVERAGE`), nothing is sampled, so the figure does not
 // depend on timing: the same suite gives the same figure (the tests are the same, and a test that waits for a timer
 // would be the only way it moved; the run document of 0173 shows three runs).
+//
+// BRANCHES: each decision has its ways out, as JaCoCo counts them for the Java: the two sides of an `if` (with no `else`,
+// going past it is the second), of `? :`, of `&&`, `||` and `??` (the right side evaluated, or skipped), and each case of a
+// `switch`. A side is covered when one process took it. The decisions are read from the script by acorn, the counts from V8.
 //
 // The areas are sections of the script, each named by a marker: a line of the page that must match exactly once, the
 // section running up to the next marker. A heading comment directly above a marker belongs to the section. The markers
@@ -46,6 +50,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parse } from 'acorn';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = join(root, 'target/editor-webapp/standalone.html');
@@ -200,6 +205,26 @@ function areaOfLines(htmlLines, firstLine) {
   return area;
 }
 
+/**
+ * The ways out of each decision of the script, in the order of the text: `at` is the offset where the way starts; a way with no text of
+ * its own (no `else`, the right side skipped) is taken when `at`, the decision, ran more often than `unless`, its other way.
+ */
+function branchesOf(text) {
+  const out = [];
+  const visit = (node) => {
+    if (node.type === 'IfStatement' || node.type === 'ConditionalExpression') {
+      out.push({ at: node.consequent.start });
+      out.push(node.alternate ? { at: node.alternate.start } : { at: node.start, unless: node.consequent.start });
+    } else if (node.type === 'LogicalExpression') {
+      out.push({ at: node.right.start }, { at: node.left.start, unless: node.right.start });
+    } else if (node.type === 'SwitchCase') out.push({ at: node.start });
+    for (const value of Object.values(node))
+      for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === 'string') visit(child);
+  };
+  visit(parse(text, { ecmaVersion: 'latest' }));
+  return out;
+}
+
 // ---- the run ---------------------------------------------------------------------------------------------------------
 
 function runSuite() {
@@ -215,8 +240,23 @@ function runSuite() {
   return { v8, status: result.status ?? 1 };
 }
 
-/** Merges the processes: the lines (by harness line) and the functions (by range) that any of them ran. */
+/** How often each offset (sorted) ran, in one process: the count of the innermost range at that point. */
+function countsAt(offsets, ranges) {
+  // outer first (earlier start, later end, then listed order)
+  ranges.sort((a, b) => a.start - b.start || b.end - a.end || a.order - b.order);
+  const stack = [];
+  let next = 0;
+  return offsets.map((offset) => {
+    while (next < ranges.length && ranges[next].start <= offset) stack.push(ranges[next++]);
+    while (stack.length && stack[stack.length - 1].end <= offset) stack.pop();
+    return stack.length ? stack[stack.length - 1].count : 0;
+  });
+}
+
+/** Merges the processes: the lines (by harness line), the functions (by range) and the branches that any of them ran. */
 function merge(v8, page, isCode) {
+  const branches = branchesOf(page.harnessText).map((b) => ({ ...b, covered: false }));
+  const points = [...new Set(branches.flatMap((b) => [b.at, b.unless ?? b.at]))].sort((a, b) => a - b);
   const probes = []; // offset of the first character of each line of code, in order
   const probeLine = []; // and its line (1-based) in the harness text
   let offset = 0;
@@ -254,18 +294,15 @@ function merge(v8, page, isCode) {
         for (const r of fn.ranges)
           ranges.push({ start: r.startOffset, end: r.endOffset, count: r.count, order: ranges.length });
       }
-      // the innermost range at a point decides: outer first (earlier start, later end, then listed order)
-      ranges.sort((a, b) => a.start - b.start || b.end - a.end || a.order - b.order);
-      const stack = [];
-      let next = 0;
-      for (let p = 0; p < probes.length; p++) {
-        while (next < ranges.length && ranges[next].start <= probes[p]) stack.push(ranges[next++]);
-        while (stack.length && stack[stack.length - 1].end <= probes[p]) stack.pop();
-        if (stack.length && stack[stack.length - 1].count > 0) lineCovered[probeLine[p]] = 1;
-      }
+      countsAt(probes, ranges).forEach((count, p) => {
+        if (count > 0) lineCovered[probeLine[p]] = 1;
+      });
+      const counts = countsAt(points, ranges);
+      const ran = new Map(points.map((point, i) => [point, counts[i]]));
+      for (const b of branches) b.covered ||= ran.get(b.at) > (b.unless === undefined ? 0 : ran.get(b.unless));
     }
   }
-  return { lineCovered, functions, scripts };
+  return { lineCovered, functions, branches, scripts };
 }
 
 // ---- the figure ------------------------------------------------------------------------------------------------------
@@ -276,7 +313,14 @@ const tenths = (c) => Math.floor(c / 10); // a tenth of a point, rounded down: 5
 const show = (c) => (c / 100).toFixed(2).padStart(6);
 
 function measure(page, isCode, merged, areaOfLine) {
-  const zero = () => ({ lines: 0, linesCovered: 0, functions: 0, functionsCovered: 0 });
+  const zero = () => ({
+    lines: 0,
+    linesCovered: 0,
+    functions: 0,
+    functionsCovered: 0,
+    branches: 0,
+    branchesCovered: 0
+  });
   const areas = Object.fromEntries(AREAS.map((a) => [a, zero()]));
   const total = zero();
   const lineOfHarness = (l) => page.tagLine + l - 1;
@@ -325,8 +369,18 @@ function measure(page, isCode, merged, areaOfLine) {
         lines: lineAt(fn.end) - lineAt(fn.start) + 1
       });
   }
+  const uncoveredBranches = [];
+  for (const b of merged.branches) {
+    const htmlLine = lineOfHarness(lineAt(b.at));
+    for (const x of [areas[areaOfLine[htmlLine - 1]], total]) {
+      x.branches++;
+      x.branchesCovered += b.covered ? 1 : 0;
+    }
+    if (!b.covered)
+      uncoveredBranches.push({ line: htmlLine, area: areaOfLine[htmlLine - 1], skipped: b.unless !== undefined });
+  }
   uncovered.sort((a, b) => a.line - b.line);
-  return { areas, total, uncovered, uncoveredLines };
+  return { areas, total, uncovered, uncoveredLines, uncoveredBranches };
 }
 
 /** The lines of code that no process ran, as ranges of consecutive code lines (blank and comment lines between two of them do not break a range), with their area. */
@@ -349,23 +403,14 @@ function rangesOf(lines, areaOfLine) {
   return out.join('\n');
 }
 
-const figures = (x) => ({ lines: centi(x.linesCovered, x.lines), functions: centi(x.functionsCovered, x.functions) });
+const METRICS = ['lines', 'functions', 'branches'];
+const figures = (x) => Object.fromEntries(METRICS.map((m) => [m, centi(x[`${m}Covered`], x[m])]));
 
 function table(result) {
-  const rows = [['area', 'lines', 'covered', 'of', 'functions', 'covered', 'of']];
+  const rows = [['area', ...METRICS.flatMap((m) => [m, 'covered', 'of'])]];
   const row = (name, x) => {
     const f = figures(x);
-    rows.push(
-      [
-        name,
-        show(f.lines) + ' %',
-        x.linesCovered,
-        x.lines,
-        show(f.functions) + ' %',
-        x.functionsCovered,
-        x.functions
-      ].map(String)
-    );
+    rows.push([name, ...METRICS.flatMap((m) => [show(f[m]) + ' %', x[`${m}Covered`], x[m]])].map(String));
   };
   for (const name of AREAS) row(name, result.areas[name]);
   row('TOTAL', result.total);
@@ -383,10 +428,7 @@ function table(result) {
 
 /** The floor this measure would set: the figure in tenths, rounded down, never above CAP. */
 function floorOf(result) {
-  const one = (x) => ({
-    lines: Math.min(tenths(figures(x).lines), CAP * 10) / 10,
-    functions: Math.min(tenths(figures(x).functions), CAP * 10) / 10
-  });
+  const one = (x) => Object.fromEntries(METRICS.map((m) => [m, Math.min(tenths(figures(x)[m]), CAP * 10) / 10]));
   return { total: one(result.total), areas: Object.fromEntries(AREAS.map((a) => [a, one(result.areas[a])])) };
 }
 
@@ -394,10 +436,11 @@ function judge(result, floor) {
   const problems = [];
   const check = (name, x, f) => {
     const got = figures(x);
-    for (const metric of ['lines', 'functions']) {
+    for (const metric of METRICS) {
       const have = tenths(got[metric]);
       const need = Math.round(f[metric] * 10);
-      if (have < need)
+      if (!(have >= need))
+        // a metric with no floor fails too
         problems.push(`${name}: ${metric} ${(have / 10).toFixed(1)} % is below the floor ${(need / 10).toFixed(1)} %`);
     }
   };
@@ -432,7 +475,7 @@ const report = {
 };
 function figuresReadable(x) {
   const f = figures(x);
-  return { linesPercent: f.lines / 100, functionsPercent: f.functions / 100 };
+  return Object.fromEntries(METRICS.map((m) => [`${m}Percent`, f[m] / 100]));
 }
 writeFileSync(join(OUT, 'report.json'), JSON.stringify(report, null, 2) + '\n');
 writeFileSync(join(OUT, 'report.txt'), table(result) + '\n');
@@ -443,6 +486,12 @@ writeFileSync(
     .join('\n') + '\n'
 );
 writeFileSync(join(OUT, 'uncovered-lines.txt'), rangesOf(result.uncoveredLines, areaOfLine) + '\n');
+writeFileSync(
+  join(OUT, 'uncovered-branches.txt'),
+  result.uncoveredBranches
+    .map((b) => `${String(b.line).padStart(6)}  ${b.area.padEnd(20)} ${b.skipped ? 'never skipped' : 'never taken'}`)
+    .join('\n') + '\n'
+);
 console.log(`\nEditor script coverage (${merged.scripts} runs of the page merged; report in target/editor-coverage/)`);
 console.log(table(result));
 
@@ -454,7 +503,7 @@ if (options.writeFloor) {
   if (current && !options.lower) {
     const lowered = [];
     const compare = (name, a, b) => {
-      for (const m of ['lines', 'functions']) if (b[m] < a[m]) lowered.push(`${name} ${m}: ${a[m]} -> ${b[m]}`);
+      for (const m of METRICS) if (b[m] < a[m]) lowered.push(`${name} ${m}: ${a[m]} -> ${b[m]}`);
     };
     compare('total', current.total, next.total);
     for (const a of AREAS) if (current.areas[a]) compare(a, current.areas[a], next.areas[a]);
@@ -469,7 +518,7 @@ if (options.writeFloor) {
 }
 
 function FLOOR_NOTE() {
-  return 'Percent of the lines of code and of the functions of the editor script that the node suite runs, rounded down to a tenth. Written by `node scripts/editor-coverage.mjs --write-floor`, which only raises it. Lowering it is a decision (--lower).';
+  return 'Percent of the lines of code, of the functions and of the branches of the editor script that the node suite runs, rounded down to a tenth. Written by `node scripts/editor-coverage.mjs --write-floor`, which only raises it. Lowering it is a decision (--lower).';
 }
 
 if (options.judge) {
@@ -482,9 +531,7 @@ if (options.judge) {
   }
   const next = floorOf(result);
   const raise = [];
-  if (next.total.lines > floor.total.lines) raise.push(`lines ${floor.total.lines} -> ${next.total.lines}`);
-  if (next.total.functions > floor.total.functions)
-    raise.push(`functions ${floor.total.functions} -> ${next.total.functions}`);
+  for (const m of METRICS) if (next.total[m] > floor.total[m]) raise.push(`${m} ${floor.total[m]} -> ${next.total[m]}`);
   console.log(`the figure holds the floor of ${relative(root, options.floor)}`);
   if (raise.length)
     console.log(`it could be raised (total ${raise.join(', ')}): node scripts/editor-coverage.mjs --write-floor`);

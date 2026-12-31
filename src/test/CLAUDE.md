@@ -2,6 +2,25 @@
 
 Integration tests, Java coverage, the unit and end-to-end suites of the page, and the byte-identity harness.
 
+## The coverage rule
+
+At least 90 % of the lines and 90 % of the branches of each part, in the least test time. A floor never goes down.
+
+| Part, and the command that measures and checks it | Lines | Branches | Floors |
+|---|---|---|---|
+| Java, `./mvnw verify` | 97.7 % | 91.3 % | 90 and 90 |
+| Kernel, `src/main/rust/viewpoint-kernel/coverage.sh` | 99.3 % | 96.3 % | 90 and 90 |
+| Editor page, `npm run test:coverage` | 93.5 % | **82.0 %** | lines 90; branches at the figure of today, so that they only go up |
+
+(Measured on 2026-12-31.) The gap: the page lacks 8 points of branches, about 1,430 of 17,870, and every area of it is below 90 (76.0 to 87.0); its area `pages` is at 88.8 % of the lines. Until it is closed, a change to the page covers the branches it adds, and raises the floor when the figure allows.
+
+How to reach the figure in the least time, as measured here:
+
+- Start with a test that enters by the front door, in the same process: a command through `CliHarness`, a flow of the page through `harness.js`. In Java the 53 classes that run a command cover 81 % of the lines in 69 s; the 57 plain unit classes cover 44 % in 5 s: the most for each second, but not enough alone. Together they give 94 % of the lines and 86 % of the branches in about 75 s of the 285 s of the suite.
+- Then a plain unit test for the branches the front door does not reach (an error, a limit), about 10 ms each.
+- The `*IT` classes and the end-to-end suite are in no figure: write one for what only the packaged program or a real browser shows, never for the coverage.
+- Many cases on one path add time and no coverage: the three `MistakeSweep*Test` classes take 97 s for 0.5 point of lines and 0.9 of branches, and 100 of the 200 files of the page's suite give 93.1 % of the lines in a third of its time. Such a test needs another reason than the figure.
+
 ## Integration tests (`*IT`)
 
 - Failsafe is skipped by default (`skipITs=true` in `pom.xml`) unless run with `-DskipITs=false`, `-Dnative` or on the `native` profile (which also skips Surefire: the unit tests are the job `Java`'s).
@@ -12,7 +31,7 @@ Integration tests, Java coverage, the unit and end-to-end suites of the page, an
 ## Java coverage
 
 - `./mvnw verify` measures `src/main/java` from every test it runs and fails below the floors. The plain JUnit tests are counted by the agent of `jacoco-maven-plugin`, the `@QuarkusTest` ones by the `quarkus-jacoco` extension (the agent leaves the classes of Quarkus' own class loader to it, `exclClassLoaders`), both into the one file `target/jacoco-quarkus.exec` (`quarkus.jacoco.reuse-data-file` in `src/test/resources/application.properties`; `maven-clean-plugin` deletes the file at the start of a build, so a previous build never adds its lines).
-- `jacoco:check` fails `verify` when the line, the instruction or the branch coverage of the bundle is below 0.90 (three floors). The report is `target/jacoco-report` (`index.html`, `jacoco.csv`, `jacoco.xml`), written by the same build locally and in the job `Java` of CI.
+- `jacoco:check` judges the bundle: the lines, the branches and the instructions (three floors). The report is `target/jacoco-report` (`index.html`, `jacoco.csv`, `jacoco.xml`), written by the same build locally and in the job `Java` of CI.
 - The only code outside the measure is what a compiler writes: Lombok (`lombok.addLombokGeneratedAnnotation = true` in `lombok.config` marks it `@Generated`) and `io/morin/archicode/viewpoint/kernel/ViewpointKernelModule*` (no source; excluded in the plugin config). The `*IT` classes run the packaged application in a process and are not in the figure. The `native` profile sets `jacoco.skip`, so it neither measures nor checks.
 - Surefire runs one fork: `@QuarkusTest` classes of two forks write the same `target/test-classes/*.idx`, so the unit tests do not run in parallel forks.
 - A test of the command line in `io.morin.archicode.cli` runs the command through `CliHarness.run(factory, errorOutput, args...)`, which installs the error path, captures standard output and error output and returns the exit code with both texts.

@@ -8,7 +8,7 @@ Viewpoint kernel (Rust compiled to WebAssembly, shared by the CLI and the standa
 cargo test --manifest-path src/main/rust/viewpoint-kernel/Cargo.toml
 cargo fmt --check --manifest-path src/main/rust/viewpoint-kernel/Cargo.toml     # rustfmt (`cargo fmt` writes); CI step "Check the format of the viewpoint kernel"
 cargo clippy --all-targets --manifest-path src/main/rust/viewpoint-kernel/Cargo.toml -- -D warnings   # every finding is fixed, none baselined; CI step "Lint the viewpoint kernel"
-(cd src/main/rust/viewpoint-kernel && cargo llvm-cov --ignore-filename-regex '_tests\.rs$' --fail-under-lines 90)   # line coverage of the kernel by `cargo test`: 90 % is the floor CI enforces (step "Cover the viewpoint kernel", after "Lint the viewpoint kernel"); needs `cargo install --locked cargo-llvm-cov --version 0.9.1` locally (CI: a prebuilt binary of that version, taiki-e/install-action; `llvm-tools-preview` comes with rust-toolchain.toml)
+src/main/rust/viewpoint-kernel/coverage.sh              # the coverage of the kernel by `cargo test`, with its floors on lines and branches (the rule is in src/test/CLAUDE.md); CI step "Cover the viewpoint kernel"; needs jq and `cargo install --locked cargo-llvm-cov --version 0.9.1` (CI: a prebuilt binary of that version; `llvm-tools-preview` comes with rust-toolchain.toml)
 src/main/rust/viewpoint-kernel/embed.sh                  # builds the kernel into target/kernel/viewpoint_kernel.wasm (--out FILE for another file)
 ```
 

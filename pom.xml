@@ -360,8 +360,8 @@
                     </execution>
                     <execution>
                         <!-- The floors (wave 023, W-8 and W-11): the lines, the instructions and the branches of src/main/java
-                             stay at 90 % or above, as the author asked (the figures are 98.5, 98.6 and 92.9 %). A build below a
-                             floor fails here, after the report is written. -->
+                             stay at 90 % or above (the rule is in src/test/CLAUDE.md). A build below a floor fails here, after the
+                             report is written. -->
                         <id>check</id>
                         <phase>verify</phase>
                         <goals>
