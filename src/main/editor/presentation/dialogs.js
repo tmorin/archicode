@@ -131,10 +131,20 @@ function codeEditorHoldsOtherText() {
   );
 }
 
+/** True when the form of a saved view on screen shows a text it refused: the view does not hold it. */
+function viewFormHoldsRefusedText() {
+  return Boolean(libraryPageView() && viewEditNotice && viewEditNotice.typed !== null);
+}
+
 /** The button *Export as CALM*: the report opens at once and the answer of the server fills it, if it is still the dialog on screen. */
 async function exportCalmFromBar() {
+  // a paste, a cut or a delete of CodeMirror lit nothing: it counts as typed from here, so that *Save all changes* can write it
+  if (codeEditorHoldsOtherText()) {
+    draftTyped = true;
+    refreshSaveAllButton();
+  }
   // the server reads the disk: what is not saved would be missing, and a redraw (the dialog is one) would empty a typed form
-  if (workspaceExportIsPending() || createFormHoldsText() || codeEditorHoldsOtherText()) {
+  if (workspaceExportIsPending() || createFormHoldsText() || viewFormHoldsRefusedText()) {
     alert('Save your changes first, or finish the form on screen: the export holds what is saved.');
     return;
   }

@@ -201,8 +201,11 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
     .at(-1)
     .replaceText(file.rawText + '# pasted\n');
   await stopped('a paste in the editor of Files');
+  assert.equal(run(sandbox, 'draftTyped'), true, 'so that Save all changes can write what was pasted');
+  run(sandbox, 'draftTyped = false');
   editors.open().at(-1).replaceText('');
   await stopped('all cut from the editor of Files');
+  run(sandbox, 'draftTyped = false');
 
   const lineFeeds = file.rawText;
   file.rawText = lineFeeds.replace(/\n/g, '\r\n');
@@ -216,7 +219,8 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
   await exported('the editors of Settings, untouched');
   editors.open()[0].replaceText('{}');
   await stopped('a delete in an editor of Settings');
-  assert.equal(run(sandbox, 'draftTyped'), false);
+  assert.equal(run(sandbox, 'draftTyped'), true);
+  run(sandbox, 'draftTyped = false');
   editors.remove();
 
   sandbox.commitFileEdit(file.relPath, file.rawText.replace('name: S1', 'name: S2'));
@@ -224,6 +228,18 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
   await stopped('an unsaved change');
   sandbox.setPerspective('files');
   assert.doesNotMatch(page(sandbox), /finish the form on screen/, 'no status line');
+});
+
+test('a text refused by the form of a saved view stops the CALM export', async () => {
+  const { server, sandbox } = await served();
+  const said = [];
+  sandbox.alert = (sentence) => said.push(sentence);
+  run(sandbox, "libraryPageView = () => ({ id: 'v1' })");
+  run(sandbox, "viewEditNotice = { view: 'v1', field: 'element', text: 'not an element', typed: 'nope' }");
+  press(sandbox, 'export-calm');
+  await settle();
+  assert.equal(exportsAsked(server).length, 0);
+  assert.equal(said.length, 1);
 });
 
 test('the CALM report shows the folder and every sentence until closed or another workspace opens', async () => {
@@ -322,10 +338,17 @@ test('a refused or unanswered CALM export says so and can be asked again', async
     ],
     ['another status', () => [403, 'missing or wrong token'], ['missing or wrong token']],
     ['another status with no text', () => [500, ''], ['the server answered 500']],
-    ['an unreadable body', () => [200, 'not json'], [/^the server did not answer \(.*JSON.*\)$/]]
+    ['an unreadable body', () => [200, 'not json'], [/^the server did not answer \(.*JSON.*\)$/]],
+    [
+      'a server that stays silent',
+      () => new Promise(() => {}),
+      ['the server did not answer (nothing after 2 minutes; the files may still be written)']
+    ]
   ];
   for (const [name, answer, expected] of cases) {
     answering.answer = answer;
+    // for the silent server, the two minutes of the page pass at once; the timer is set before the request goes
+    if (name === 'a server that stays silent') sandbox.setTimeout = (fn, ms) => setTimeout(fn, ms >= 120000 ? 50 : ms);
     const before = exportsAsked(server).length;
     press(sandbox, 'export-calm');
     await answered(sandbox);
