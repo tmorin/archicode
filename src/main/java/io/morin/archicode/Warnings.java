@@ -22,7 +22,8 @@ import lombok.val;
 @ApplicationScoped
 public class Warnings {
 
-    static final String PREFIX = "warning: ";
+    /** What each line of {@link #drain()} starts with: who shows the sentences in a place of its own takes it off. */
+    public static final String PREFIX = "warning: ";
 
     private final Set<String> pending = new LinkedHashSet<>();
 

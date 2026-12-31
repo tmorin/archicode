@@ -165,7 +165,7 @@ function mountJsonEditorsIfNeeded() {
     const viewpoint = host.getAttribute('data-viewpoint');
     const props = AppState.workspace.settings.views.properties[viewpoint];
     activeJsonEditorViews[viewpoint] = new window.CM.EditorView({
-      doc: JSON.stringify(props || {}, null, 2),
+      doc: viewPropertiesText(props),
       extensions: [window.CM.basicSetup, window.CM.json()].concat(codeMirrorThemeExtensions()),
       parent: host
     });

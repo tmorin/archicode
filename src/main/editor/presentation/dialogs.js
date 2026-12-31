@@ -120,6 +120,64 @@ function openTextDialog(title, label, value, confirmLabel, onSubmit) {
   openAppDialog({ kind: 'text', title, label, value, confirmLabel, onSubmit });
 }
 
+/** True when a code editor on screen, of Files or of Settings, holds another text than the page does. CodeMirror takes a paste, a cut or a delete itself, with no `input` event, so `draftTyped` does not see them. */
+function codeEditorHoldsOtherText() {
+  const file = activeFileEditorView && AppState.manifestFiles.find((f) => f.relPath === AppState.selection.key);
+  // an editor gives every line end back as `\n`: a file with CRLF does not hold another text for that
+  if (file && activeFileEditorView.state.doc.toString() !== file.rawText.replace(/\r\n?/g, '\n')) return true;
+  return Object.entries(activeJsonEditorViews).some(
+    ([viewpoint, view]) =>
+      view.state.doc.toString() !== viewPropertiesText(AppState.workspace.settings.views.properties[viewpoint])
+  );
+}
+
+/** The button *Export as CALM*: the report opens at once and the answer of the server fills it, if it is still the dialog on screen. */
+async function exportCalmFromBar() {
+  // the server reads the disk: what is not saved would be missing, and a redraw (the dialog is one) would empty a typed form
+  if (workspaceExportIsPending() || createFormHoldsText() || codeEditorHoldsOtherText()) {
+    alert('Save your changes first, or finish the form on screen: the export holds what is saved.');
+    return;
+  }
+  openAppDialog({ kind: 'calm-export', answer: null });
+  const report = appDialog;
+  const answer = await serverCalmExport();
+  if (appDialog !== report) return; // closed, or gone with its workspace: a redraw now would take what is being typed
+  report.answer = answer;
+  whenPointerIsUp(requestRedraw);
+}
+
+/** The report of an export as CALM: nothing yet, then the folder written and what CALM leaves out or weakens, or why it failed. A region that scrolls by keyboard. */
+function renderCalmExportReportHtml(answer) {
+  const list = (sentences, className) =>
+    sentences.length === 0
+      ? ''
+      : '<ul class="' +
+        className +
+        '">' +
+        sentences.map((sentence) => '<li>' + escapeHtml(sentence) + '</li>').join('') +
+        '</ul>';
+  let report;
+  if (!answer) report = '<p>Exporting…</p>';
+  else if (answer.errors)
+    report =
+      '<p>The export failed.</p>' +
+      list(answer.errors, 'calm-export-errors') +
+      list(answer.warnings, 'calm-export-warnings');
+  else
+    report =
+      '<p>Written to <code>' +
+      escapeHtml(answer.folder) +
+      '</code> in the served folder.</p>' +
+      (answer.warnings.length
+        ? list(answer.warnings, 'calm-export-warnings')
+        : '<p>Nothing was left out or weakened.</p>');
+  return (
+    '<div class="calm-export-report" role="region" aria-label="Report of the export" tabindex="0" data-dialog-autofocus>' +
+    report +
+    '</div>'
+  );
+}
+
 function renderAppDialogHtml() {
   if (!appDialog) return '';
   let title = appDialog.title;
@@ -136,6 +194,10 @@ function renderAppDialogHtml() {
     body = renderMistakesDialogBodyHtml();
     actions =
       '<button type="button" class="btn-primary" data-action="dialog-cancel" data-dialog-autofocus>Close</button>';
+  } else if (appDialog.kind === 'calm-export') {
+    title = 'Export as CALM';
+    body = renderCalmExportReportHtml(appDialog.answer);
+    actions = '<button type="button" class="btn-primary" data-action="dialog-cancel">Close</button>';
   } else if (appDialog.kind === 'layer-confirm') {
     title = 'Writing in ' + appDialog.plateau + ' changes other plateaus';
     confirmLabel = 'Write in ' + appDialog.plateau;
@@ -266,6 +328,7 @@ function renderAppDialogHtml() {
     appDialog.kind === 'layer-confirm' ||
     appDialog.kind === 'rename-siblings' ||
     appDialog.kind === 'mistakes' ||
+    appDialog.kind === 'calm-export' ||
     appDialog.kind === 'plateau-delete'
       ? ' app-dialog-wide'
       : '') +
@@ -404,7 +467,9 @@ function handleAppDialogKeydown(e) {
   if (e.key === 'Tab') {
     // the page behind the dialog is not reachable: the focus goes round
     const dialog = document.querySelector('.app-dialog');
-    const items = dialog ? Array.from(dialog.querySelectorAll('input, button')).filter((el) => !el.disabled) : [];
+    const items = dialog
+      ? Array.from(dialog.querySelectorAll('input, button, .calm-export-report')).filter((el) => !el.disabled)
+      : [];
     if (!items.length) return;
     if (e.shiftKey && document.activeElement === items[0]) {
       e.preventDefault();

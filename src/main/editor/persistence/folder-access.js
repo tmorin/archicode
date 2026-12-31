@@ -99,6 +99,20 @@ async function serverFailure(response, what) {
   return new Error((await response.text()) || 'the server answered ' + response.status + ' for ' + what);
 }
 
+/**
+ * Asks the server to export the served folder as CALM. Never rejects: `{ folder, warnings }` when the files are written, `{ warnings, errors }` when the export failed
+ * or could not be asked (the cases are `calm-export-cases.json`).
+ */
+async function serverCalmExport() {
+  try {
+    const response = await serverFetch('POST', 'export-calm');
+    if (response.status === 200 || response.status === 422) return await response.json();
+    return { warnings: [], errors: [(await response.text()) || 'the server answered ' + response.status] };
+  } catch (e) {
+    return { warnings: [], errors: ['the server did not answer (' + (e && e.message ? e.message : String(e)) + ')'] };
+  }
+}
+
 /** A directory of the served folder, as a File System Access directory handle (what the editor uses of it). */
 function serverDirectoryHandle(path, name) {
   const child = (entry) => (path ? path + '/' : '') + entry;

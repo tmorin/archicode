@@ -15,6 +15,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -43,13 +44,21 @@ public class CalmExportService {
 
     Warnings warnings;
 
+    /** As {@link #export(Path, Path, Consumer)}, with no file refused. */
+    public void export(@NonNull Path workspacePath, Path output) {
+        export(workspacePath, output, file -> {});
+    }
+
     /**
      * @param workspacePath the workspace file, absolute
      * @param output        the folder to write in, relative to the folder of the workspace file or absolute, or null for the
      *                      folder of the views followed by {@code -calm}
+     * @param beforeWriting given every file about to be written, all of them before the folder is made: what it throws
+     *                      stops the export with nothing on disk
+     * @return the folder written
      */
     @SneakyThrows
-    public void export(@NonNull Path workspacePath, Path output) {
+    public Path export(@NonNull Path workspacePath, Path output, @NonNull Consumer<Path> beforeWriting) {
         // the manifests as parsed, which no load has merged: what they declare is compared with what is written
         val parsed = workspaceFactory.facts(workspacePath).parsed();
         val tree = parsed.plateaus();
@@ -90,6 +99,7 @@ public class CalmExportService {
             .getParent()
             .resolve(output == null ? Path.of(base + "-calm") : output)
             .normalize();
+        texts.keySet().forEach(name -> beforeWriting.accept(folder.resolve(name)));
         Files.createDirectories(folder);
         for (val text : texts.entrySet()) {
             Files.writeString(folder.resolve(text.getKey()), text.getValue(), StandardCharsets.UTF_8);
@@ -97,6 +107,7 @@ public class CalmExportService {
         warnings.warnAll(findings.sentences());
         // printed to System.out: application.properties sets quarkus.log.level=ERROR
         System.out.println("wrote " + folder);
+        return folder;
     }
 
     /**

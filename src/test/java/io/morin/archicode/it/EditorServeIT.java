@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.EditorFiles;
 import java.io.IOException;
 import java.io.InputStream;
@@ -70,10 +71,15 @@ class EditorServeIT {
         return command;
     }
 
+    /** What a test asks of the server while it is up. */
+    @FunctionalInterface
+    private interface Visit {
+        void of(HttpClient client, String base, String token) throws Exception;
+    }
+
+    /** Starts {@code editor serve} on the workspace of the folder, lets the test visit it, and stops it. */
     @SneakyThrows
-    @Test
-    void servesTheEditorAndStops() {
-        val folder = Shipped.copy(EXAMPLES.resolve("domain_workspace"), dir, "workspace");
+    private void serving(Path folder, Visit visit) {
         val log = dir.resolve("editor.log");
         val command = command();
         command.addAll(List.of("-w", workspace(folder), "editor", "serve", "--host", "127.0.0.1", "--port", "0"));
@@ -84,9 +90,26 @@ class EditorServeIT {
             .start();
         try (var client = HttpClient.newHttpClient()) {
             val address = awaitAddress(process, log);
-            val base = "http://127.0.0.1:" + address.group(1) + "/";
+            visit.of(client, "http://127.0.0.1:" + address.group(1) + "/", address.group(2));
+        } finally {
+            process.destroy();
+            if (!process.waitFor(STOP_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS)) {
+                process.destroyForcibly();
+                fail(
+                    "editor serve did not stop within " +
+                        STOP_TIMEOUT.toSeconds() +
+                        " s of a termination signal\n" +
+                        Files.readString(log)
+                );
+            }
+        }
+    }
 
-            val page = get(client, base + "?token=" + address.group(2));
+    @Test
+    void servesTheEditorAndStops() {
+        val folder = Shipped.copy(EXAMPLES.resolve("domain_workspace"), dir, "workspace");
+        serving(folder, (client, base, token) -> {
+            val page = get(client, base + "?token=" + token);
             assertEquals(200, page.statusCode(), () -> "the editor page: " + page.body());
             assertTrue(page.body().contains("<html"), () -> "not the editor page: " + page.body());
             assertTrue(
@@ -105,7 +128,7 @@ class EditorServeIT {
 
             // the sample of the hosted editor is a resource of the jar and of the native image, served with the proof
             val sample = EditorFiles.text(EditorFiles.SAMPLES.resolve("brightcart.yaml"));
-            val served = get(client, base + "samples/brightcart.yaml", address.group(2));
+            val served = get(client, base + "samples/brightcart.yaml", token);
             assertEquals(200, served.statusCode(), () -> "the sample: " + served.body());
             assertEquals(sample, served.body(), "the bytes of the built sample");
             assertEquals(
@@ -114,14 +137,14 @@ class EditorServeIT {
                 "the sample is YAML text"
             );
             assertEquals(403, get(client, base + "samples/brightcart.yaml").statusCode(), "no proof, no sample");
-            assertEquals(404, get(client, base + "samples/other.yaml", address.group(2)).statusCode());
+            assertEquals(404, get(client, base + "samples/other.yaml", token).statusCode());
 
             // the two libraries and the kernel of the page are resources of the jar and of the native image, served with the same proof
             for (val name : new String[] { "codemirror.js", "elk.js", "viewpoint_kernel.js" }) {
                 val file = EditorFiles.ASSETS.resolve(name);
                 val asset = client.send(
                     HttpRequest.newBuilder(URI.create(base + "assets/" + name))
-                        .header("X-ArchiCode-Token", address.group(2))
+                        .header("X-ArchiCode-Token", token)
                         .GET()
                         .build(),
                     HttpResponse.BodyHandlers.ofByteArray()
@@ -135,19 +158,32 @@ class EditorServeIT {
                 );
                 assertEquals(403, get(client, base + "assets/" + name).statusCode(), "no proof, no " + name);
             }
-            assertEquals(404, get(client, base + "assets/other.js", address.group(2)).statusCode());
-        } finally {
-            process.destroy();
-            if (!process.waitFor(STOP_TIMEOUT.toSeconds(), java.util.concurrent.TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                fail(
-                    "editor serve did not stop within " +
-                        STOP_TIMEOUT.toSeconds() +
-                        " s of a termination signal\n" +
-                        Files.readString(log)
-                );
+            assertEquals(404, get(client, base + "assets/other.js", token).statusCode());
+        });
+    }
+
+    /** The route the page asks, with its method, its token and its origin: the export of the jar and of the native image. */
+    @Test
+    void exportsCalmFromThePackagedApplication() {
+        val folder = Shipped.copy(EXAMPLES.resolve("domain_plateaus"), dir, "workspace");
+        serving(folder, (client, base, token) -> {
+            val request = HttpRequest.newBuilder(URI.create(base + "api/fs/export-calm"))
+                .timeout(Duration.ofSeconds(60))
+                .header("X-ArchiCode-Token", token)
+                .header("Origin", base.substring(0, base.length() - 1))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+            val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+            assertEquals(200, response.statusCode(), () -> "the export: " + response.body());
+            val answer = new ObjectMapper().readTree(response.body());
+            assertEquals("views-calm", answer.path("folder").asText(), response.body());
+            assertTrue(answer.path("warnings").isArray(), response.body());
+            for (val name : new String[] { "baseline.architecture.json", "to-be.architecture.json", "timeline.json" }) {
+                Shipped.notEmpty(folder.resolve("views-calm").resolve(name));
             }
-        }
+        });
     }
 
     /** Polls the output of the application until it says where it listens; a bounded wait that fails with what it printed. */

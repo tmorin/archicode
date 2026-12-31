@@ -3,10 +3,14 @@ package io.morin.archicode.cli;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Warnings;
+import io.morin.archicode.export.CalmExportService;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import java.io.File;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -36,6 +40,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -59,6 +64,11 @@ import org.eclipse.microprofile.config.inject.ConfigProperty;
  *       {@code X-ArchiCode-Modified}), write (parents are created) or delete a {@code .yaml}, {@code .yml} or
  *       {@code .json} file of the folder. A file is UTF-8, as GET declares it; PUT refuses (400) a body that is not
  *       valid UTF-8, caps it at {@value #MAX_BODY_BYTES} bytes (413), and replaces the file atomically.</li>
+ *   <li>{@code POST /api/fs/export-calm} (no body) — {@code archicode export calm} with no option, on the workspace of
+ *       this server ({@link CalmExportService}). 200 answers {@code {"folder", "warnings"}}, {@code folder} being where
+ *       the files went, relative to the folder served; a failed export answers 422 {@code {"warnings", "errors"}}. The
+ *       sentences are those of the command line, without {@code warning:} or {@code error:}, in its order. Unlike the
+ *       command, it refuses, writing nothing, an export that would put a file outside the folder.</li>
  *   <li>{@code GET /samples/brightcart.yaml} — the sample of the hosted editor, the bundle of Brightcart (and
  *       {@code GET /samples/archicode.yaml}, the bundle of the model of ArchiCode), a resource of
  *       the application (UTF-8, {@code text/yaml}). The routes under {@code /samples/} are a table of two entries
@@ -136,11 +146,17 @@ public class EditorHttpServer {
     private static final int HANDLER_THREADS = 4;
     static final int MAX_BODY_BYTES = 10 * 1024 * 1024;
 
-    /** One write at a time: a PUT or a DELETE never interleaves with another. */
+    /** One write at a time: a PUT, a DELETE or an export never interleaves with another. */
     private final Object writeLock = new Object();
 
     @Inject
     MapperFactory mapperFactory;
+
+    @Inject
+    CalmExportService calmExportService;
+
+    @Inject
+    Warnings warnings;
 
     /** The release of this ArchiCode, which the editor shows in its help. */
     @ConfigProperty(name = "quarkus.application.version", defaultValue = "dev")
@@ -172,7 +188,9 @@ public class EditorHttpServer {
         @NonNull Set<String> allowedHosts,
         int maxBodyBytes
     ) {
-        val root = workspaceFilePath.toAbsolutePath().getParent().toRealPath();
+        // the path `export calm` hands to the export
+        val workspace = workspaceFilePath.toAbsolutePath();
+        val root = workspace.getParent().toRealPath();
         val token = newToken();
         val hosts = new HashSet<>(LOOPBACK_HOSTS);
         allowedHosts.stream().map(EditorHttpServer::normalizeHost).forEach(hosts::add);
@@ -180,7 +198,7 @@ public class EditorHttpServer {
         val server = HttpServer.create(new InetSocketAddress(host, port), 0);
         server.setExecutor(Executors.newFixedThreadPool(HANDLER_THREADS));
         server.createContext("/", exchange -> handleRoot(exchange, token, hosts));
-        server.createContext(API_PREFIX, exchange -> handleApi(exchange, root, token, hosts, maxBodyBytes));
+        server.createContext(API_PREFIX, exchange -> handleApi(exchange, root, workspace, token, hosts, maxBodyBytes));
         server.createContext(SAMPLES_PREFIX, exchange ->
             handleStatic(exchange, token, hosts, SAMPLES_PREFIX, name -> sampleOf(SAMPLES.get(name)))
         );
@@ -355,7 +373,14 @@ public class EditorHttpServer {
     }
 
     @SneakyThrows
-    private void handleApi(HttpExchange exchange, Path root, String token, Set<String> hosts, int maxBodyBytes) {
+    private void handleApi(
+        HttpExchange exchange,
+        Path root,
+        Path workspace,
+        String token,
+        Set<String> hosts,
+        int maxBodyBytes
+    ) {
         try {
             if (!hostAllowed(exchange, hosts)) {
                 text(exchange, 403, "this host name is not allowed: start the server with --allowed-host to serve it");
@@ -382,6 +407,10 @@ public class EditorHttpServer {
                     else json(exchange, 200, list(root, query.getOrDefault("path", "")));
                 }
                 case "file" -> file(exchange, root, method, query.getOrDefault("path", ""), maxBodyBytes);
+                case "export-calm" -> {
+                    if (!"POST".equals(method)) text(exchange, 405, "method not allowed");
+                    else exportCalm(exchange, root, workspace);
+                }
                 default -> text(exchange, 404, "unknown route: " + route);
             }
         } catch (Exception e) {
@@ -464,6 +493,65 @@ public class EditorHttpServer {
         }
     }
 
+    /**
+     * The export of the workspace as CALM. It runs under the lock of the writes: no save changes a file while the export
+     * reads it, and the warnings are one set for the whole process, so each export empties it and takes its own.
+     */
+    @SneakyThrows
+    private void exportCalm(HttpExchange exchange, Path root, Path workspace) {
+        val answer = JsonNodeFactory.instance.objectNode();
+        Exception failure = null;
+        synchronized (writeLock) {
+            warnings.drain();
+            try {
+                val folder = calmExportService.export(workspace, null, file ->
+                    requireExportInside(root, workspace.getParent().normalize(), file)
+                );
+                answer.put("folder", root.relativize(folder.toRealPath()).toString().replace(File.separatorChar, '/'));
+            } catch (Exception e) {
+                failure = e;
+            } finally {
+                val sentences = answer.putArray("warnings");
+                warnings.drain().forEach(line -> sentences.add(line.substring(Warnings.PREFIX.length())));
+            }
+        }
+        if (failure != null) {
+            val errors = answer.putArray("errors");
+            errorsOf(failure).forEach(errors::add);
+        }
+        json(exchange, failure == null ? 200 : 422, answer);
+    }
+
+    /**
+     * Refuses a file the export would write outside the folder served: by {@code ..}, an absolute views path or a link. A
+     * link that stays inside is written through, as the command does.
+     */
+    private void requireExportInside(Path root, Path workspaceFolder, Path file) {
+        val existing = closestExisting(file);
+        if (!stayInside(root, existing)) {
+            // a file on another drive has no path from the workspace folder
+            val named = file.startsWith(workspaceFolder.getRoot()) ? workspaceFolder.relativize(file) : file;
+            throw new ArchiCodeException(
+                "`%s` %s: change `settings.views.path` or remove the link",
+                named.toString().replace(File.separatorChar, '/'),
+                // a dangling link is refused wherever it points, so nothing is said of where that is
+                Files.exists(existing)
+                    ? "would be written outside the served folder"
+                    : "goes through a link that leads nowhere"
+            );
+        }
+    }
+
+    /** The {@code error:} lines the command line prints for a failure, without {@code error:}. */
+    private static Stream<String> errorsOf(Exception failure) {
+        val message = ErrorOutput.message(failure);
+        if (message != null) return message.lines();
+        if (log.isErrorEnabled()) {
+            log.error("the editor server failed to export the workspace", failure);
+        }
+        return Stream.of("unexpected " + failure);
+    }
+
     /** The body of a PUT: at most {@code maxBodyBytes} bytes, and valid UTF-8, which is what GET declares. */
     @SneakyThrows
     private byte[] body(HttpExchange exchange, int maxBodyBytes) {
@@ -528,12 +616,7 @@ public class EditorHttpServer {
             }
         }
         val target = root.resolve(String.join("/", segments)).normalize();
-        // the closest part of the path that exists (a dangling link does) decides where a link would take it: check it
-        // before anything is created
-        var existing = target;
-        while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS) && existing.getParent() != null) {
-            existing = existing.getParent();
-        }
+        val existing = closestExisting(target);
         if (!target.startsWith(root) || !stayInside(root, existing)) {
             throw new Refusal(403, "path leaves the folder: " + relative);
         }
@@ -544,6 +627,18 @@ public class EditorHttpServer {
             throw new Refusal(409, "a file is in the way: " + relative);
         }
         return target;
+    }
+
+    /**
+     * The closest part of the path that exists (a dangling link does): it decides where a link would take the path, so it
+     * is checked before anything is created.
+     */
+    private static Path closestExisting(Path path) {
+        var existing = path;
+        while (!Files.exists(existing, LinkOption.NOFOLLOW_LINKS) && existing.getParent() != null) {
+            existing = existing.getParent();
+        }
+        return existing;
     }
 
     @SneakyThrows

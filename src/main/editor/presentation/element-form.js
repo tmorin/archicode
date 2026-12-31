@@ -865,6 +865,12 @@ function renderCreateElementFormHtml(sel) {
   return html;
 }
 
+/** True when a text field of the create form on screen holds something: they all start empty, and typing in them does not set `draftTyped`. */
+function createFormHoldsText() {
+  const form = document.querySelector('.create-element-form');
+  return !!form && Array.from(form.querySelectorAll('input, textarea')).some((field) => field.value !== '');
+}
+
 /**
  * `<datalist>`s backing the reference-typing inputs above (UX review
  * follow-up): one over every known reference (application + technology),
