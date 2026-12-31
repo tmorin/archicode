@@ -2,6 +2,7 @@ package io.morin.archicode.export;
 
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -20,12 +21,16 @@ import io.morin.archicode.workspace.NodeTypes;
 import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.Workspace;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,16 +53,17 @@ import lombok.val;
  * {@code unique-id}, so that one workspace gives the same bytes on each run.
  * <p>
  * An identifier is made only of what the thing is. A node is its layer and reference ({@code application:shop.web}). A link
- * is its sort followed by a JSON array: the identifiers of its two ends and, for a relationship, its label, qualifiers and
- * tags. JSON keeps the parts apart whatever characters they hold.
+ * is its sort followed by the SHA-256 of a JSON array: the identifiers of its two ends and, for a relationship, its label,
+ * qualifiers and tags. JSON keeps the parts apart whatever characters they hold, and the hash keeps these characters out:
+ * {@code calm docify} names a file after the identifier and refuses quotes and brackets.
  * <p>
  * Nothing is invented: a missing name is the id and a missing description is that name. An actor that holds or hosts takes
  * its kind as node type, since CALM refuses such an actor. A missing description and such an actor are kept in the
  * {@link Findings}, for the author to be told.
  * <p>
  * The label of a relationship is its description. What CALM has no field for is weakened into metadata, under the names
- * ArchiCode writes: the qualifiers, tags and replaces, and the kind of a node whose type is another word. The
- * {@link Findings} keep what holds each of them.
+ * ArchiCode writes: the qualifiers, tags and replaces, the kind of a node whose type is another word, and {@code uses} on
+ * the link of one, a {@code connects} like that of a relationship. The {@link Findings} keep what holds each of them.
  * <p>
  * No empty text is written: a name falls back to the id and a type to the kind, an empty label gives no description, and a
  * tag keeps its name, with the value null. The {@link Findings} keep where each empty text was, a missing description
@@ -77,7 +83,9 @@ import lombok.val;
 @ApplicationScoped
 public class CalmMapper {
 
-    static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
+    static final String TIMELINE_FILE = "timeline.json";
+
+    private static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
 
     private static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
 
@@ -172,7 +180,7 @@ public class CalmMapper {
                     sentences.add(kind + " left out of CALM: " + count);
                 }
             }
-            for (val key : List.of("kind", "qualifiers", "tags", "replaces")) {
+            for (val key : List.of("kind", "qualifiers", "tags", "replaces", "uses")) {
                 if (inMetadata.containsKey(key)) {
                     sentences.add("`" + key + "` kept only as metadata in CALM: " + inMetadata.get(key).size());
                 }
@@ -526,6 +534,35 @@ public class CalmMapper {
         return json.writer(printer).writeValueAsString(document) + "\n";
     }
 
+    /**
+     * Whether a file holds what an export writes under its name, so that another export may write over it. The schema alone
+     * does not tell: a CALM document written by hand names it too, but not its nodes and moments as {@link #toTree} and
+     * {@link #toTimeline} do.
+     *
+     * @param name  the name of the file
+     * @param bytes what it holds
+     */
+    boolean isExported(@NonNull String name, byte @NonNull [] bytes) {
+        final JsonNode document;
+        try {
+            document = json.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(bytes);
+        } catch (IOException e) {
+            return false;
+        }
+        val isTimeline = TIMELINE_FILE.equals(name);
+        val entries = document.path(isTimeline ? "moments" : "nodes");
+        return (
+            (isTimeline ? TIMELINE_SCHEMA : SCHEMA).equals(document.path("$schema").asText()) &&
+            entries.isArray() &&
+            StreamSupport.stream(entries.spliterator(), false).allMatch(entry -> {
+                val identifier = entry.path("unique-id").asText();
+                return isTimeline
+                    ? architectureFile(identifier).equals(entry.at("/details/detailed-architecture").asText())
+                    : identifier.startsWith(APPLICATION) || identifier.startsWith(TECHNOLOGY);
+            })
+        );
+    }
+
     /** The node of an element, and the links the element is the start of. */
     private void add(
         String layer,
@@ -598,7 +635,8 @@ public class CalmMapper {
         if (NodeKinds.usesElements(element.getKind())) {
             for (val used : element.getUses()) {
                 val destination = layer + used;
-                connect(identifier("uses", ends(id, destination)), id, destination, links);
+                val link = connect(identifier("uses", ends(id, destination)), id, destination, links);
+                attach(link, json.createObjectNode().put("uses", true), findings);
             }
         }
     }
@@ -709,8 +747,10 @@ public class CalmMapper {
         return identifier("relationship", parts);
     }
 
+    @SneakyThrows
     private static String identifier(String sort, ArrayNode parts) {
-        return sort + ":" + parts;
+        val digest = MessageDigest.getInstance("SHA-256").digest(parts.toString().getBytes(StandardCharsets.UTF_8));
+        return sort + ":" + HexFormat.of().formatHex(digest);
     }
 
     /** An empty text counts as missing. */

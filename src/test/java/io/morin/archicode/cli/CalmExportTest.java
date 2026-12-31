@@ -34,9 +34,11 @@ import jakarta.inject.Inject;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -221,7 +223,8 @@ class CalmExportTest {
           "unique-id": "uses:[\\"technology:prod\\",\\"technology:shared\\"]",
           "relationship-type": {
             "connects": { "source": { "node": "technology:prod" }, "destination": { "node": "technology:shared" } }
-          }
+          },
+          "metadata": { "uses": true }
         }
       ]
     }
@@ -356,21 +359,22 @@ class CalmExportTest {
          * Fails, with the output of the tool, when it reports an error on the document; its warnings pass.
          * A file named {@code timeline.json} is judged as a timeline, any other as an architecture.
          */
-        @SneakyThrows
         void accept(Path document) {
             assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
             val kind = "timeline.json".equals(document.getFileName().toString()) ? "--timeline" : "-a";
-            val process = new ProcessBuilder(
-                "node",
-                index.toString(),
-                "validate",
-                kind,
-                document.toString(),
-                "-f",
-                "pretty"
-            )
-                .redirectErrorStream(true)
-                .start();
+            run("validate", kind, document.toString(), "-f", "pretty");
+        }
+
+        /** Writes the documentation site of an architecture in a folder; fails, with the output of the tool, if it cannot. */
+        void docify(Path architecture, Path site) {
+            run("docify", "-a", architecture.toString(), "-o", site.toString());
+        }
+
+        @SneakyThrows
+        private void run(String... arguments) {
+            val command = new ArrayList<>(List.of("node", index.toString()));
+            command.addAll(List.of(arguments));
+            val process = new ProcessBuilder(command).redirectErrorStream(true).start();
             val output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             assertEquals(0, process.waitFor(), output);
         }
@@ -395,6 +399,27 @@ class CalmExportTest {
         val result = CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
         assertEquals(0, result.exit(), result.err());
         return result;
+    }
+
+    /**
+     * An expected document, in which the identifier of a link is written with its parts readable: they are hashed here, and
+     * the relationships sorted again.
+     */
+    @SneakyThrows
+    private static JsonNode calm(String text) {
+        val document = (ObjectNode) new ObjectMapper().readTree(text);
+        val links = new TreeMap<String, JsonNode>();
+        for (val relationship : document.get("relationships")) {
+            val readable = relationship.get("unique-id").asText();
+            val colon = readable.indexOf(':');
+            val hash = MessageDigest.getInstance("SHA-256").digest(
+                readable.substring(colon + 1).getBytes(StandardCharsets.UTF_8)
+            );
+            val identifier = readable.substring(0, colon + 1) + HexFormat.of().formatHex(hash);
+            links.put(identifier, ((ObjectNode) relationship).put("unique-id", identifier));
+        }
+        document.putArray("relationships").addAll(links.values());
+        return document;
     }
 
     /** Every file below the folder of the workspace, by its path from there, with its bytes as text. */
@@ -430,12 +455,18 @@ class CalmExportTest {
         val text = Files.readString(architecture);
         val mapper = new ObjectMapper();
         assertEquals(
-            mapper.readTree(EVERY_KIND_AS_CALM).toPrettyString(),
+            calm(EVERY_KIND_AS_CALM).toPrettyString(),
             mapper.readTree(text).toPrettyString(),
             "the whole document, nodes and relationships sorted by unique-id"
         );
         assertTrue(text.endsWith("}\n") && !text.contains("\r"), "line feeds only");
+        // rules that others write name the identifiers, so one is here as it is written
+        assertTrue(text.contains("\"uses:fcea596249edb17d11e1f894077bb96acc01fb87a24f54fdf1477a96d1e57d5f\""), text);
         new CalmTool().accept(architecture);
+        new CalmTool().docify(architecture, elsewhere);
+        try (Stream<Path> pages = Files.list(elsewhere.resolve("docs/relationships"))) {
+            assertEquals(12, pages.count(), "a page for each link, of the four sorts");
+        }
     }
 
     @Test
@@ -475,52 +506,50 @@ class CalmExportTest {
         val architecture = dir.resolve("views-calm/architecture.json");
         val mapper = new ObjectMapper();
         assertEquals(
-            mapper
-                .readTree(
-                    """
+            calm(
+                """
+                {
+                  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+                  "nodes": [
+                    { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" },
                     {
-                      "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
-                      "nodes": [
-                        { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" },
-                        {
-                          "unique-id": "application:shop",
-                          "node-type": "service",
-                          "name": "Shop",
-                          "description": "Sells",
-                          "metadata": {
-                            "kind": "system",
-                            "qualifiers": ["a", "b"],
-                            "tags": { "critical": null, "zone": "public" },
-                            "replaces": ["old"]
-                          }
-                        }
-                      ],
-                      "relationships": [
-                        {
-                          "unique-id": "relationship:[\\"application:bank\\",\\"application:shop\\",null,[],{}]",
-                          "relationship-type": {
-                            "connects": {
-                              "source": { "node": "application:bank" },
-                              "destination": { "node": "application:shop" }
-                            }
-                          }
-                        },
-                        {
-                          "unique-id": "relationship:[\\"application:shop\\",\\"application:bank\\",\\"pays\\",[\\"https\\"],{\\"auth\\":\\"token\\"}]",
-                          "relationship-type": {
-                            "connects": {
-                              "source": { "node": "application:shop" },
-                              "destination": { "node": "application:bank" }
-                            }
-                          },
-                          "description": "pays",
-                          "metadata": { "qualifiers": ["https"], "tags": { "auth": "token" } }
-                        }
-                      ]
+                      "unique-id": "application:shop",
+                      "node-type": "service",
+                      "name": "Shop",
+                      "description": "Sells",
+                      "metadata": {
+                        "kind": "system",
+                        "qualifiers": ["a", "b"],
+                        "tags": { "critical": null, "zone": "public" },
+                        "replaces": ["old"]
+                      }
                     }
-                    """
-                )
-                .toPrettyString(),
+                  ],
+                  "relationships": [
+                    {
+                      "unique-id": "relationship:[\\"application:bank\\",\\"application:shop\\",null,[],{}]",
+                      "relationship-type": {
+                        "connects": {
+                          "source": { "node": "application:bank" },
+                          "destination": { "node": "application:shop" }
+                        }
+                      }
+                    },
+                    {
+                      "unique-id": "relationship:[\\"application:shop\\",\\"application:bank\\",\\"pays\\",[\\"https\\"],{\\"auth\\":\\"token\\"}]",
+                      "relationship-type": {
+                        "connects": {
+                          "source": { "node": "application:shop" },
+                          "destination": { "node": "application:bank" }
+                        }
+                      },
+                      "description": "pays",
+                      "metadata": { "qualifiers": ["https"], "tags": { "auth": "token" } }
+                    }
+                  ]
+                }
+                """
+            ).toPrettyString(),
             mapper.readTree(architecture.toFile()).toPrettyString()
         );
         new CalmTool().accept(architecture);
@@ -607,7 +636,6 @@ class CalmExportTest {
             """,
             result.err()
         );
-        val mapper = new ObjectMapper();
         val baseline = """
         {
           "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
@@ -631,8 +659,8 @@ class CalmExportTest {
           ]
         }
         """;
-        assertEquals(mapper.readTree(baseline), architecture("baseline.architecture.json"));
-        assertEquals(mapper.readTree(baseline.replace("Pays", "Lends")), architecture("next.architecture.json"));
+        assertEquals(calm(baseline), architecture("baseline.architecture.json"));
+        assertEquals(calm(baseline.replace("Pays", "Lends")), architecture("next.architecture.json"));
         val moment = architecture("timeline.json").get("moments").get(1);
         assertEquals("next", moment.get("name").asText());
         assertFalse(moment.has("valid-from") || moment.has("metadata"), moment.toString());
@@ -902,7 +930,7 @@ class CalmExportTest {
     private static List<JsonNode> taggedLinks(JsonNode architecture) {
         val links = new ArrayList<JsonNode>();
         for (val relationship : architecture.get("relationships")) {
-            if (relationship.get("unique-id").asText().startsWith("relationship:[\"application:tagged\"")) {
+            if ("application:tagged".equals(relationship.at("/relationship-type/connects/source/node").asText())) {
                 links.add(relationship);
             }
         }
@@ -1330,8 +1358,8 @@ class CalmExportTest {
             { "unique-id": "application:mail", "node-type": "system", "name": "mail", "description": "mail" },
             { "unique-id": "application:shop\""""
         );
-        assertEquals(mapper.readTree(baseline), architecture("baseline.architecture.json"));
-        assertEquals(mapper.readTree(next), architecture("next.architecture.json"));
+        assertEquals(calm(baseline), architecture("baseline.architecture.json"));
+        assertEquals(calm(next), architecture("next.architecture.json"));
     }
 
     @Test
@@ -1601,16 +1629,17 @@ class CalmExportTest {
         "carried",
         """
         Workspace.application Workspace.technology Application.elements Technology.elements Manifest.content
-        Node.id Node.type Node.name Node.description Node.relationships Node.elements Node.applications Node.uses
+        Node.id Node.type Node.name Node.description Node.relationships Node.elements Node.applications
         Relationship.destination Relationship.label Plateau.id Plateau.name Plateau.override
         ManifestKind.component ManifestKind.container ManifestKind.person ManifestKind.solution ManifestKind.system
         ManifestKind.environment ManifestKind.node ManifestKind.plateau
         """,
-        // `kind` is the node type unless a `type` is, and `horizon` the date of its moment when it is one
+        // `kind` is the node type unless a `type` is, `horizon` the date of its moment when it is one, and `uses` a link that
+        // only its metadata tells from a relationship
         "weakened",
         """
-        Node.kind Node.qualifiers Node.tags Node.replaces Relationship.qualifiers Relationship.qualifier Relationship.tags
-        Plateau.horizon
+        Node.kind Node.qualifiers Node.tags Node.replaces Node.uses Relationship.qualifiers Relationship.qualifier
+        Relationship.tags Plateau.horizon
         """,
         "left out",
         """
@@ -1702,11 +1731,15 @@ class CalmExportTest {
             val fields = ((ObjectNode) node).deepCopy();
             written.add(fields.remove("unique-id").asText() + " " + fields);
         }
+        // sorted as they read: their order in the document is that of hashes
+        val links = new ArrayList<String>();
         for (val relationship : architecture.get("relationships")) {
             val fields = ((ObjectNode) relationship).deepCopy();
             fields.remove(List.of("unique-id", "relationship-type"));
-            written.add(link(relationship) + " " + fields);
+            links.add(link(relationship) + " " + fields);
         }
+        links.sort(null);
+        written.addAll(links);
         return written;
     }
 
@@ -1876,6 +1909,7 @@ class CalmExportTest {
             warning: `qualifiers` kept only as metadata in CALM: 3
             warning: `tags` kept only as metadata in CALM: 3
             warning: `replaces` kept only as metadata in CALM: 1
+            warning: `uses` kept only as metadata in CALM: 1
             """,
             result.err()
         );
@@ -1906,7 +1940,7 @@ class CalmExportTest {
         relationship application:customer application:retail.shop.web {"description":"orders",\
         "metadata":{"qualifiers":["https","tls"],"tags":{"zone":"public"}}}
         relationship application:retail.shop.web application:retail.shop.api {}
-        uses technology:prod technology:spare {}
+        uses technology:prod technology:spare {"metadata":{"uses":true}}
         """;
         // what the plateau `next` adds by the header of a manifest, and changes by its patches
         val next = baseline
@@ -2157,18 +2191,9 @@ class CalmExportTest {
 
     /** Runs the export on the workspace of the folder, expecting it to refuse, and returns the error output. */
     private String refused() {
-        val result = CliHarness.run(
-            factory,
-            errorOutput,
-            "-w",
-            dir.resolve(".archicode.yaml").toString(),
-            "export",
-            "calm"
-        );
-        assertEquals(1, result.exit(), result.err());
-        assertEquals("", result.out());
+        val said = refusal();
         assertFalse(Files.exists(dir.resolve("views-calm")), "no file of any plateau is written");
-        return result.err();
+        return said;
     }
 
     @Test
@@ -2301,7 +2326,7 @@ class CalmExportTest {
     @SneakyThrows
     void shouldWriteTheFilesInTheFolderOfTheOutputOption() {
         write(".archicode.yaml", EVERY_KIND);
-        write("out/calm/architecture.json", "of an earlier run");
+        write("out/calm/architecture.json", ACCEPTED);
         write("out/calm/removed.architecture.json", "of a plateau that is gone");
 
         assertEquals("wrote " + dir.resolve("out/calm") + "\n", succeeded("export", "calm", "-o", "out/calm"));
@@ -2316,6 +2341,68 @@ class CalmExportTest {
         val help = succeeded("export", "calm", "--help").replaceAll("\\s+", " ");
         assertTrue(help.contains("`settings.manifests.paths`"), help);
         assertTrue(help.contains("`/**` manifests path and not a views folder, is read as manifests."), help);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteOverNoFileButThoseOfAnExport() {
+        write(".archicode.yaml", "application:\n  elements:\n    - { kind: system, id: shop, description: Sells }\n");
+        writeNextPlateau();
+        // a manifest, an architecture and a timeline written by hand, each under the name of a file of the export
+        val manifest = """
+        { "header": { "kind": "archicode.morin.io/system", "version": "1" }, "content": { "id": "bank" } }
+        """;
+        write("manifests/baseline.architecture.json", manifest);
+        write("byhand/next.architecture.json", ACCEPTED.replace("application:", ""));
+        write("byhand/timeline.json", TIMELINE.replace("baseline.architecture", "today"));
+        val before = files();
+
+        assertEquals(notOfAnExport("manifests/baseline.architecture.json"), refusal("-o", "manifests"));
+        assertEquals(
+            notOfAnExport("byhand/next.architecture.json") + notOfAnExport("byhand/timeline.json"),
+            refusal("-o", "byhand"),
+            "all are told"
+        );
+        assertEquals(before, files(), "nothing is written, the files that are not there included");
+
+        // through a link: the workspace file is refused, the file of an export and one that is not there are not
+        succeeded("export", "calm", "-o", "kept");
+        val exported = Files.readString(dir.resolve("kept/next.architecture.json"));
+        val links = Files.createDirectory(dir.resolve("views-calm"));
+        Files.createSymbolicLink(links.resolve("next.architecture.json"), Path.of("../kept/next.architecture.json"));
+        Files.createSymbolicLink(links.resolve("timeline.json"), Path.of("../kept/later.json"));
+        val link = Files.createSymbolicLink(links.resolve("baseline.architecture.json"), Path.of("../.archicode.yaml"));
+        assertEquals(notOfAnExport("views-calm/baseline.architecture.json"), refusal());
+        assertEquals(before.get(".archicode.yaml"), files().get(".archicode.yaml"));
+        assertFalse(Files.exists(dir.resolve("kept/later.json")));
+
+        Files.delete(link);
+        write(".archicode.yaml", before.get(".archicode.yaml").replace("Sells", "Trades"));
+        succeeded("export", "calm");
+        assertEquals(
+            exported.replace("Sells", "Trades"),
+            Files.readString(dir.resolve("kept/next.architecture.json")),
+            "written through the link"
+        );
+        assertTrue(Files.exists(dir.resolve("kept/later.json")));
+    }
+
+    private static String notOfAnExport(String file) {
+        return (
+            "error: `" +
+            file +
+            "` is not a file of an earlier export, and would be written over: move it, or write in another folder\n"
+        );
+    }
+
+    /** Runs the export with these options, expecting it to refuse, and returns the error output. */
+    private String refusal(String... options) {
+        val args = new ArrayList<>(List.of("-w", dir.resolve(".archicode.yaml").toString(), "export", "calm"));
+        args.addAll(List.of(options));
+        val result = CliHarness.run(factory, errorOutput, args.toArray(String[]::new));
+        assertEquals(1, result.exit(), result.err());
+        assertEquals("", result.out());
+        return result.err();
     }
 
     @Test

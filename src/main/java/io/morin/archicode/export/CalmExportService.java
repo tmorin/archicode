@@ -8,12 +8,15 @@ import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.Workspace;
 import io.morin.archicode.workspace.WorkspaceFactory;
 import jakarta.enterprise.context.ApplicationScoped;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.TreeMap;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
@@ -26,15 +29,13 @@ import lombok.val;
 /**
  * {@code archicode export calm}: loads the workspace as the other commands do, one plateau after the other when it has
  * some, builds the whole text of every CALM document, then writes them, so that a plateau that is refused leaves no
- * file of any. A workspace with plateaus gets an architecture for each and, written after them, their timeline. No file
+ * file of any. It writes over the files of an earlier export and over no other. A workspace with plateaus gets an architecture for each and, written after them, their timeline. No file
  * is deleted.
  */
 @ApplicationScoped
 @RequiredArgsConstructor
 @FieldDefaults(makeFinal = true, level = AccessLevel.PRIVATE)
 public class CalmExportService {
-
-    private static final String TIMELINE_FILE = "timeline.json";
 
     WorkspaceFactory workspaceFactory;
 
@@ -85,7 +86,7 @@ public class CalmExportService {
         }
         // last, so that it is written after every architecture it names
         if (tree.isLayered()) {
-            texts.put(TIMELINE_FILE, calmMapper.toText(calmMapper.toTimeline(tree.nodes(), findings)));
+            texts.put(CalmMapper.TIMELINE_FILE, calmMapper.toText(calmMapper.toTimeline(tree.nodes(), findings)));
         }
         findings.leftOut().put("views", viewIds.size());
         findings.leftOut().put("stories", storyIds.size());
@@ -100,6 +101,10 @@ public class CalmExportService {
             .resolve(output == null ? Path.of(base + "-calm") : output)
             .normalize();
         texts.keySet().forEach(name -> beforeWriting.accept(folder.resolve(name)));
+        requireReplaceable(
+            workspacePath.getParent().normalize(),
+            texts.keySet().stream().map(folder::resolve).toList()
+        );
         Files.createDirectories(folder);
         for (val text : texts.entrySet()) {
             Files.writeString(folder.resolve(text.getKey()), text.getValue(), StandardCharsets.UTF_8);
@@ -108,6 +113,39 @@ public class CalmExportService {
         // printed to System.out: application.properties sets quarkus.log.level=ERROR
         System.out.println("wrote " + folder);
         return folder;
+    }
+
+    /**
+     * Refuses to write over a file that is not of an earlier export, whether it is there or at the end of a link: a
+     * manifest, the workspace file. A link towards a file of an export, or towards nothing, is written through.
+     */
+    private void requireReplaceable(Path workspaceFolder, List<Path> files) {
+        val refusals = files
+            .stream()
+            .filter(file -> Files.exists(file) && !isExported(file))
+            .map(file -> file.startsWith(workspaceFolder) ? workspaceFolder.relativize(file) : file)
+            .map(
+                file ->
+                    "`" +
+                    file.toString().replace(File.separatorChar, '/') +
+                    "` is not a file of an earlier export, and would be written over: move it, or write in another folder"
+            )
+            .toList();
+        if (!refusals.isEmpty()) {
+            throw new ArchiCodeException("%s", String.join("\n", refusals));
+        }
+    }
+
+    private boolean isExported(Path file) {
+        try {
+            return (
+                Files.isRegularFile(file) &&
+                calmMapper.isExported(file.getFileName().toString(), Files.readAllBytes(file))
+            );
+        } catch (IOException e) {
+            // what cannot be read cannot be told from what would be lost
+            return false;
+        }
     }
 
     /**

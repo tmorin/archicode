@@ -728,6 +728,33 @@ class EditorHttpServerTest {
         assertTrue(Files.exists(folder.resolve("kept/architecture.json")));
     }
 
+    @Test
+    @SneakyThrows
+    void writesACalmExportOverNoFileOfTheWorkspace() {
+        holds(WITH_A_LOSS);
+        val workspace = folder.resolve(".archicode.yaml");
+        val before = Files.readString(workspace);
+        Files.createSymbolicLink(
+            Files.createDirectory(folder.resolve("views-calm")).resolve("architecture.json"),
+            Path.of("../.archicode.yaml")
+        );
+
+        val response = exportCalm();
+
+        assertEquals(422, response.statusCode(), response.body());
+        assertEquals(
+            json(
+                """
+                { "warnings": [], "errors": [
+                  "`views-calm/architecture.json` is not a file of an earlier export, and would be written over: move it, or write in another folder"
+                ] }
+                """
+            ),
+            json(response.body())
+        );
+        assertEquals(before, Files.readString(workspace));
+    }
+
     private void assertRefusedAsLeavingTheFolder(String file) {
         assertCalmExportRefused("`" + file + "` would be written outside the served folder");
     }
