@@ -29,7 +29,7 @@ export const RULES = [
   },
   {
     id: 'R-02',
-    patterns: ['README.md', 'LICENSE', '.claude/**', '.idea/**', '.vscode/**'],
+    patterns: ['README.md', 'LICENSE', 'docs/testing-guidelines.md', '.claude/**', '.idea/**', '.vscode/**'],
     jobs: [],
     reason: 'not read by a job'
   },

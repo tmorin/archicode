@@ -2,9 +2,27 @@
 
 Integration tests, Java coverage, the unit and end-to-end suites of the page, and the byte-identity harness.
 
-## The coverage rule
+## Run one test
 
-At least 90 % of the lines and 90 % of the branches of each part, in the least test time. A floor never goes down.
+How to write and run tests is in [docs/testing-guidelines.md](../../docs/testing-guidelines.md). From the root of the repository, with the names of your test (the `mkdir` once; a log can be read again, a run cannot):
+
+```bash
+mkdir -p target/logs
+# Java: a class, or Class#method; needs a JDK 25 in JAVA_HOME (about 40 s, the build included)
+./mvnw test -Dtest=CommandReferenceTest > target/logs/java.log 2>&1; grep -E "Tests run:|ERROR|BUILD" target/logs/java.log
+# The editor page, in Node: a file, or one test of it with --test-name-pattern; `npm run editor:build` first after a change to src/main
+node --test --test-reporter=spec src/test/javascript/map-links-diagram.test.js > target/logs/node.log 2>&1; grep -E "✖|ℹ (tests|pass|fail|skipped)" target/logs/node.log
+# The kernel: the tests whose path holds the name (`quiet_tests::` is a whole file)
+cargo test --manifest-path src/main/rust/viewpoint-kernel/Cargo.toml quiet_tests:: > target/logs/kernel.log 2>&1; grep -E "FAILED|^error|test result" target/logs/kernel.log
+# A real browser: a file, a browser, and -g for one title; needs the jar: `./mvnw package -Dmaven.test.skip -Dplugin.asciidoctor.skip=true`
+npx playwright test src/test/e2e/editor-offline.spec.js --project=chromium > target/logs/e2e.log 2>&1; grep -E "✘|Error:|[0-9]+ (passed|failed|skipped)" target/logs/e2e.log
+```
+
+Read the number of tests that ran: with a name that matches nothing, Cargo ends green with 0 tests and Node with 1 (the file itself).
+
+## The coverage minimums
+
+90 % of the lines and 90 % of the branches of each part.
 
 | Part, and the command that measures and checks it | Lines | Branches | Floors |
 |---|---|---|---|
@@ -12,14 +30,14 @@ At least 90 % of the lines and 90 % of the branches of each part, in the least t
 | Kernel, `src/main/rust/viewpoint-kernel/coverage.sh` | 99.3 % | 96.3 % | 90 and 90 |
 | Editor page, `npm run test:coverage` | 93.5 % | **82.0 %** | lines 90; branches at the figure of today, so that they only go up |
 
-(Measured on 2026-12-31.) The gap: the page lacks 8 points of branches, about 1,430 of 17,870, and every area of it is below 90 (76.0 to 87.0); its area `pages` is at 88.8 % of the lines. Until it is closed, a change to the page covers the branches it adds, and raises the floor when the figure allows.
+(Measured on 2026-12-31.) The gap: the page lacks 8 points of branches, about 1,430 of 17,870, and every area of it is below 90 (76.0 to 87.0); its area `pages` is at 88.8 % of the lines.
 
-How to reach the figure in the least time, as measured here:
+What each kind of test costs and gives here:
 
-- Start with a test that enters by the front door, in the same process: a command through `CliHarness`, a flow of the page through `harness.js`. In Java the 53 classes that run a command cover 81 % of the lines in 69 s; the 57 plain unit classes cover 44 % in 5 s: the most for each second, but not enough alone. Together they give 94 % of the lines and 86 % of the branches in about 75 s of the 285 s of the suite.
-- Then a plain unit test for the branches the front door does not reach (an error, a limit), about 10 ms each.
-- The `*IT` classes and the end-to-end suite are in no figure: write one for what only the packaged program or a real browser shows, never for the coverage.
-- Many cases on one path add time and no coverage: the three `MistakeSweep*Test` classes take 97 s for 0.5 point of lines and 0.9 of branches, and 100 of the 200 files of the page's suite give 93.1 % of the lines in a third of its time. Such a test needs another reason than the figure.
+- A test that enters by the front door, in the same process (a command through `CliHarness`, a flow of the page through `harness.js`), gives the most: in Java the 53 classes that run a command cover 81 % of the lines in 69 s, the 57 plain unit classes 44 % in 5 s. Together they give 94 % of the lines and 86 % of the branches in about 75 s of the 285 s of the suite.
+- The branches the front door does not reach (an error, a limit) take a plain unit test, about 10 ms each.
+- The `*IT` classes and the end-to-end suite are in no figure: they are for what only the packaged program or a real browser shows.
+- Many cases on one path add time and no coverage: the three `MistakeSweep*Test` classes take 97 s for 0.5 point of lines and 0.9 of branches, and 100 of the 200 files of the page's suite give 93.1 % of the lines in a third of its time.
 
 ## Integration tests (`*IT`)
 

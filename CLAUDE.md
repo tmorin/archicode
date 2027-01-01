@@ -25,6 +25,10 @@ The manual is `src/doc/README.adoc`. The ArchiCode model of ArchiCode is in `doc
 - The kernel's WebAssembly is built from the Rust by `src/main/rust/viewpoint-kernel/embed.sh` into `target/kernel/viewpoint_kernel.wasm` (`--out FILE` picks another file, `--locked`, rustup checked first, the file copied only if its bytes differ); the jar holds it as `editor-webapp/assets/viewpoint_kernel.wasm`, and `scripts/build-editor.mjs` writes from it the script `viewpoint_kernel.js` that the page loads from beside it. `./mvnw` and the npm scripts that read the kernel (`editor:build`, `editor:check`, `lint`, `test:unit`, `test:coverage`) need rustup.
 - `scripts/byte-identity.sh` compares what the program writes with the jar of an earlier tag: an output that changes on purpose needs a declared exception.
 
+## Testing
+
+Before you write or run a test, read sections 1 and 2 of [docs/testing-guidelines.md](docs/testing-guidelines.md). While you work, run only the tests you touched or that your change affects (one command per language in [src/test/CLAUDE.md](src/test/CLAUDE.md)); CI runs the whole suites and checks the coverage minimums.
+
 ## Build & Test
 
 ```bash
