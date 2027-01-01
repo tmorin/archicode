@@ -1,5 +1,16 @@
 package io.morin.archicode.importer;
 
+import static io.morin.archicode.importer.CalmPlacement.ACTOR;
+import static io.morin.archicode.importer.CalmPlacement.COMPOSED_OF;
+import static io.morin.archicode.importer.CalmPlacement.CONNECTS;
+import static io.morin.archicode.importer.CalmPlacement.DEPLOYED_IN;
+import static io.morin.archicode.importer.CalmPlacement.INTERACTS;
+import static io.morin.archicode.importer.CalmPlacement.NODES;
+import static io.morin.archicode.importer.CalmPlacement.NODE_TYPE;
+import static io.morin.archicode.importer.CalmPlacement.OPTIONS;
+import static io.morin.archicode.importer.CalmPlacement.RELATIONSHIP_TYPE;
+import static io.morin.archicode.importer.CalmPlacement.UNIQUE_ID;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
@@ -8,15 +19,15 @@ import com.fasterxml.jackson.databind.node.TextNode;
 import io.morin.archicode.export.CalmMapper;
 import io.morin.archicode.export.CalmNames;
 import io.morin.archicode.export.CalmTags;
+import io.morin.archicode.importer.CalmPlacement.Ends;
+import io.morin.archicode.importer.CalmPlacement.Place;
 import io.morin.archicode.manifest.Manifest;
 import io.morin.archicode.manifest.ManifestKind;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -31,14 +42,8 @@ import lombok.val;
  * Maps a CALM architecture to the manifests of an ArchiCode workspace. It is pure: it reads no file, writes none and
  * serializes nothing. What the model has no place for is kept in the tags named by {@link CalmTags}.
  *
- * <p><b>Layers and kinds.</b> A host is a node that a {@code deployed-in} names as its container, unless its
- * {@code node-type} is {@code actor}. The tree that holds a host is of the technology layer: an element of it is a node, but a
- * root that is no host is an environment. Elsewhere a root with members is a system, a root without is a person when its type
- * is {@code actor} and a system otherwise, and what is below is a container.
- *
- * <p><b>Nesting and hosting.</b> A hosting wins over a nesting: a member of a {@code composed-of} is nested only when it
- * would not put a host and a hosted application in one tree, and the members that are no host are taken before the hosts, so
- * that the host is the one left out. A member is held once, and no cycle is made.
+ * <p>Where each node goes, its layer, kind and holder, is decided by {@code CalmPlacement}; this writes what the elements
+ * hold.
  *
  * <p><b>Links.</b> A {@code connects}, or an {@code interacts} as one relationship for each node, is written on its source
  * when all its ends are in one layer. A {@code composed-of} or a {@code deployed-in} is held member by member: its container
@@ -57,18 +62,7 @@ public final class CalmImportMapper {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    private static final String CONNECTS = "connects";
-    private static final String INTERACTS = "interacts";
-    private static final String COMPOSED_OF = "composed-of";
-    private static final String DEPLOYED_IN = "deployed-in";
-    private static final String OPTIONS = "options";
-
-    private static final String UNIQUE_ID = "unique-id";
-    private static final String NODE_TYPE = "node-type";
     private static final String DESCRIPTION = "description";
-    private static final String RELATIONSHIP_TYPE = "relationship-type";
-    private static final String ACTOR = "actor";
-    private static final String NODES = "nodes";
     private static final String SCHEMA_KEY = "$schema";
 
     /** The keys of a document that what it holds elsewhere gives back. */
@@ -110,51 +104,18 @@ public final class CalmImportMapper {
         List<String> warnings
     ) {}
 
-    /**
-     * The ends of a relationship that the model may hold.
-     *
-     * @param sort the type of the relationship
-     * @param from the source, the actor or the container
-     * @param to   the destination or the members, each once
-     */
-    private record Ends(String sort, String from, List<String> to) {}
+    /** What an element is to hold, beside its place. */
+    static final class Draft {
 
-    /** A node on its way to an element. */
-    private static final class Draft {
-
-        private final ObjectNode node;
-        private final int position;
-        private Draft holder;
-        private boolean host;
-        /** Of a root: whether its tree holds a host. */
-        private boolean treeHasHost;
-        /** Of a root: whether its tree holds a hosted application. */
-        private boolean treeHasHosted;
-        private String reference;
-        private String id;
-        private final List<Draft> members = new ArrayList<>();
-        private final Set<Draft> applications = new LinkedHashSet<>();
-        private final Map<String, String> tags = new LinkedHashMap<>();
-        private final ArrayNode relationships = JSON.arrayNode();
+        final Place place;
+        final Map<String, String> tags = new LinkedHashMap<>();
+        final ArrayNode relationships = JSON.arrayNode();
         private final ArrayNode composedOf = JSON.arrayNode();
         private final ArrayNode deployedIn = JSON.arrayNode();
         private final ArrayNode unheld = JSON.arrayNode();
 
-        private Draft(ObjectNode node, int position) {
-            this.node = node;
-            this.position = position;
-        }
-
-        private Draft root() {
-            var draft = this;
-            while (draft.holder != null) {
-                draft = draft.holder;
-            }
-            return draft;
-        }
-
-        private boolean isTechnology() {
-            return root().treeHasHost;
+        private Draft(Place place) {
+            this.place = place;
         }
 
         private ArrayNode shells(String sort) {
@@ -170,204 +131,84 @@ public final class CalmImportMapper {
      * @return the manifests
      */
     public static Mapped map(CalmModel model, String workspaceId) {
-        val drafts = new LinkedHashMap<String, Draft>();
-        model.nodes().forEach((uniqueId, node) -> drafts.put(uniqueId, new Draft(node, drafts.size() + 1)));
-        val ends = new LinkedHashMap<String, Ends>();
-        model.relationships().forEach((uniqueId, relationship) -> {
-            val found = ends(relationship);
-            if (found != null) {
-                ends.put(uniqueId, found);
-            }
-        });
-
-        findHosts(drafts, ends.values());
-        // by relationship, the members that the model holds
-        val held = new HashMap<String, Set<String>>();
-        nest(drafts, ends, false, held);
-        nest(drafts, ends, true, held);
-        host(drafts, ends, held);
-        val placed = place(drafts);
-
-        val written = link(drafts, model, ends, held);
+        val ends = CalmPlacement.ends(model.relationships());
+        val placement = CalmPlacement.of(model.nodes(), ends);
+        val drafted = draft(model, ends, placement, model.nodes().keySet().iterator().next());
+        val drafts = drafted.drafts();
         val first = drafts.values().iterator().next();
-        first.tags.put(CalmTags.MOMENT_BASELINE, CalmTags.value(written.baseline()));
-        val imported = imported(model, drafts, written.baseline());
-        drafts.values().forEach(draft -> {
+        first.tags.put(CalmTags.MOMENT_BASELINE, CalmTags.value(drafted.baseline()));
+        mark(drafts.values(), workspaceId, imported(model, drafted));
+
+        val manifests = placement
+            .holdersFirst()
+            .stream()
+            .map(place -> manifest(drafts.get(place.uniqueId), !place.members.isEmpty()))
+            .toList();
+        val tally = new Tally();
+        tally.document(model);
+        tally.elements(model, ends, drafted);
+        val warnings = tally.lines(Set.of());
+        drafts.forEach((uniqueId, draft) -> tellTheId(warnings, "node", uniqueId, draft.place.id));
+        return new Mapped(manifests, workspace(), manifests.size(), drafted.relationships(), warnings);
+    }
+
+    /** The workspace file of an import. */
+    static WorkspaceFile workspace() {
+        return new WorkspaceFile(
+            new WorkspaceFile.Settings(null, new WorkspaceFile.Manifests(List.of("manifests/**")))
+        );
+    }
+
+    /**
+     * What an architecture puts on its elements, before what belongs to the whole workspace.
+     *
+     * @param drafts        by {@code unique-id}, in the order of the document
+     * @param relationships the number of relationships of the model
+     * @param baseline      what belongs to no node and no relationship
+     * @param split         the {@code unique-id}s of the relationships that are not kept whole
+     */
+    record Drafted(Map<String, Draft> drafts, int relationships, ObjectNode baseline, List<String> split) {}
+
+    /**
+     * Writes what the elements of an architecture hold, each one where the placement put its node.
+     *
+     * @param fallback the node that keeps a relationship that names none, or null when there is no node
+     */
+    static Drafted draft(CalmModel model, Map<String, Ends> ends, CalmPlacement placement, String fallback) {
+        // in the order of the document
+        val drafts = new LinkedHashMap<String, Draft>();
+        placement.places().forEach((uniqueId, place) -> drafts.put(uniqueId, new Draft(place)));
+        return link(drafts, model, ends, placement, fallback);
+    }
+
+    /** Puts on each element the id of the workspace and what the import alone knows, when there is some. */
+    static void mark(Collection<Draft> drafts, String workspaceId, ObjectNode imported) {
+        drafts.forEach(draft -> {
             draft.tags.put(CalmTags.WORKSPACE, CalmTags.value(TextNode.valueOf(workspaceId)));
             if (!imported.isEmpty()) {
                 draft.tags.put(CalmTags.IMPORTED, CalmTags.value(imported));
             }
         });
-
-        val manifests = placed.stream().map(CalmImportMapper::manifest).toList();
-        val workspace = new WorkspaceFile(
-            new WorkspaceFile.Settings(null, new WorkspaceFile.Manifests(List.of("manifests/**")))
-        );
-        val warnings = report(model, drafts, ends, written.split());
-        return new Mapped(manifests, workspace, placed.size(), written.relationships(), warnings);
     }
-
-    /** The ends of a relationship, or null when its shape is not one the model may hold. */
-    private static Ends ends(ObjectNode relationship) {
-        val type = relationship.path(RELATIONSHIP_TYPE);
-        val sorts = Stream.of(CONNECTS, INTERACTS, COMPOSED_OF, DEPLOYED_IN, OPTIONS).filter(type::has).toList();
-        if (sorts.size() != 1 || OPTIONS.equals(sorts.get(0))) {
-            return null;
-        }
-        val sort = sorts.get(0);
-        val body = type.get(sort);
-        if (CONNECTS.equals(sort)) {
-            val source = body.path("source").path("node").textValue();
-            val destination = body.path("destination").path("node").textValue();
-            return source == null || destination == null ? null : new Ends(sort, source, List.of(destination));
-        }
-        val from = body.path(INTERACTS.equals(sort) ? ACTOR : "container").textValue();
-        val list = body.path(NODES);
-        if (from == null || !list.isArray() || list.isEmpty()) {
-            return null;
-        }
-        val to = new LinkedHashSet<String>();
-        for (val entry : list) {
-            if (!entry.isTextual() || !to.add(entry.textValue())) {
-                return null;
-            }
-        }
-        return new Ends(sort, from, List.copyOf(to));
-    }
-
-    /** Marks the hosts, then the applications they are to host: a host is never one of these. */
-    private static void findHosts(Map<String, Draft> drafts, Iterable<Ends> ends) {
-        for (val e : ends) {
-            val container = DEPLOYED_IN.equals(e.sort()) ? drafts.get(e.from()) : null;
-            if (container != null && !ACTOR.equals(container.node.path(NODE_TYPE).textValue())) {
-                container.host = true;
-                container.treeHasHost = true;
-            }
-        }
-        for (val e : ends) {
-            val container = DEPLOYED_IN.equals(e.sort()) ? drafts.get(e.from()) : null;
-            if (container != null && container.host) {
-                e.to()
-                    .stream()
-                    .map(drafts::get)
-                    .filter(member -> member != null && !member.host)
-                    .forEach(member -> member.treeHasHosted = true);
-            }
-        }
-    }
-
-    /**
-     * Nests the members of the {@code composed-of} relationships, in the order of the document.
-     *
-     * @param hosts whether the members that are hosts are the ones taken
-     */
-    private static void nest(
-        Map<String, Draft> drafts,
-        Map<String, Ends> ends,
-        boolean hosts,
-        Map<String, Set<String>> held
-    ) {
-        ends.forEach((relationship, e) -> {
-            val container = COMPOSED_OF.equals(e.sort()) ? drafts.get(e.from()) : null;
-            if (container == null) {
-                return;
-            }
-            for (val uniqueId : e.to()) {
-                val member = drafts.get(uniqueId);
-                if (member == null || member.host != hosts || member.holder != null) {
-                    continue;
-                }
-                // the member has no holder: it is the root of its tree
-                val root = container.root();
-                val isMixed = (root.treeHasHost || member.treeHasHost) && (root.treeHasHosted || member.treeHasHosted);
-                if (!root.equals(member) && !isMixed) {
-                    member.holder = container;
-                    root.treeHasHost |= member.treeHasHost;
-                    root.treeHasHosted |= member.treeHasHosted;
-                    held.computeIfAbsent(relationship, absent -> new HashSet<>()).add(uniqueId);
-                }
-            }
-        });
-    }
-
-    /** Gives each host the applications its {@code deployed-in} relationships name. */
-    private static void host(Map<String, Draft> drafts, Map<String, Ends> ends, Map<String, Set<String>> held) {
-        ends.forEach((relationship, e) -> {
-            val container = DEPLOYED_IN.equals(e.sort()) ? drafts.get(e.from()) : null;
-            if (container == null || !container.host) {
-                return;
-            }
-            for (val uniqueId : e.to()) {
-                val member = drafts.get(uniqueId);
-                if (member != null && !member.host && container.applications.add(member)) {
-                    held.computeIfAbsent(relationship, absent -> new HashSet<>()).add(uniqueId);
-                }
-            }
-        });
-    }
-
-    /** Gives each draft its id and its reference, and returns them with each holder before its members. */
-    private static List<Draft> place(Map<String, Draft> drafts) {
-        val application = new ArrayList<Draft>();
-        val technology = new ArrayList<Draft>();
-        for (val draft : drafts.values()) {
-            if (draft.holder != null) {
-                draft.holder.members.add(draft);
-            } else if (draft.isTechnology()) {
-                technology.add(draft);
-            } else {
-                application.add(draft);
-            }
-        }
-        val groups = new ArrayDeque<List<Draft>>(List.of(application, technology));
-        val placed = new ArrayList<Draft>();
-        while (!groups.isEmpty()) {
-            val siblings = groups.poll();
-            val bases = siblings.stream().map(CalmImportMapper::base).toList();
-            val ids = ImportIds.assign(bases, Collections.nCopies(bases.size(), false)).ids();
-            for (var i = 0; i < siblings.size(); i++) {
-                val draft = siblings.get(i);
-                draft.id = ids.get(i);
-                draft.reference = draft.holder == null ? draft.id : draft.holder.reference + "." + draft.id;
-                placed.add(draft);
-                if (!draft.members.isEmpty()) {
-                    groups.add(draft.members);
-                }
-            }
-        }
-        return placed;
-    }
-
-    /** The id a node asks for. */
-    private static String base(Draft draft) {
-        val slug = ImportIds.slug(draft.node.get(UNIQUE_ID).textValue());
-        return ImportIds.hasAlphanumeric(slug) ? slug : "node_" + draft.position;
-    }
-
-    /**
-     * What writing the relationships gives.
-     *
-     * @param relationships the number of relationships of the model
-     * @param baseline      what belongs to no node and no relationship
-     * @param split         the {@code unique-id}s of the relationships that are not kept whole
-     */
-    private record Written(int relationships, ObjectNode baseline, List<String> split) {}
 
     /** Puts each relationship on the drafts, as a relationship of the model or as a tag. */
-    private static Written link(
+    private static Drafted link(
         Map<String, Draft> drafts,
         CalmModel model,
         Map<String, Ends> ends,
-        Map<String, Set<String>> held
+        CalmPlacement placement,
+        String fallback
     ) {
         var count = 0;
         // the relationships whose list of members the export has to put together again
         val split = new ArrayList<String>();
+        // those that no element can keep, there being none
+        val loose = JSON.arrayNode();
         for (val entry : model.relationships().entrySet()) {
             val relationship = entry.getValue();
             val e = ends.get(entry.getKey());
             if (e != null && (COMPOSED_OF.equals(e.sort()) || DEPLOYED_IN.equals(e.sort()))) {
-                val members = held.get(entry.getKey());
+                val members = placement.held(entry.getKey());
                 if (members != null) {
                     drafts
                         .get(e.from())
@@ -380,23 +221,21 @@ public final class CalmImportMapper {
                 for (val destination : e.to()) {
                     drafts
                         .get(e.from())
-                        .relationships.add(relationship(relationship, e.sort(), drafts.get(destination).reference));
+                        .relationships.add(
+                            relationship(relationship, e.sort(), drafts.get(destination).place.reference)
+                        );
                     count++;
                 }
                 split.add(entry.getKey());
                 continue;
             }
-            firstNamed(drafts, relationship).unheld.add(relationship);
+            val keeper = firstNamed(drafts, relationship, fallback);
+            (keeper == null ? loose : keeper.unheld).add(relationship);
         }
 
         val baseline = JSON.objectNode();
-        val document = baseline.putObject("document");
-        model
-            .document()
-            .properties()
-            .stream()
-            .filter(field -> !NOT_OF_THE_DOCUMENT.contains(field.getKey()))
-            .forEach(field -> document.set(field.getKey(), field.getValue()));
+        val document = ofTheDocument(model.document());
+        baseline.set("document", document);
         if (!model.document().has("relationships")) {
             baseline.putArray("absent").add("relationships");
         }
@@ -422,15 +261,16 @@ public final class CalmImportMapper {
         if (!members.isEmpty()) {
             baseline.set("members", members);
         }
-        return new Written(count, baseline, split);
+        if (!loose.isEmpty()) {
+            baseline.set("unheld", loose);
+        }
+        return new Drafted(drafts, count, baseline, split);
     }
 
-    /**
-     * What every element keeps of the import, each part only when it is not empty.
-     *
-     * @param baseline what belongs to no node and no relationship
-     */
-    private static ObjectNode imported(CalmModel model, Map<String, Draft> drafts, ObjectNode baseline) {
+    /** What every element keeps of the import of an architecture, each part only when it is not empty. */
+    static ObjectNode imported(CalmModel model, Drafted drafted) {
+        val drafts = drafted.drafts();
+        val baseline = drafted.baseline();
         val document = JSON.arrayNode();
         baseline
             .get("document")
@@ -440,6 +280,7 @@ public final class CalmImportMapper {
             document.add("members");
         }
         val tagged = JSON.arrayNode();
+        baseline.path("unheld").forEach(relationship -> tagged.add(relationship.get(UNIQUE_ID)));
         drafts.values().forEach(draft -> {
             draft.unheld.forEach(relationship -> tagged.add(relationship.get(UNIQUE_ID)));
             Stream.of(COMPOSED_OF, DEPLOYED_IN).forEach(sort ->
@@ -491,6 +332,11 @@ public final class CalmImportMapper {
         );
     }
 
+    /** What a document holds for the whole of it: all but what its elements give back, and its {@code $schema}. */
+    static ObjectNode ofTheDocument(ObjectNode document) {
+        return document.deepCopy().without(NOT_OF_THE_DOCUMENT);
+    }
+
     /** A {@code composed-of} or a {@code deployed-in} with, for its members, those that the model does not hold. */
     private static ObjectNode shell(ObjectNode relationship, Ends ends, Set<String> held) {
         val shell = relationship.deepCopy();
@@ -510,7 +356,7 @@ public final class CalmImportMapper {
                 .to()
                 .stream()
                 .map(drafts::get)
-                .allMatch(to -> to != null && to.isTechnology() == from.isTechnology())
+                .allMatch(to -> to != null && to.place.isTechnology() == from.place.isTechnology())
         );
     }
 
@@ -550,8 +396,8 @@ public final class CalmImportMapper {
         return link;
     }
 
-    /** The first node that a relationship names, whatever its shape, else the first node of the document. */
-    private static Draft firstNamed(Map<String, Draft> drafts, ObjectNode relationship) {
+    /** The first node that a relationship names, whatever its shape, else the fallback; null when there is no node. */
+    private static Draft firstNamed(Map<String, Draft> drafts, ObjectNode relationship, String fallback) {
         val type = relationship.path(RELATIONSHIP_TYPE);
         val named = Stream.of(
             Stream.of(type.path(CONNECTS).path("source").path("node")),
@@ -568,113 +414,188 @@ public final class CalmImportMapper {
             .map(id -> drafts.get(id.textValue()))
             .filter(Objects::nonNull)
             .findFirst()
-            .orElseGet(() -> drafts.values().iterator().next());
+            .orElseGet(() -> drafts.get(fallback));
     }
 
     private static Stream<JsonNode> entries(JsonNode list) {
         return StreamSupport.stream(list.spliterator(), false);
     }
 
-    /** The warning lines of a mapping. */
-    private static List<String> report(
-        CalmModel model,
-        Map<String, Draft> drafts,
-        Map<String, Ends> ends,
-        List<String> split
-    ) {
-        val lines = new ArrayList<String>();
-        tellTheOtherKeys(model, lines);
-        ImportSupport.add(
-            lines,
-            "relationships written only in tags: %d",
-            drafts
-                .values()
-                .stream()
-                .mapToInt(draft -> draft.unheld.size())
-                .sum()
-        );
-        ImportSupport.add(
-            lines,
-            "`interacts` relationships written as one relationship for each node: %d",
-            count(split.stream().filter(uniqueId -> INTERACTS.equals(ends.get(uniqueId).sort())))
-        );
-        ImportSupport.add(
-            lines,
-            "descriptions of `composed-of` and `deployed-in` relationships kept only in tags: %d",
-            count(
-                drafts
-                    .values()
-                    .stream()
-                    .flatMap(draft -> Stream.concat(entries(draft.composedOf), entries(draft.deployedIn)))
-                    .filter(shell -> shell.has(DESCRIPTION))
-            )
-        );
-        val oddNodes = model
-            .nodes()
-            .values()
-            .stream()
-            .filter(node -> Stream.of("name", DESCRIPTION, NODE_TYPE).map(node::get).anyMatch(CalmImportMapper::isOdd));
-        // the description of a link would be its label; that of a composed-of or a deployed-in is told above
-        val oddLabels = split
-            .stream()
-            .filter(uniqueId -> List.of(CONNECTS, INTERACTS).contains(ends.get(uniqueId).sort()))
-            .map(uniqueId -> model.relationships().get(uniqueId).get(DESCRIPTION))
-            .filter(CalmImportMapper::isOdd);
-        ImportSupport.add(
-            lines,
-            "empty or non-text values kept only in tags: %d",
-            count(Stream.concat(oddNodes, oddLabels))
-        );
-        val schema = model.document().get(SCHEMA_KEY);
-        ImportSupport.add(
-            lines,
-            "`$schema` that the export replaces with the CALM 1.4 one: %d",
-            schema == null || CalmMapper.SCHEMA.equals(schema.textValue()) || keepsItsSchema(model) ? 0 : 1
-        );
-        ImportSupport.add(
-            lines,
-            "members of `composed-of` relationships written only in tags, their other members being nested: %d",
-            leftInShells(drafts, COMPOSED_OF)
-        );
-        ImportSupport.add(
-            lines,
-            "members of `deployed-in` relationships written only in tags, their other members being hosted: %d",
-            leftInShells(drafts, DEPLOYED_IN)
-        );
-        drafts.forEach((uniqueId, draft) -> {
-            if (!draft.id.equalsIgnoreCase(uniqueId)) {
-                lines.add(String.format("the id of the CALM node `%s` is written as %s", uniqueId, draft.id));
-            }
-        });
-        return lines;
+    /** Tells an id that differs from the {@code unique-id} it was made from by more than the case of letters. */
+    static void tellTheId(List<String> lines, String thing, String uniqueId, String id) {
+        if (!id.equalsIgnoreCase(uniqueId)) {
+            lines.add(String.format("the id of the CALM %s `%s` is written as %s", thing, uniqueId, id));
+        }
     }
 
-    /** Tells the keys that the model has no place for, with the number of objects that hold each sort. */
-    private static void tellTheOtherKeys(CalmModel model, List<String> lines) {
-        // of each object, its keys that the model does not hold
-        val holders = Stream.of(
-            Stream.of(otherKeys(model.document(), NOT_OF_THE_DOCUMENT).collect(Collectors.toSet())),
+    /**
+     * What an import keeps only in tags or writes another way. An architecture alone gives its document and its elements; a
+     * timeline gives the document of each file once, the elements of each moment, and what it and its moments say. A node, a
+     * relationship and a member left out are counted once by their {@code unique-id}, however often they are given.
+     */
+    static final class Tally {
+
+        /** By {@code unique-id}, the keys that the model has no place for. */
+        private final Map<String, Set<String>> nodeKeys = new HashMap<>();
+        private final Map<String, Set<String>> relationshipKeys = new HashMap<>();
+        /** The same, of each object that is no node and no relationship: a document, a timeline, a moment. */
+        private final List<Set<String>> otherObjects = new ArrayList<>();
+        private final Set<String> unheld = new HashSet<>();
+        private final Set<String> interacts = new HashSet<>();
+        private final Set<String> describedShells = new HashSet<>();
+        private final Set<String> oddNodes = new HashSet<>();
+        private final Set<String> oddLabels = new HashSet<>();
+        /** Each as the relationship and the member. */
+        private final Set<List<String>> leftInNestings = new HashSet<>();
+        private final Set<List<String>> leftInHostings = new HashSet<>();
+        private int oddMoments;
+        private int replacedSchemas;
+
+        /** What the document of an architecture says of itself. */
+        void document(CalmModel model) {
+            otherObjects.add(otherKeys(model.document(), NOT_OF_THE_DOCUMENT).collect(Collectors.toSet()));
+            val schema = model.document().get(SCHEMA_KEY);
+            if (schema != null && !CalmMapper.SCHEMA.equals(schema.textValue()) && !keepsItsSchema(model)) {
+                replacedSchemas++;
+            }
+        }
+
+        /** What the nodes and relationships of an architecture say, and how they were written. */
+        void elements(CalmModel model, Map<String, Ends> ends, Drafted drafted) {
+            model.nodes().forEach((uniqueId, node) -> {
+                nodeKeys
+                    .computeIfAbsent(uniqueId, absent -> new HashSet<>())
+                    .addAll(otherKeys(node, HELD_OF_A_NODE).toList());
+                if (hasOddValue(node, "name", DESCRIPTION, NODE_TYPE)) {
+                    oddNodes.add(uniqueId);
+                }
+            });
             model
-                .nodes()
+                .relationships()
+                .forEach((uniqueId, relationship) ->
+                    relationshipKeys
+                        .computeIfAbsent(uniqueId, absent -> new HashSet<>())
+                        .addAll(otherKeysOfRelationship(relationship))
+                );
+            drafted.split().forEach(uniqueId -> {
+                val sort = ends.get(uniqueId).sort();
+                if (INTERACTS.equals(sort)) {
+                    interacts.add(uniqueId);
+                }
+                // the description of a link would be its label; that of a shell is told apart
+                val isLink = CONNECTS.equals(sort) || INTERACTS.equals(sort);
+                if (isLink && hasOddValue(model.relationships().get(uniqueId), DESCRIPTION)) {
+                    oddLabels.add(uniqueId);
+                }
+            });
+            drafted
+                .baseline()
+                .path("unheld")
+                .forEach(relationship -> unheld.add(relationship.get(UNIQUE_ID).asText()));
+            drafted
+                .drafts()
                 .values()
-                .stream()
-                .map(node -> otherKeys(node, HELD_OF_A_NODE).collect(Collectors.toSet())),
-            model.relationships().values().stream().map(CalmImportMapper::otherKeysOfRelationship)
-        )
-            .flatMap(objects -> objects)
-            .toList();
-        for (val key : TOLD_BY_NAME) {
+                .forEach(draft -> {
+                    draft.unheld.forEach(relationship -> unheld.add(relationship.get(UNIQUE_ID).asText()));
+                    shells(draft.composedOf, COMPOSED_OF, leftInNestings);
+                    shells(draft.deployedIn, DEPLOYED_IN, leftInHostings);
+                });
+        }
+
+        private void shells(ArrayNode shells, String sort, Set<List<String>> left) {
+            shells.forEach(shell -> {
+                val uniqueId = shell.get(UNIQUE_ID).asText();
+                if (shell.has(DESCRIPTION)) {
+                    describedShells.add(uniqueId);
+                }
+                shell
+                    .path(RELATIONSHIP_TYPE)
+                    .path(sort)
+                    .path(NODES)
+                    .forEach(member -> left.add(List.of(uniqueId, member.asText())));
+            });
+        }
+
+        /**
+         * The document of a timeline.
+         *
+         * @param keys            its keys that no plateau gives back and no line of their own tells
+         * @param replacesSchema  whether it names a {@code $schema} that the export does not write
+         */
+        void timeline(Set<String> keys, boolean replacesSchema) {
+            otherObjects.add(keys);
+            if (replacesSchema) {
+                replacedSchemas++;
+            }
+        }
+
+        /**
+         * A moment.
+         *
+         * @param keys        its keys that its plateau does not give back and no line of their own tells
+         * @param hasOddValue whether a value that its plateau should give back is one it cannot
+         */
+        void moment(Set<String> keys, boolean hasOddValue) {
+            otherObjects.add(keys);
+            if (hasOddValue) {
+                oddMoments++;
+            }
+        }
+
+        /**
+         * @param toldApart the relationships written only in tags that another line tells
+         * @return the lines, each only for a count above zero, in a list that takes more
+         */
+        List<String> lines(Set<String> toldApart) {
+            val lines = new ArrayList<String>();
+            val holders = Stream.of(nodeKeys.values(), relationshipKeys.values(), otherObjects)
+                .flatMap(Collection::stream)
+                .toList();
+            for (val key : TOLD_BY_NAME) {
+                ImportSupport.add(
+                    lines,
+                    "`" + key + "` kept only in tags: %d",
+                    count(holders.stream().filter(keys -> keys.contains(key)))
+                );
+            }
             ImportSupport.add(
                 lines,
-                "`" + key + "` kept only in tags: %d",
-                count(holders.stream().filter(keys -> keys.contains(key)))
+                "keys that CALM does not name, kept only in tags: %d",
+                count(holders.stream().filter(keys -> !TOLD_BY_NAME.containsAll(keys)))
             );
+            ImportSupport.add(
+                lines,
+                "relationships written only in tags: %d",
+                count(unheld.stream().filter(uniqueId -> !toldApart.contains(uniqueId)))
+            );
+            ImportSupport.add(
+                lines,
+                "`interacts` relationships written as one relationship for each node: %d",
+                interacts.size()
+            );
+            ImportSupport.add(
+                lines,
+                "descriptions of `composed-of` and `deployed-in` relationships kept only in tags: %d",
+                describedShells.size()
+            );
+            ImportSupport.add(
+                lines,
+                "empty or non-text values kept only in tags: %d",
+                oddNodes.size() + oddLabels.size() + oddMoments
+            );
+            ImportSupport.add(lines, "`$schema` that the export replaces with the CALM 1.4 one: %d", replacedSchemas);
+            ImportSupport.add(
+                lines,
+                "members of `composed-of` relationships written only in tags, their other members being nested: %d",
+                leftInNestings.size()
+            );
+            ImportSupport.add(
+                lines,
+                "members of `deployed-in` relationships written only in tags, their other members being hosted: %d",
+                leftInHostings.size()
+            );
+            return lines;
         }
-        ImportSupport.add(
-            lines,
-            "keys that CALM does not name, kept only in tags: %d",
-            count(holders.stream().filter(keys -> !TOLD_BY_NAME.containsAll(keys)))
-        );
     }
 
     /**
@@ -698,7 +619,7 @@ public final class CalmImportMapper {
             .collect(Collectors.toSet());
     }
 
-    private static Stream<String> otherKeys(JsonNode object, Set<String> held) {
+    static Stream<String> otherKeys(JsonNode object, Set<String> held) {
         return object
             .properties()
             .stream()
@@ -706,26 +627,22 @@ public final class CalmImportMapper {
             .filter(key -> !held.contains(key));
     }
 
-    private static int leftInShells(Map<String, Draft> drafts, String sort) {
-        return drafts
-            .values()
-            .stream()
-            .flatMap(draft -> entries(draft.shells(sort)))
-            .mapToInt(shell -> shell.path(RELATIONSHIP_TYPE).path(sort).path(NODES).size())
-            .sum();
-    }
-
     private static int count(Stream<?> items) {
         return Math.toIntExact(items.count());
     }
 
-    private static Planned manifest(Draft draft) {
-        val kind = kind(draft);
-        val content = JSON.objectNode().put("id", draft.id);
-        draft.tags.put(CalmTags.UNIQUE_ID, CalmTags.value(draft.node.get(UNIQUE_ID)));
+    /**
+     * The manifest of an element, in the files of the root plateau.
+     *
+     * @param holds whether the node holds other nodes, here or, in a timeline, in any moment
+     */
+    static Planned manifest(Draft draft, boolean holds) {
+        val place = draft.place;
+        val content = JSON.objectNode().put("id", place.id);
+        draft.tags.put(CalmTags.UNIQUE_ID, CalmTags.value(place.node.get(UNIQUE_ID)));
         val absent = JSON.arrayNode();
         for (val key : List.of("name", DESCRIPTION, NODE_TYPE)) {
-            val value = draft.node.get(key);
+            val value = place.node.get(key);
             if (value == null) {
                 absent.add(key);
             } else if (!isText(value)) {
@@ -733,11 +650,11 @@ public final class CalmImportMapper {
             } else if (!NODE_TYPE.equals(key)) {
                 content.put(key, value.textValue());
             } else {
-                if (!kind.equals(value.textValue())) {
+                if (!place.kind.equals(value.textValue())) {
                     content.put("type", value.textValue());
                 }
                 // an export writes an actor that holds as its kind, unless this says what was written
-                if (ACTOR.equals(value.textValue()) && !draft.members.isEmpty()) {
+                if (ACTOR.equals(value.textValue()) && holds) {
                     draft.tags.put(CalmTags.tag(key), CalmTags.value(value));
                 }
             }
@@ -745,48 +662,35 @@ public final class CalmImportMapper {
         if (!absent.isEmpty()) {
             draft.tags.put(CalmTags.ABSENT, CalmTags.value(absent));
         }
-        keepTheOtherKeys(draft.node, HELD_OF_A_NODE, draft.tags);
+        keepTheOtherKeys(place.node, HELD_OF_A_NODE, draft.tags);
         keep(draft, CalmTags.COMPOSED_OF, draft.composedOf);
         keep(draft, CalmTags.DEPLOYED_IN, draft.deployedIn);
         keep(draft, CalmTags.UNHELD, draft.unheld);
 
         val tags = content.putObject("tags");
         draft.tags.forEach(tags::put);
-        if (!draft.applications.isEmpty()) {
+        if (!place.applications.isEmpty()) {
             val applications = content.putArray("applications");
-            draft.applications.forEach(application -> applications.add(application.reference));
+            place.applications.forEach(application -> applications.add(application.reference));
         }
         if (!draft.relationships.isEmpty()) {
             content.set("relationships", draft.relationships);
         }
 
-        val layer = draft.isTechnology() ? "technology" : "application";
+        val layer = place.isTechnology() ? "technology" : "application";
         return new Planned(
-            "manifests/" + layer + "/" + draft.reference + ".yaml",
+            "manifests/" + layer + "/" + place.reference + ".yaml",
             Manifest.builder()
                 .header(
                     Manifest.Header.builder()
-                        .kind(ManifestKind.valueOf(kind.toUpperCase(Locale.ROOT)))
+                        .kind(ManifestKind.valueOf(place.kind.toUpperCase(Locale.ROOT)))
                         .version("1")
-                        .parent(draft.holder == null ? null : draft.holder.reference)
+                        .parent(place.holder == null ? null : place.holder.reference)
                         .build()
                 )
                 .content(content)
                 .build()
         );
-    }
-
-    private static String kind(Draft draft) {
-        if (draft.isTechnology()) {
-            return draft.holder == null && !draft.host ? "environment" : "node";
-        }
-        if (draft.holder != null) {
-            return "container";
-        }
-        if (draft.members.isEmpty() && ACTOR.equals(draft.node.path(NODE_TYPE).textValue())) {
-            return "person";
-        }
-        return "system";
     }
 
     private static void keep(Draft draft, String tag, ArrayNode relationships) {
@@ -803,13 +707,18 @@ public final class CalmImportMapper {
             .forEach(field -> tags.put(CalmTags.tag(field.getKey()), CalmTags.value(field.getValue())));
     }
 
+    /** Whether an object holds, under one of these keys, a value that the model would not give back. */
+    static boolean hasOddValue(JsonNode object, String... keys) {
+        return Stream.of(keys).map(object::get).anyMatch(CalmImportMapper::isOdd);
+    }
+
     /** Whether a value is there and the model would not give it back. */
     private static boolean isOdd(JsonNode value) {
         return value != null && !isText(value);
     }
 
     /** Whether the model gives a value back as it is: a text, and not an empty one. */
-    private static boolean isText(JsonNode value) {
+    static boolean isText(JsonNode value) {
         return value != null && value.isTextual() && !value.textValue().isEmpty();
     }
 }

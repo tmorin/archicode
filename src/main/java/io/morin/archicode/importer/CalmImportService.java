@@ -15,7 +15,7 @@ import lombok.experimental.FieldDefaults;
 import lombok.val;
 
 /**
- * Imports a CALM architecture into a folder: reads, maps, serializes the manifests and hands the bytes to
+ * Imports a CALM architecture or timeline into a folder: reads, maps, serializes the manifests and hands the bytes to
  * {@link ImportFiles}. The warnings are queued only once the folder is in place, so a failed write prints no list of what
  * the import weakened. It knows no command line.
  */
@@ -39,18 +39,23 @@ public class CalmImportService {
     public record Imported(int elements, int relationships) {}
 
     /**
-     * Import an architecture.
+     * Import an architecture, or a timeline with its architectures.
      *
-     * @param input  the CALM document
-     * @param output the folder to write, absent or empty
-     * @param files  the writer
+     * @param input   the CALM document
+     * @param mapping the file that maps the URLs of a timeline to local files, or null; not read for an architecture
+     * @param output  the folder to write, absent or empty
+     * @param files   the writer
      * @return what was written
      * @throws ArchiCodeException with one sentence, nothing is written
      */
-    public Imported importArchitecture(Path input, Path output, ImportFiles files) {
-        val model = CalmReader.read(input, input.toString());
+    public Imported importDocument(Path input, Path mapping, Path output, ImportFiles files) {
+        val file = input.toString();
+        val document = CalmReader.document(input, file);
         // each import its own id, which tells one workspace from another that was imported from the same document
-        val mapped = CalmImportMapper.map(model, UUID.randomUUID().toString());
+        val workspaceId = UUID.randomUUID().toString();
+        val mapped = CalmReader.isTimeline(document)
+            ? CalmTimelineMapper.map(document, CalmTimelineReader.read(document, input, mapping), file, workspaceId)
+            : CalmImportMapper.map(CalmReader.architecture(document, file), workspaceId);
         val written = new LinkedHashMap<String, byte[]>();
         val yaml = mapperFactory.forWriting(MapperFormat.YAML);
         written.put(ImportSupport.WORKSPACE_FILE, ImportSupport.serialize(yaml, mapped.workspace()));

@@ -2,6 +2,7 @@ package io.morin.archicode.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import io.morin.archicode.export.CalmExportService;
 import io.morin.archicode.export.CalmMapper;
+import io.morin.archicode.importer.ImportFiles;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.nio.file.Files;
@@ -462,6 +464,26 @@ class CalmImportRoundTripTest {
         assertTrue(Files.exists(shared.resolve(RECORD)), "the first export keeps its record");
         val second = imported(shared.resolve("architecture.json"), "second/workspace");
         assertNotWrittenOver(second, shared, "architecture.json");
+
+        // a timeline and its architectures, named as an export of the workspace names its files
+        val timeline = write(
+            "timeline/in/timeline.json",
+            """
+            { "moments": [
+              { "unique-id": "one", "details": { "detailed-architecture": "baseline.architecture.json" } },
+              { "unique-id": "two", "details": { "detailed-architecture": "two.architecture.json" } }
+            ] }
+            """
+        );
+        write("timeline/in/baseline.architecture.json", SHOP);
+        write("timeline/in/two.architecture.json", SHOP);
+        assertNotWrittenOver(
+            imported(timeline, "timeline/workspace"),
+            timeline.getParent(),
+            "baseline.architecture.json",
+            "two.architecture.json",
+            "timeline.json"
+        );
     }
 
     @Test
@@ -726,6 +748,63 @@ class CalmImportRoundTripTest {
         expected.remove("flows");
         assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
         tool.accept(earlier.file());
+
+        // a timeline with a fork, metadata and a moment dated before the one it follows: nothing to tell
+        val timeline = write(
+            "dated/in/timeline.json",
+            """
+            {
+              "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+              "metadata": { "owner": "me" },
+              "moments": [
+                {
+                  "unique-id": "before", "node-type": "moment", "name": "Before", "description": "Before",
+                  "predecessor": "now", "valid-from": "2026-01-01", "metadata": { "a": 1 },
+                  "details": { "detailed-architecture": "a.json" }
+                },
+                {
+                  "unique-id": "now", "node-type": "moment", "name": "Now", "description": "Now",
+                  "valid-from": "2027-01-01", "details": { "detailed-architecture": "a.json" }
+                },
+                {
+                  "unique-id": "other", "node-type": "moment", "name": "Other", "description": "Other",
+                  "predecessor": "now", "details": { "detailed-architecture": "a.json" }
+                }
+              ]
+            }
+            """
+        );
+        tool.accept(timeline);
+        write("dated/in/a.json", SHOP);
+        val workspace = imported(timeline, "dated/workspace");
+        val out = dir.resolve("dated/out");
+        assertExportsWithNoWarning(workspace.getParent(), out);
+        tool.accept(out.resolve("timeline.json"));
+
+        // the other commands still tell the dates that the export says nothing about
+        val earlierHorizon = "is earlier than the horizon `2027-01-01` of the plateau it overrides, `baseline`";
+        val read = run("query", "graph", "-w", workspace.toString(), "--plateau", "before");
+        assertTrue(read.err().contains(earlierHorizon), read.err());
+
+        // a date changed since the import is told
+        val plateau = workspace.resolveSibling("manifests/plateaus/before.yaml");
+        val manifest = read(plateau);
+        Files.writeString(plateau, manifest.replace("2026-01-01", "2025-01-01"));
+        assertNotEquals(manifest, read(plateau));
+        val told = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+        assertTrue(told.err().contains(earlierHorizon), told.err());
+
+        // a horizon that is no date joins the metadata that was kept, and a plateau with no name gives its id
+        Files.writeString(plateau, manifest.replace("2026-01-01", "2025-H1").replaceFirst(" +name: .*\\R", ""));
+        val undated = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+        assertTrue(
+            undated.err().contains("horizons that are not dates, kept as text in the metadata of their moment: 1\n"),
+            undated.err()
+        );
+        val moment = json(read(out.resolve("timeline.json"))).at("/moments/0");
+        assertEquals("before", moment.get("name").asText(), moment.toString());
+        assertEquals("Before", moment.get("description").asText(), moment.toString());
+        assertEquals(json("{\"a\": 1, \"horizon\": \"2025-H1\"}"), moment.get("metadata"));
     }
 
     @Test
@@ -1291,6 +1370,375 @@ class CalmImportRoundTripTest {
         assertNotWrittenOver(workspace, dir.resolve("two"), "architecture.json");
     }
 
+    @Test
+    void shouldGiveBackATimelineThatSaysTheSame() {
+        // `spare`, the first node of the first architecture, is what keeps the values of every moment
+        val now = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "metadata": [{ "owner": "team/a, 50%" }],
+          "controls": {
+            "security": {
+              "description": "Encrypted",
+              "requirements": [{ "requirement-url": "REQUIREMENT", "config": { "ratio": 1.50 } }]
+            }
+          },
+          "flows": [
+            {
+              "unique-id": "order",
+              "name": "Order",
+              "description": "A customer orders",
+              "transitions": [{ "relationship-unique-id": "web/db", "sequence-number": 1, "description": "reads" }]
+            }
+          ],
+          "adrs": ["docs/adr/0001.md"],
+          "nodes": [
+            { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Not used" },
+            { "unique-id": "user", "node-type": "actor", "name": "User", "description": "Buys" },
+            {
+              "unique-id": "web",
+              "node-type": "service",
+              "name": "Web",
+              "description": "Shows",
+              "interfaces": [{ "unique-id": "https", "port": 443 }]
+            },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" },
+            { "unique-id": "suite", "node-type": "system", "name": "Suite", "description": "Tools" },
+            { "unique-id": "part", "node-type": "service", "name": "Part", "description": "Part" },
+            { "unique-id": "prod", "node-type": "network", "name": "Production", "description": "Runs" },
+            { "unique-id": "host", "node-type": "system", "name": "Host", "description": "Machine" }
+          ],
+          "relationships": [
+            { "unique-id": "uses", "relationship-type": { "interacts": { "actor": "user", "nodes": ["web", "db"] } } },
+            {
+              "unique-id": "web/db",
+              "protocol": "HTTPS",
+              "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "db" } } }
+            },
+            { "unique-id": "parts", "relationship-type": { "composed-of": { "container": "suite", "nodes": ["part"] } } },
+            { "unique-id": "racks", "relationship-type": { "composed-of": { "container": "prod", "nodes": ["host"] } } },
+            { "unique-id": "on-host", "relationship-type": { "deployed-in": { "container": "host", "nodes": ["part"] } } }
+          ]
+        }
+        """.replace("REQUIREMENT", REQUIREMENT);
+
+        val chosen = (ObjectNode) json(now);
+        ((ObjectNode) entry(chosen, "web")).put("description", "Shows and sells");
+        ((ArrayNode) chosen.get("nodes")).add(
+            json("{ \"unique-id\": \"cache\", \"node-type\": \"database\", \"name\": \"C\", \"description\": \"C\" }")
+        );
+        ((ArrayNode) chosen.get("relationships")).add(
+            json(
+                """
+                {
+                  "unique-id": "web-to-cache",
+                  "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "cache" } } }
+                }
+                """
+            )
+        );
+
+        val rejected = (ObjectNode) json(now);
+        ((ObjectNode) entry(rejected, "db")).put("name", "Ledger");
+        rejected.remove("metadata");
+
+        // without the first node of `baseline`, and with flows, adrs and metadata of its own
+        val later = chosen.deepCopy();
+        without(later.get("nodes"), "spare");
+        ((ObjectNode) later.at("/flows/0")).put("description", "A customer orders again");
+        later.set("adrs", json("[\"docs/adr/0002.md\"]"));
+        later.set("metadata", json("{ \"owner\": \"team/b\" }"));
+
+        // no node is left: an `options` relationship that the official tool accepts with no `$schema` only
+        val empty = """
+        {
+          "nodes": [],
+          "adrs": ["docs/adr/0003.md"],
+          "relationships": [
+            {
+              "unique-id": "choose",
+              "relationship-type": { "options": [{ "description": "Nothing", "nodes": [], "relationships": [] }] }
+            }
+          ]
+        }
+        """;
+
+        // listed neither from the root down nor by id
+        val fork = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "current-moment": "Now 2026",
+          "title": "Shop roadmap",
+          "metadata": { "owner": "team/a" },
+          "moments": [
+            {
+              "unique-id": "zeta", "node-type": "moment", "name": "Zeta", "description": "A future",
+              "predecessor": "Now 2026", "decision-status": "rejected", "decision-reason": "Too dear, and late",
+              "details": { "detailed-architecture": "zeta.json" }
+            },
+            {
+              "unique-id": "Now 2026", "node-type": "moment", "name": "Now", "description": "As it is",
+              "valid-from": "2026-01-01", "adrs": ["docs/adr/0001.md"], "metadata": [{ "a": 1 }],
+              "details": { "detailed-architecture": "arch/now.json" }
+            },
+            {
+              "unique-id": "alpha", "node-type": "moment", "name": "Alpha", "description": "Alpha",
+              "predecessor": "Now 2026", "decision-status": "chosen", "valid-from": "2027-01-01",
+              "details": { "detailed-architecture": "alpha.json" }
+            },
+            {
+              "unique-id": "later", "node-type": "moment", "name": "Later", "description": "After that",
+              "predecessor": "alpha", "valid-from": "2028-01-01", "metadata": { "horizon": "2028-H1" },
+              "details": { "detailed-architecture": "later.json" }
+            },
+            {
+              "unique-id": "empty", "node-type": "moment", "name": "Empty", "description": "Nothing left",
+              "predecessor": "later", "details": { "detailed-architecture": "empty.json" }
+            }
+          ]
+        }
+        """;
+        val out = assertGivesBack(
+            "fork",
+            fork,
+            Map.of(
+                "arch/now.json",
+                now,
+                "alpha.json",
+                chosen.toString(),
+                "zeta.json",
+                rejected.toString(),
+                "later.json",
+                later.toString(),
+                "empty.json",
+                empty
+            )
+        );
+        assertEquals(
+            List.of(
+                RECORD,
+                "alpha.architecture.json",
+                "baseline.architecture.json",
+                "empty.architecture.json",
+                "later.architecture.json",
+                "timeline.json",
+                "zeta.architecture.json"
+            ),
+            files(out).keySet().stream().sorted().toList()
+        );
+        assertEquals(
+            CalmMapper.SCHEMA,
+            json(read(out.resolve("later.architecture.json")))
+                .path("$schema")
+                .asText()
+        );
+        assertFalse(json(read(out.resolve("empty.architecture.json"))).has("$schema"));
+
+        // no predecessor: a chain in the order of the array; the last moment has no node and no date
+        val chain = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "moments": [
+            {
+              "unique-id": "one", "node-type": "moment", "name": "One", "description": "First",
+              "valid-from": "2026-01-01", "details": { "detailed-architecture": "one.json" }
+            },
+            {
+              "unique-id": "two", "node-type": "moment", "name": "Two", "description": "Second",
+              "valid-from": "2026-06-01", "details": { "detailed-architecture": "two.json" }
+            },
+            {
+              "unique-id": "three", "node-type": "moment", "name": "Three", "description": "Third",
+              "details": { "detailed-architecture": "three.json" }
+            }
+          ]
+        }
+        """;
+        val nothing = "{\"nodes\": [], \"relationships\": []}";
+        assertGivesBack("chain", chain, Map.of("one.json", now, "two.json", chosen.toString(), "three.json", nothing));
+
+        val single = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "moments": [
+            {
+              "unique-id": "only", "node-type": "moment", "name": "Only", "description": "Only", "metadata": {},
+              "details": { "detailed-architecture": "only.json" }
+            }
+          ]
+        }
+        """;
+        assertGivesBack("single", single, Map.of("only.json", SHOP));
+
+        // the official tool refuses it as it stands: no name, description or type, and a `valid-from` that is no date
+        val odd = write(
+            "odd/in/timeline.json",
+            """
+            {
+              "moments": [
+                { "unique-id": "??", "valid-from": "2027-Q1", "details": { "detailed-architecture": "a.json" } }
+              ]
+            }
+            """
+        );
+        write("odd/in/a.json", SHOP);
+        val start = saidOfTimeline(odd, Map.of());
+        val workspace = imported(odd, "odd/workspace");
+        assertExportsWithNoWarning(workspace.getParent(), dir.resolve("odd/out"));
+        assertEquals(start, saidOfTimeline(dir.resolve("odd/out/timeline.json"), Map.of()));
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveBackTheUrlsOfATimeline() {
+        val tool = new CalmExportTest.CalmTool();
+        val second = "https://calm.example.com/second.architecture.json";
+        val third = "https://calm.example.com/third.architecture.json";
+        val timeline = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "moments": [
+            {
+              "unique-id": "one", "node-type": "moment", "name": "One", "description": "One",
+              "details": { "detailed-architecture": "first.json" }
+            },
+            {
+              "unique-id": "two", "node-type": "moment", "name": "Two", "description": "Two",
+              "details": { "detailed-architecture": "SECOND" }
+            },
+            {
+              "unique-id": "three", "node-type": "moment", "name": "Three", "description": "Three",
+              "details": { "detailed-architecture": "THIRD" }
+            }
+          ]
+        }
+        """
+            .replace("SECOND", second)
+            .replace("THIRD", third);
+        val input = write("urls/in/timeline.json", timeline);
+        write("urls/in/first.json", SHOP);
+        write("urls/files/second.json", SHOP.replace("Sells", "Trades"));
+        write("urls/files/third.json", SHOP.replace("Sells", "Keeps"));
+        // its relative paths are read from its own folder
+        val mapping = write(
+            "urls/maps/mapping.json",
+            "{\"%s\": \"../files/second.json\", \"%s\": \"../files/third.json\"}".formatted(second, third)
+        );
+        tool.accept(input, mapping);
+        val start = saidOfTimeline(
+            input,
+            Map.of(second, dir.resolve("urls/files/second.json"), third, dir.resolve("urls/files/third.json"))
+        );
+
+        val workspace = dir.resolve("urls/workspace");
+        run(
+            "import",
+            "calm",
+            input.toString(),
+            "--output",
+            workspace.toString(),
+            "--url-to-local-file-mapping",
+            mapping.toString()
+        );
+        for (val imported : List.of("urls/in", "urls/files", "urls/maps")) {
+            ImportFiles.disk().deleteTree(dir.resolve(imported));
+        }
+        val out = dir.resolve("urls/out");
+        assertExportsWithNoWarning(workspace, out);
+
+        // each URL as at the start, the written file for the relative path
+        val written = json(read(out.resolve("timeline.json"))).get("moments");
+        assertEquals("baseline.architecture.json", written.at("/0/details/detailed-architecture").asText());
+        assertEquals(second, written.at("/1/details/detailed-architecture").asText());
+        assertEquals(third, written.at("/2/details/detailed-architecture").asText());
+        val files = Map.of(second, out.resolve("two.architecture.json"), third, out.resolve("three.architecture.json"));
+        assertEquals(start, saidOfTimeline(out.resolve("timeline.json"), files));
+        val back = write(
+            "urls/back/mapping.json",
+            "{\"%s\": \"../out/two.architecture.json\", \"%s\": \"../out/three.architecture.json\"}".formatted(
+                second,
+                third
+            )
+        );
+        tool.accept(out.resolve("timeline.json"), back);
+        files.values().forEach(tool::accept);
+        tool.accept(out.resolve("baseline.architecture.json"));
+
+        val first = files(out);
+        assertExportsWithNoWarning(workspace, out);
+        assertEquals(first, files(out));
+    }
+
+    private void assertExportsWithNoWarning(Path workspace, Path out) {
+        val arguments = new String[] {
+            "-w",
+            workspace.resolve(".archicode.yaml").toString(),
+            "export",
+            "calm",
+            "-o",
+            out.toString()
+        };
+        assertEquals("", run(arguments).err());
+    }
+
+    /**
+     * Writes a timeline and its architectures, which the official tool accepts, imports them, deletes them and exports the
+     * workspace twice into one folder: no warning, documents that the official tool accepts and that say the same, and the
+     * same bytes the second time.
+     *
+     * @param architectures by their path from the folder of the timeline
+     * @return the folder of the export
+     */
+    @SneakyThrows
+    private Path assertGivesBack(String name, String timeline, Map<String, String> architectures) {
+        val tool = new CalmExportTest.CalmTool();
+        val input = write(name + "/in/timeline.json", timeline);
+        tool.accept(input);
+        architectures.forEach((path, content) -> tool.accept(write(name + "/in/" + path, content)));
+        val start = saidOfTimeline(input, Map.of());
+
+        val workspace = dir.resolve(name).resolve("workspace");
+        run("import", "calm", input.toString(), "--output", workspace.toString());
+        ImportFiles.disk().deleteTree(input.getParent());
+        val out = dir.resolve(name).resolve("out");
+        assertExportsWithNoWarning(workspace, out);
+
+        val exported = out.resolve("timeline.json");
+        tool.accept(exported);
+        assertEquals(CalmMapper.TIMELINE_SCHEMA, json(read(exported)).path("$schema").asText());
+        assertEquals(start, saidOfTimeline(exported, Map.of()));
+        json(read(exported))
+            .get("moments")
+            .forEach(moment -> tool.accept(out.resolve(moment.at("/details/detailed-architecture").asText())));
+
+        val first = files(out);
+        assertExportsWithNoWarning(workspace, out);
+        assertEquals(first, files(out));
+        return out;
+    }
+
+    /**
+     * What a timeline and its architectures say: the timeline with, in each moment, what its architecture says in place of
+     * the name of a file, which may differ. A URL stays.
+     *
+     * @param ofUrls the file of each URL
+     */
+    private static JsonNode saidOfTimeline(Path timeline, Map<String, Path> ofUrls) {
+        val document = (ObjectNode) json(read(timeline));
+        document.remove("$schema");
+        for (val moment : document.get("moments")) {
+            val details = (ObjectNode) moment.get("details");
+            val name = details.get("detailed-architecture").asText();
+            val isUrl = name.contains("://");
+            val architecture = read(isUrl ? ofUrls.get(name) : timeline.resolveSibling(name));
+            ((ObjectNode) moment).set("architecture", said(architecture));
+            if (!isUrl) {
+                details.remove("detailed-architecture");
+            }
+        }
+        return document;
+    }
+
     /** The workspace file that the import of a document writes in a folder. */
     private Path imported(Path document, String folder) {
         val workspace = dir.resolve(folder);
@@ -1362,8 +1810,8 @@ class CalmImportRoundTripTest {
             .toList();
     }
 
-    /** An export into a folder is refused for one of its files, and everything there stays as it was. */
-    private void assertNotWrittenOver(Path workspace, Path folder, String file) {
+    /** An export into a folder is refused for some of its files, and everything there stays as it was. */
+    private void assertNotWrittenOver(Path workspace, Path folder, String... refused) {
         val before = files(folder);
         val result = CliHarness.run(
             factory,
@@ -1377,9 +1825,15 @@ class CalmImportRoundTripTest {
         );
         assertEquals(1, result.exit(), result.err());
         assertEquals(
-            "error: `" +
-                folder.resolve(file).toString().replace('\\', '/') +
-                "` is not a file of an earlier export, and would be written over: move it, or write in another folder\n",
+            Stream.of(refused)
+                .map(
+                    file ->
+                        "error: `" +
+                        folder.resolve(file).toString().replace('\\', '/') +
+                        "` is not a file of an earlier export, and would be written over: move it, or write in another " +
+                        "folder\n"
+                )
+                .collect(Collectors.joining()),
             result.err()
         );
         assertEquals(before, files(folder), "nothing is written");

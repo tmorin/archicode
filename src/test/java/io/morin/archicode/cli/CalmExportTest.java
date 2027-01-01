@@ -361,9 +361,22 @@ class CalmExportTest {
          * A file named {@code timeline.json} is judged as a timeline, any other as an architecture.
          */
         void accept(Path document) {
+            accept(document, null);
+        }
+
+        /**
+         * As {@link #accept(Path)}, for a document that names others by URL.
+         *
+         * @param mapping the file that maps URLs to local paths, or null
+         */
+        void accept(Path document, Path mapping) {
             assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
             val kind = "timeline.json".equals(document.getFileName().toString()) ? "--timeline" : "-a";
-            run("validate", kind, document.toString(), "-f", "pretty");
+            val arguments = new ArrayList<>(List.of("validate", kind, document.toString(), "-f", "pretty"));
+            if (mapping != null) {
+                arguments.addAll(List.of("-u", mapping.toString()));
+            }
+            run(arguments.toArray(String[]::new));
         }
 
         /** Writes the documentation site of an architecture in a folder; fails, with the output of the tool, if it cannot. */

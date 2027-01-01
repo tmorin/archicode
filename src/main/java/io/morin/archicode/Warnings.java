@@ -56,6 +56,15 @@ public class Warnings {
     }
 
     /**
+     * Forget a warning kept so far, for a command that knows that what it says is as it should be.
+     *
+     * @param sentence the sentence as it was given
+     */
+    public synchronized void withdraw(@NonNull String sentence) {
+        pending.remove(PREFIX + sentence);
+    }
+
+    /**
      * Take the warnings kept so far, and forget them.
      *
      * @return the lines to print, in the order they were said

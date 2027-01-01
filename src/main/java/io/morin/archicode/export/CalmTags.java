@@ -6,12 +6,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.NonNull;
 import lombok.val;
@@ -52,7 +56,8 @@ public final class CalmTags {
      * names of what is kept for the whole document, under {@code document}, the identifiers of the relationships that
      * tags keep, whole or for some members, under {@code tagged}, under {@code dangling} the names that named nothing in
      * the document (as {@link CalmNames} writes them), and under {@code absent} the keys that the document did not have
-     * and that an export is not to write: {@code $schema} or {@code relationships}.
+     * and that an export is not to write: {@code $schema} or {@code relationships}. For a timeline, it holds
+     * {@code moments}: one such object for each plateau.
      */
     public static final String IMPORTED = PREFIX + "imported";
 
@@ -62,8 +67,11 @@ public final class CalmTags {
      */
     public static final String KEY_NAMED_MEMBERS = "%6Dembers";
 
+    /** What the name of a tag of {@link #moment} starts with. */
+    static final String MOMENTS = PREFIX + "moment.";
+
     /** What belongs to no node and no relationship of the architecture of the root plateau. */
-    public static final String MOMENT_BASELINE = PREFIX + "moment.baseline";
+    public static final String MOMENT_BASELINE = MOMENTS + "baseline";
 
     /** The names that are no key of CALM after the prefix; {@code moment.} starts others. */
     private static final Set<String> RESERVED = Set.of(
@@ -112,10 +120,42 @@ public final class CalmTags {
         return JSON.readTree(bytes);
     }
 
+    /**
+     * @param plateau the id of the plateau of a moment
+     * @return the name of the tag that keeps what belongs to no node and no relationship of that moment
+     */
+    public static String moment(@NonNull String plateau) {
+        return MOMENTS + plateau;
+    }
+
+    /**
+     * What a timeline keeps is coded from this, so that an object whose keys are written in another order in the next
+     * moment is no change.
+     *
+     * @param value a value as CALM holds it
+     * @return the same value, the keys of each of its objects sorted
+     */
+    @SuppressWarnings("unchecked")
+    public static <T extends JsonNode> T sorted(@NonNull T value) {
+        if (value instanceof ObjectNode object) {
+            val copy = JsonNodeFactory.instance.objectNode();
+            val keys = new TreeSet<String>();
+            object.fieldNames().forEachRemaining(keys::add);
+            keys.forEach(key -> copy.set(key, sorted(object.get(key))));
+            return (T) copy;
+        }
+        if (value instanceof ArrayNode array) {
+            val copy = JsonNodeFactory.instance.arrayNode();
+            array.forEach(entry -> copy.add(sorted(entry)));
+            return (T) copy;
+        }
+        return value;
+    }
+
     /** Whether an export reads this tag of an element, which is then no tag of the CALM node. */
     static boolean isReadOnElement(String name) {
-        // of the moments, only that of the root plateau is read
-        return name.startsWith(PREFIX) && (!name.startsWith(PREFIX + "moment.") || MOMENT_BASELINE.equals(name));
+        // of the moments, only that of the root plateau is read in any workspace: the others in one imported from a timeline
+        return name.startsWith(PREFIX) && (!name.startsWith(MOMENTS) || MOMENT_BASELINE.equals(name));
     }
 
     /** As {@link #isReadOnElement}, for a tag of a relationship. */

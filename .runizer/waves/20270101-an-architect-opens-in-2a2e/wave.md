@@ -3,7 +3,7 @@
 
 **Left out of the need:** X1, A button in the editor to import CALM; X2, Checking or enforcing CALM controls and flows in ArchiCode: they are kept and given back only; X3, Importing into an existing workspace, or bringing a later version of a CALM document into a workspace already imported; X4, CALM patterns, standards, control or flow files on their own, and documents that are not CALM 1.4 architectures or timelines; what a document only names by URL is not fetched and is kept as the URL; X5, Drawing or editing interfaces, controls and flows in ArchiCode as anything other than tags.
 
-Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 2 runs.
+Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 3 runs.
 
 ## What was asked
 
@@ -16,21 +16,21 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldHoldAnArchitectureAsElementsLinksAndTags`
   - before: no such test; `import calm` is a usage error (E1); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K1 yes, K3 yes
-- C2, **not started**. After `import calm` of a timeline with its architectures, the workspace has a plateau for each moment, and the elements and links of each plateau are those of the architecture of that moment, without what only another moment has
+- C2, **seen true**. After `import calm` of a timeline with its architectures, the workspace has a plateau for each moment, and the elements and links of each plateau are those of the architecture of that moment, without what only another moment has
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E11, E12, D1
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldMakeAPlateauOfEachMomentOfATimeline`
   - before: no such test; `import calm` is a usage error (E1); not yet, the script saw no test of this name pass
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K26 yes, K27 yes, K29 yes, K35 yes
 - C3, **seen true**. An architecture imported and then exported by `export calm`, from the workspace alone, is accepted by the official tool and says the same thing as at the start, when it holds interfaces, controls, flows, adrs, details, protocols and metadata, `interacts` and `options` relationships, a node both `composed-of` one node and `deployed-in` another, and `unique-id`s with dots or slashes
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E2, E3, E4, E9, E10, E14, E18, D2
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackAnArchitectureThatSaysTheSame`
   - before: no such test and no import; a workspace written by hand exports new identifiers and leaves these values under `metadata.tags` (E17); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K2 yes, K3 yes, K4 yes, K5 yes, K6 yes
-- C4, **not started**. A timeline imported with its architectures and then exported gives a timeline and one architecture for each moment that the official tool accepts and that say the same thing as at the start: `unique-id`s, order of the moments, predecessors or their absence, current moment, decisions, dates, adrs, metadata and the content of each architecture
+- C4, **seen true**. A timeline imported with its architectures and then exported gives a timeline and one architecture for each moment that the official tool accepts and that say the same thing as at the start: `unique-id`s, order of the moments, predecessors or their absence, current moment, decisions, dates, adrs, metadata and the content of each architecture
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E7, E11, E12, E20, E23, D2, D3
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineThatSaysTheSame`
   - before: no such test and no import; the timeline of the export is built from the plateaus alone (E20); not yet, the script saw no test of this name pass
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K27 yes, K28 yes, K35 yes
 - C5, **not started**. Each official example of CALM, copied unchanged into the project with its licence, is imported and then exported with a result that says the same thing as at the start and that the official tool accepts
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E13, E22, D4, D5
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackEveryOfficialExample`
@@ -48,54 +48,54 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldSayEverySortOfThingItWeakensOrLoses`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K9 yes
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K30 yes, K36 yes
   - promised by r05, not started
 - C8, **under way**. The warnings of `export calm` on an imported workspace name what it cannot put back, such as a flow that names a relationship the architect removed, while the documents stay accepted by the official tool, and name nothing that it did put back: an unchanged import of a valid document exports with no `warning:`
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E5, D6
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldWarnOfWhatItCannotPutBackAndOfNothingElse`
   - before: no such test; the export writes every tag as metadata and says so (E3); not yet, the script saw no test of this name pass
   - promised by [r03](runs/r03/result.md), done: K19 yes, K20 yes, K21 yes, K22 yes, K23 yes, K24 yes
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K31 yes
   - promised by r05, not started
   - promised by r06, not started
-- C9, **under way**. A mistake of the author (a file that is no CALM architecture or timeline, a moment whose architecture is in no local file, an output folder that is not empty, a kept value broken by hand before an export) is `error:` lines with exit 1, no stack trace and nothing written, and no `unique-id` or file reference makes the import write outside its output folder
+- C9, **seen true**. A mistake of the author (a file that is no CALM architecture or timeline, a moment whose architecture is in no local file, an output folder that is not empty, a kept value broken by hand before an export) is `error:` lines with exit 1, no stack trace and nothing written, and no `unique-id` or file reference makes the import write outside its output folder
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E10, E16, D1, D7
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder`
   - before: no such test; `import calm` is a usage error with exit 2 (E1); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K10 yes, K11 yes
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K32 yes, K34 yes, K36 yes
 - C10, **seen true**. A workspace that no import wrote exports as it does today, also when its tags are named like fields of CALM (`interfaces`, `controls`, `flows`, `adrs`, `protocol`, `metadata`): they stay under `metadata.tags`
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E3, E4
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport`
   - before: true, to be kept; no such test yet; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K12 yes
-- C11, **under way**. `export calm -o` into the folder of the files that were imported refuses to write over them
+- C11, **seen true**. `export calm -o` into the folder of the files that were imported refuses to write over them
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E21
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldNeverWriteOverTheDocumentsThatWereImported`
   - before: no such test and no import; hand-written documents with other identifiers are refused today, to be kept; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K7 yes, K8 yes, K17 yes
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K33 yes
 - C12, **seen true**. A tag added in the editor to an imported relationship is saved with every kept value unchanged
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E15
   - to be seen by the test `src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › a tag added to an imported relationship keeps every kept value`
   - before: no such test; the editor splits the tags of a relationship at every comma when they are edited (E15); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K13 yes
-- C13, **under way**. ArchiCode has the same kinds of manifest and of element as at the start
+- C13, **seen true**. ArchiCode has the same kinds of manifest and of element as at the start
   - asked by: N5 “It stays simple: no new kind of thing in the model of ArchiCode, no engine of rules, no button in the editor.”
   - to be seen by the command `git diff --exit-code 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1 -- src/main/java/io/morin/archicode/manifest/ManifestKind.java src/main/resources/io/morin/archicode/resource/element/node-kinds.json`
   - before: true, to be kept; **already true**, the script saw this test pass
   - promised by [r01](runs/r01/result.md), done: K14 yes
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K37 yes
 - C14, **seen true**. The packaged application, as users get it, imports a CALM architecture and exports the workspace it wrote
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from D1
   - to be seen by the test `src/test/java/io/morin/archicode/it/CalmImportIT.java › shouldImportAndExportWithThePackagedApplication`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K15 yes
-- C15, **not started**. In an imported timeline, `diff` between two moments whose architectures say the same of the whole document names as changed no element and no link whose node or relationship is the same in both
+- C15, **under way**. In an imported timeline, `diff` between two moments whose architectures say the same of the whole document names as changed no element and no link whose node or relationship is the same in both
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E12, E29, D13
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange`
   - before: no such test and no import; not yet, the script saw no test of this name pass
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K26 yes, K29 yes
   - promised by r05, not started
 - C16, **not started**. The editor opens with no mistake the workspace that the import writes from each official example
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E33, D4
@@ -108,22 +108,23 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineWhereANodeComesBackOrMoves`
   - before: no such test and no import; a reference declared again over a plateau that removed it does not load (E26); not yet, the script saw no test of this name pass
   - promised by r05, not started
-- C18, **not started**. A timeline that names its architectures by URL is imported from local files through a mapping, and its export names each of them by the same URL
+- C18, **seen true**. A timeline that names its architectures by URL is imported from local files through a mapping, and its export names each of them by the same URL
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E31, D7, D15
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackTheUrlsOfATimeline`
   - before: no such test and no import; the export names only the files it writes (E20, E30); not yet, the script saw no test of this name pass
-  - promised by r04, not started
+  - promised by [r04](runs/r04/result.md), done: K27 yes, K28 yes, K36 yes
 
 ## Not proven by a test, in the runs done
 
 - [r01](runs/r01/result.md): K17 is read by an agent, not by a test: Does the manual say what `import calm` reads and refuses, a document with no node included, and is what it says about the files an export writes over still true for an imported workspace, a folder that another workspace exported included?
 - [r03](runs/r03/result.md): K25 is read by an agent, not by a test: Does the manual's section on `export calm` give every new warning line and say what a new export of a changed imported workspace leaves out?
+- [r04](runs/r04/result.md): K36 is read by an agent, not by a test: Does the section on `import calm` give the timeline command with the mapping option, its warning lines and its refusals, including the `baseline` architecture with no node and a node that moves or comes back, and no longer say that a timeline is not imported?
 
 ## Time of the tests
 
-All the tests: about 9 min 18 s before, 14 min 8 s now; 32 names more.
+All the tests: about 9 min 18 s before, 12 min 30 s now; 38 names more.
 
-Slowest tests: `shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine`, 53 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 50 s; `anAgentGoesFromAnEmptyFolderToADrawnWorkspaceWithAPlateauUsingOnlyWhatTheToolsPrint(QuarkusMainLauncher)`, 33 s.
+Slowest tests: `shouldWriteOnlyWhatTheOfficialToolAccepts`, 45 s; `shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine`, 27 s; `anAgentGoesFromAnEmptyFolderToADrawnWorkspaceWithAPlateauUsingOnlyWhatTheToolsPrint(QuarkusMainLauncher)`, 27 s.
 
 ## Why it was so when the work began
 
@@ -154,7 +155,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - full: the answer of the export changes (what it writes and warns of), and it writes over earlier files
   - after r01: it edits and exports again what r01 imports
 - r04. `import calm` of a timeline with its architectures, named by relative paths or by URLs through `--url-to-local-file-mapping`, writes a plateau for each moment. `export calm` gives back a timeline and architectures that say the same thing, with the same URLs, accepted by the official tool; a second export succeeds and no imported file is written over. An unchanged import of a valid timeline exports with no `warning:`: today's warnings about plateaus with no description do not appear for imported plateaus. Of C8, only this unchanged case is asked here; edits are r06's. `baseline` is the moment with no predecessor, or the first of the array when none has one (D10's `first architecture` is that one too), and a test lists it second. With values to keep and no node in that architecture, an `error:` line says why, and the manual names the case. `diff` of a moment against one it stands on names as changed only what the two architectures change (C15 is read in this direction). Until r05, a timeline in which a node moves or comes back is one `error:` line.
-  - Not started.
+  - Done. See [r04](runs/r04/result.md).
+  - its commit: feat: import a CALM timeline as plateaus and export it again
   - for C2, C4, C7, C8, C9, C11, C13, C15, C18
   - full: a format of data, a new option of the command, more than five files
   - after r01: each moment is imported and exported as an architecture, with the same kept tags and record of files
@@ -297,6 +299,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - set aside: a mark inside the documents: they would no longer say the same thing as at the start
 - [r01](runs/r01/result.md): 6 in [needs](runs/r01/needs.md), 32 in [design](runs/r01/design.md)
 - [r03](runs/r03/result.md): 6 in [needs](runs/r03/needs.md), 20 in [design](runs/r03/design.md)
+- [r04](runs/r04/result.md): 9 in [needs](runs/r04/needs.md), 23 in [design](runs/r04/design.md)
 
 ## Left out of the need, and why
 
@@ -318,6 +321,13 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r03](runs/r03/result.md), The notes of the package for agents become stale: `src/main/java/io/morin/archicode/CLAUDE.md` describes the `calm.` tags and `export calm`, and says `calm.workspace` is on the first node. The design lists it among the files, but it sets up an agent, so no task may touch it. After this run it lacks `calm.imported`, the id on every element, `export/CalmNames`, and what a new export leaves out, splits or renames. Someone allowed to edit it should correct it. (`runizer start needs/20270101-the-notes-of-the-package-for-agents-beco-b4a3.md`)
 - [r03](runs/r03/result.md), Warn when two nodes of an export share an interface `unique-id`: The manual says of `export calm` on an imported workspace: "two nodes with two `unique-id`s and one interface of the same `unique-id` are written as they are, and the official tool refuses them". This can follow, for instance, from a manifest copied and given another `calm.unique-id`. The export then writes a refused document, and no warning line covers this case, while the wave promises that a changed imported workspace stays accepted (D6, C8). (`runizer start needs/20270101-warn-when-two-nodes-of-an-export-share-a-05d0.md`)
 - [r03](runs/r03/result.md), Stop tracking the coverage file that the tests rewrite: `jacoco-quarkus.exec` is tracked at the root and rewritten by test runs, and the script had to put it back several times in this wave. `application.properties` names `jacoco-quarkus.exec`, while `pom.xml` and `src/test/CLAUDE.md` speak of `target/jacoco-quarkus.exec`. Whether the coverage figure of `verify` includes the `@QuarkusTest` classes was not checked. (`runizer start needs/20270101-stop-tracking-the-coverage-file-that-the-0a32.md`)
+- [r04](runs/r04/result.md), An imported architecture with an unnested host stops loading once it has a plateau: `import calm` of an architecture alone writes a host that nothing nests as a `node` at the top. After one plateau manifest is added by hand, `query graph --plateau baseline` exits 1: unknown kind `node` with no `header.parent` (known: environment). Seen in this step. This run settles it for timelines only (D63). (`runizer start needs/20270101-an-imported-architecture-with-an-unneste-4641.md`)
+- [r04](runs/r04/result.md), Default plateau of a timeline with alternative futures: The import writes no `settings.current`, and the default plateau is the last one only when the plateaus form one line. I did not check what commands run without `--plateau` do on a forked import, nor whether `current-moment` should choose the plateau. (`runizer start needs/20270101-default-plateau-of-a-timeline-with-alter-9575.md`)
+- [r04](runs/r04/result.md), The instruction file of the sources will not describe the timeline import: `src/main/java/io/morin/archicode/CLAUDE.md` describes `import calm` of an architecture and the overlay of `export calm`, and the design asks to update it. It is a file that sets up an agent, so no task may touch it; after this run it lacks the timeline import, the mapping option and the moment records. (`runizer start needs/20270101-the-instruction-file-of-the-sources-will-e303.md`)
+- [r04](runs/r04/result.md), Related tests that `partial` cannot name: These can be broken by the change (help of `import calm`, guide, manual) but are left out of `partial`, which is why the effect is `wide`: `HelpIT.helpOfTheCalmImportCommandStartsWithItsPath`, `GuideIT.theGuideIsTheGoldenFile`, `GuideIT.itIsUnderItsBudgetAndStartsWithTheVersion`, `AgentWalkIT.anAgentGoesFromAnEmptyFolderToADrawnWorkspaceWithAPlateauUsingOnlyWhatTheToolsPrint` (their whole names end with `(QuarkusMainLauncher)`), and `manual-howto.test.js`, test `the Commands part is found (the test is not vacuous)`. A search over the whole project also matched lines of earlier results under `.runizer/`, one saying that no command may be given such a name; those files were only read. (`runizer start needs/20270101-related-tests-that-partial-cannot-name-dec9.md`)
+- [r04](runs/r04/result.md), A plateau cannot be added to an imported architecture with a host at the top: `import calm` of an architecture writes a host that nothing nests as a `node` at the top. An architect who then adds a first plateau gets a workspace that no longer loads. Timelines are handled by this run; an architecture alone is not. (`runizer start needs/20270101-a-plateau-cannot-be-added-to-an-imported-d154.md`)
+- [r04](runs/r04/result.md), Integration tests fail where `JAVA_TOOL_OPTIONS` is set: Java prints `Picked up JAVA_TOOL_OPTIONS` on the error output of the packaged application, and the integration tests that expect that output empty, or starting with the program's message, fail. The tests could clear the variable for the processes they launch. (`runizer start needs/20270101-integration-tests-fail-where-java-tool-o-5c03.md`)
+- [r04](runs/r04/result.md), The coverage file `jacoco-quarkus.exec` is tracked: The file at the root is tracked by git and test runs modify it, so it can be committed by accident. It could be removed from git and ignored. (`runizer start needs/20270101-the-coverage-file-jacoco-quarkus-exec-is-1592.md`)
 
 ## Not seen when the work began, and why
 
@@ -336,6 +346,12 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - r03, Reported: src/test/CLAUDE.md: « Java coverage » says that the plain tests and the `@QuarkusTest` ones both write into `target/jacoco-quarkus.exec`. For the `@QuarkusTest` ones this is false: `src/test/resources/application.properties` has `quarkus.jacoco.data-file=jacoco-quarkus.exec`, and test runs rewrite the tracked file of that name at the root. The comment in `pom.xml` says the same as the document. Nothing was changed; see the need about the tracked file.
 - r03, Advice for what comes next: r04: `CalmImportMapper` now writes `calm.workspace` and `calm.imported`, alike, on every element of one architecture. With moments, an element that two plateaus hold must keep the same values, or `diff` names it changed (every tag not named `rendering-*` counts, `compare.rs`). A patch of tags sets the whole map (D11), so it has to carry both tags. Decide what `calm.imported` holds for a timeline before writing the plateaus.
 - r03, Advice for what comes next: Every run that changes Java: the suites given to a task skip PMD or stop before `verify`. Run `./mvnw -o test-compile pmd:check` before handing over, test files included: in r03 a reader refused a task for three `LiteralsFirstInComparisons` in its tests.
+- r04, `operational/a-test-run-can-modify-the-tracked-file-jacoco-quarkus-exec`: added
+- r04, `operational/integration-tests-fail-where-java-tool-options-is-set`: added
+- r04, `architecture/an-imported-calm-architecture-with-a-host-at-the-top-stops-l`: added
+- r04, Advice for what comes next: r06: a plateau with no moment record, such as one the architect added, makes `CalmMoments.covers` false, and `CalmExportService` then builds the whole timeline with `toTimeline`: every moment loses what its tags keep (description, adrs, decisions, URLs, `current-moment`), not only the added one. Read in the code, not run.
+- r04, Advice for what comes next: r06: all moment records are on one element of `baseline`. Once it is removed, the workspace is no longer seen as imported from a timeline, and no line says that the values of the moments and of the whole documents are gone, which C8 asks to be told. Read, not run.
+- r04, Advice for what comes next: r05: the refusal of a node that moves or comes back is also told in the help of `import calm` (hence in the generated command reference), in `[[import-calm]]` and in `src/main/java/io/morin/archicode/CLAUDE.md`: count these files in the run.
 
 ## Facts
 
@@ -427,7 +443,13 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - L54: 14577 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
 - L56: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L56`
 - L57: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L57`
-- L58: 14666 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L70: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L70`
+- L71: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L71`
+- L72: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L72`
+- L74: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L74`
+- L75: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L75`
+- L78: 15552 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L81: 14658 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
 
 ## Time and tokens
 
@@ -460,5 +482,6 @@ L: an agent. P: tests, run by the script.
 
 - [r01](runs/r01/result.md): 157 min 45 s; 70,738,386 tokens read, 833,546 written
 - [r03](runs/r03/result.md): 119 min 1 s; 39,129,742 tokens read, 619,916 written
+- [r04](runs/r04/result.md): 162 min 13 s; 71,229,094 tokens read, 797,401 written
 
-In all: 328 min 46 s; 125,868,896 tokens read, 1,811,743 written. Stopped once before the end, then gone on. Cost: 53.577757 $. Limit: 70.00 $.
+In all: 490 min 59 s; 197,097,990 tokens read, 2,609,144 written. Stopped 3 times before the end, then gone on. What L77 had used is not known. Cost: 77.66922 $, unknown for 1 launches more. Limit: 70.00 $; raised to 120.00 $ by q-1, passed on by an assistant.

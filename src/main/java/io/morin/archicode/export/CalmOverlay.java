@@ -17,6 +17,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -40,6 +41,9 @@ import lombok.val;
  * The tags of a removed element went with it. What the {@code calm.imported} tags of the others say was there, and is not
  * written, is told: the values of the whole document, and each relationship that tags kept. What names a removed thing is
  * then taken out and told ({@link CalmNames}).
+ * <p>
+ * In a workspace imported from a timeline, each plateau is overlaid with the record of its moment ({@link CalmMoments}),
+ * whether or not the elements that hold the record are in it.
  * <p>
  * No two nodes, and no two relationships, are written with one {@code unique-id}: when the tags of several give the same one,
  * as after a copy, one keeps it, the same on every run, and the others are written under another, which is told.
@@ -78,9 +82,7 @@ final class CalmOverlay {
         CalmTags.UNHELD,
         CalmOverlay::isRelationships,
         CalmTags.IMPORTED,
-        CalmOverlay::isImported,
-        CalmTags.MOMENT_BASELINE,
-        CalmOverlay::isBaseline
+        CalmOverlay::isImported
     );
 
     /** As {@link #ELEMENT_SHAPES}, for a tag of a relationship. */
@@ -93,16 +95,23 @@ final class CalmOverlay {
         CalmOverlay::isType
     );
 
-    /** The tags of an element that keep no key of CALM. */
+    /** The tags of an element that keep no key of CALM, beside those of the moments. */
     private static final Set<String> OF_NO_KEY = Set.of(
         CalmTags.ABSENT,
         CalmTags.COMPOSED_OF,
         CalmTags.DEPLOYED_IN,
         CalmTags.UNHELD,
         CalmTags.WORKSPACE,
-        CalmTags.IMPORTED,
-        CalmTags.MOMENT_BASELINE
+        CalmTags.IMPORTED
     );
+
+    /**
+     * What the workspace keeps for the moment of a plateau of a timeline, wherever the elements that hold it are.
+     *
+     * @param record   what its tag {@code calm.moment.<plateau>} holds
+     * @param imported the parts of the {@code calm.imported} tags that are of this plateau
+     */
+    record Moment(JsonNode record, List<JsonNode> imported) {}
 
     /**
      * The tags of an element that an export reads.
@@ -127,11 +136,13 @@ final class CalmOverlay {
      *
      * @param nodes the elements that have tags to read, by the identifier of their node
      * @param links the tags to read of the relationships that have some, by the identifier of their link
+     * @param moments the names of the tags of moments to read on the elements: none but in a workspace imported from a
+     *                timeline
      */
-    record Kept(Map<String, KeptNode> nodes, Map<String, Map<String, String>> links) {
+    record Kept(Map<String, KeptNode> nodes, Map<String, Map<String, String>> links, Set<String> moments) {
         /** The links keep the order in which they are added: that of their elements, then their place there. */
-        Kept() {
-            this(new HashMap<>(), new LinkedHashMap<>());
+        Kept(Set<String> moments) {
+            this(new HashMap<>(), new LinkedHashMap<>(), moments);
         }
 
         boolean isEmpty() {
@@ -218,15 +229,32 @@ final class CalmOverlay {
     /**
      * @param architecture the architecture built from the model, which is not changed
      * @param kept         the tags that the mapper collected with it
+     * @param moment       what is kept for the moment of this architecture, in place of what the elements that are in it
+     *                     say of the whole document and of the import; null for a workspace or a plateau with none
      * @param notPutBack   receives a sentence for each thing that the import kept and that cannot be put back
      * @return the architecture with what the tags keep
      * @throws ArchiCodeException when a tag cannot be read back, with its name and what holds it
      */
-    static ObjectNode apply(@NonNull ObjectNode architecture, @NonNull Kept kept, @NonNull Set<String> notPutBack) {
-        return new CalmOverlay().overlay(architecture.deepCopy(), kept, notPutBack);
+    static ObjectNode apply(
+        @NonNull ObjectNode architecture,
+        @NonNull Kept kept,
+        Moment moment,
+        @NonNull Set<String> notPutBack
+    ) {
+        return new CalmOverlay().overlay(architecture.deepCopy(), kept, moment, notPutBack);
     }
 
-    private ObjectNode overlay(ObjectNode architecture, Kept kept, Set<String> notPutBack) {
+    /**
+     * @param element    the tags of an element
+     * @param identifier the identifier that the export gives its node
+     * @return by their name, what the tags that keep no key of CALM hold
+     * @throws ArchiCodeException when a tag cannot be read back, as {@link #apply} does
+     */
+    static Map<String, JsonNode> values(@NonNull KeptNode element, @NonNull String identifier) {
+        return read(element.tags(), OF_NO_KEY, ELEMENT_SHAPES, CalmMapper.Findings.named(identifier)).tags();
+    }
+
+    private ObjectNode overlay(ObjectNode architecture, Kept kept, Moment moment, Set<String> notPutBack) {
         val nodes = new ArrayList<ObjectNode>();
         architecture.get(NODES).forEach(node -> nodes.add((ObjectNode) node));
         // by the identifier that the export gives each node
@@ -240,33 +268,41 @@ final class CalmOverlay {
         val neverThere = new TreeSet<String>();
         // the names that named nothing in the imported document
         val dangling = new HashSet<List<String>>();
-        var hasBaseline = false;
+        // what the import says it kept, and what is kept for the whole document: of the moment, else of the elements
+        val imports = new ArrayList<JsonNode>();
+        val documents = new ArrayList<JsonNode>();
         for (val node : nodes) {
             val id = node.get(UNIQUE_ID).textValue();
             val element = kept.nodes().getOrDefault(id, new KeptNode(Map.of(), Set.of()));
             val read = read(element.tags(), OF_NO_KEY, ELEMENT_SHAPES, CalmMapper.Findings.named(id));
             values.put(id, read);
-            val imported = read.tags().get(CalmTags.IMPORTED);
-            if (imported != null) {
-                documentNames.addAll(texts(imported.path("document")));
-                tagged.addAll(texts(imported.path("tagged")));
-                neverThere.addAll(texts(imported.path("absent")));
-                entries(imported.path("dangling")).forEach(name -> dangling.add(texts(name)));
-            }
-            val baseline = read.tags().get(CalmTags.MOMENT_BASELINE);
-            if (baseline != null) {
-                hasBaseline = true;
-                baseline
-                    .path("document")
-                    .properties()
-                    .forEach(key -> architecture.set(key.getKey(), key.getValue()));
-                entries(baseline.path("absent")).forEach(key -> absentKeys.add(key.textValue()));
-                baseline
-                    .path("members")
-                    .properties()
-                    .forEach(list -> members.put(list.getKey(), texts(list.getValue())));
+            if (moment == null) {
+                Optional.ofNullable(read.tags().get(CalmTags.IMPORTED)).ifPresent(imports::add);
+                Optional.ofNullable(read.tags().get(CalmTags.MOMENT_BASELINE)).ifPresent(documents::add);
             }
         }
+        if (moment != null) {
+            imports.addAll(moment.imported());
+            documents.add(moment.record());
+        }
+        imports.forEach(imported -> {
+            documentNames.addAll(texts(imported.path("document")));
+            tagged.addAll(texts(imported.path("tagged")));
+            neverThere.addAll(texts(imported.path("absent")));
+            entries(imported.path("dangling")).forEach(name -> dangling.add(texts(name)));
+        });
+        documents.forEach(document -> {
+            document
+                .path("document")
+                .properties()
+                .forEach(key -> architecture.set(key.getKey(), key.getValue()));
+            entries(document.path("absent")).forEach(key -> absentKeys.add(key.textValue()));
+            document
+                .path("members")
+                .properties()
+                .forEach(list -> members.put(list.getKey(), texts(list.getValue())));
+        });
+        val hasBaseline = !documents.isEmpty();
         // the nodes are in the order of the identifiers that the export gives them
         claim(
             values
@@ -299,6 +335,12 @@ final class CalmOverlay {
             );
             putBack(node, read, own);
             node.put(UNIQUE_ID, id(id));
+        }
+        // those of an architecture with no node, which no element of it can keep
+        if (moment != null) {
+            entries(moment.record().path("unheld")).forEach(unheld ->
+                keptByTags(unheld.<ObjectNode>deepCopy(), "moment")
+            );
         }
         // a nesting or a hosting that no kept relationship takes is written as the export writes it
         for (val link : nestings) {
@@ -548,9 +590,9 @@ final class CalmOverlay {
     }
 
     /**
-     * Writes a relationship that the tags of an element keep whole or as a shell.
+     * Writes a relationship that the tags of an element keep whole or as a shell, or that the record of a moment keeps.
      *
-     * @param holder the identifier that the export gives the element
+     * @param holder the identifier that the export gives the element, or {@code moment} for a record
      */
     private void keptByTags(ObjectNode relationship, String holder) {
         val sorts = relationship.path(RELATIONSHIP_TYPE).fieldNames();
@@ -713,7 +755,7 @@ final class CalmOverlay {
     }
 
     /** Gives an entry the metadata that was kept with what was added since: an object gets the keys, a list one more object. */
-    private static void attach(ObjectNode entry, ObjectNode added, JsonNode kept) {
+    static void attach(ObjectNode entry, ObjectNode added, JsonNode kept) {
         if (kept == null) {
             if (added != null) {
                 entry.set(METADATA, added);
@@ -763,10 +805,17 @@ final class CalmOverlay {
     ) {
         val values = new Values(new HashMap<>(), new TreeMap<>());
         new TreeMap<>(tags).forEach((name, text) -> {
-            val isOfNoKey = ofNoKey.contains(name);
+            // of the tags of a relationship, none of a moment is read
+            val isOfMoment = name.startsWith(CalmTags.MOMENTS);
+            val isOfNoKey = isOfMoment || ofNoKey.contains(name);
             val key = isOfNoKey ? name : CalmTags.key(name).orElse(null);
             val value = CalmTags.read(text).orElse(null);
-            val shape = key == null ? null : shapes.get(isOfNoKey ? name : CalmTags.tag(key));
+            final Predicate<JsonNode> shape;
+            if (isOfMoment) {
+                shape = CalmOverlay::isRecord;
+            } else {
+                shape = key == null ? null : shapes.get(isOfNoKey ? name : CalmTags.tag(key));
+            }
             if (key == null || value == null || (shape != null && !shape.test(value))) {
                 throw new ArchiCodeException(
                     "the tag `%s` of %s cannot be read back: restore the value it had, or remove the tag",
@@ -794,12 +843,44 @@ final class CalmOverlay {
         );
     }
 
+    /** What an architecture alone keeps, or one such part for each plateau of a timeline. */
     private static boolean isImported(JsonNode value) {
+        val moments = value.path("moments");
+        return (
+            isImportedOfOne(value) &&
+            (moments.isMissingNode() || (moments.isObject() && entries(moments).allMatch(CalmOverlay::isImportedOfOne)))
+        );
+    }
+
+    private static boolean isImportedOfOne(JsonNode value) {
         val dangling = value.path("dangling");
         return (
             value.isObject() &&
             Stream.of("document", "tagged", "absent").allMatch(part -> !value.has(part) || isTexts(value.get(part))) &&
             (dangling.isMissingNode() || (dangling.isArray() && entries(dangling).allMatch(CalmOverlay::isTexts)))
+        );
+    }
+
+    /** What a tag of a moment holds: of an architecture alone, only what {@link #isBaseline} tells. */
+    private static boolean isRecord(JsonNode value) {
+        val timeline = value.path("timeline");
+        val moment = value.path("moment");
+        return (
+            isBaseline(value) &&
+            (!value.has("unheld") || isRelationships(value.get("unheld"))) &&
+            (timeline.isMissingNode() || (timeline.isObject() && !timeline.has("moments"))) &&
+            (moment.isMissingNode() || isOfMoment(moment))
+        );
+    }
+
+    private static boolean isOfMoment(JsonNode moment) {
+        val values = moment.path("values");
+        val earlier = moment.path("earlier");
+        return (
+            moment.path("position").isInt() &&
+            (values.isMissingNode() || values.isObject()) &&
+            (!moment.has("absent") || isTexts(moment.get("absent"))) &&
+            (earlier.isMissingNode() || (isTexts(earlier) && earlier.size() == 2))
         );
     }
 

@@ -19,6 +19,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -34,7 +35,8 @@ import lombok.val;
  * some, builds the whole text of every CALM document, then writes them, so that a plateau that is refused leaves no
  * file of any. It writes over the files of an earlier export and over no other: for an imported workspace, over those
  * that an export of this same workspace recorded ({@link CalmExportRecord}). A workspace with plateaus gets an
- * architecture for each and, written after them, their timeline. No file is deleted.
+ * architecture for each and, written after them, their timeline: for a workspace imported from a timeline, with what its
+ * tags keep of each moment ({@link CalmMoments}). No file is deleted.
  */
 @ApplicationScoped
 @RequiredArgsConstructor
@@ -79,6 +81,9 @@ public class CalmExportService {
         // a workspace with `calm.` tags is an imported one, and its tags hold the id the import drew
         var isImported = false;
         val workspaceIds = new HashSet<String>();
+        // imported from a timeline: the tags of moments to read, and what `baseline`, loaded first, keeps of each
+        Set<String> momentTags = Set.of();
+        CalmMoments moments = null;
         for (val plateau : plateaus) {
             // the folder of --output is not handed to the load: a manifest below it must not be left out of the documents
             val workspace = workspaceFactory.create(workspacePath, null, plateau);
@@ -89,11 +94,20 @@ public class CalmExportService {
             // a plateau reads the views folder as views-<plateau>: the path of the settings is what is before that
             val path = workspace.getSettings().getViews().getPath();
             views = plateau == null ? path : path.substring(0, path.length() - plateau.length() - 1);
-            val kept = new CalmOverlay.Kept();
+            val isFirst = texts.isEmpty();
+            if (isFirst) {
+                momentTags = CalmMoments.tags(workspace, tree);
+            }
+            val kept = new CalmOverlay.Kept(momentTags);
             var architecture = calmMapper.toTree(workspace, findings, kept);
-            // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it
-            if (!kept.isEmpty()) {
-                architecture = CalmOverlay.apply(architecture, kept, findings.notPutBack());
+            if (isFirst && !momentTags.isEmpty()) {
+                moments = CalmMoments.read(kept, tree.ids());
+            }
+            // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it. One imported from a
+            // timeline is, even for a plateau with no element
+            if (moments != null || !kept.isEmpty()) {
+                val moment = moments == null ? null : moments.moment(plateau);
+                architecture = CalmOverlay.apply(architecture, kept, moment, findings.notPutBack());
                 isImported = true;
                 workspaceIds.addAll(kept.workspaces());
             }
@@ -101,7 +115,15 @@ public class CalmExportService {
         }
         // last, so that it is written after every architecture it names
         if (tree.isLayered()) {
-            texts.put(CalmMapper.TIMELINE_FILE, calmMapper.toText(calmMapper.toTimeline(tree.nodes(), findings)));
+            val timeline =
+                moments != null && moments.covers(tree.nodes())
+                    ? moments.timeline(tree.nodes(), findings)
+                    : calmMapper.toTimeline(tree.nodes(), findings);
+            texts.put(CalmMapper.TIMELINE_FILE, calmMapper.toText(timeline));
+        }
+        if (moments != null) {
+            // the loads told these horizons, which say what the imported timeline said
+            moments.horizonsAsImported(tree).forEach(warnings::withdraw);
         }
         findings.leftOut().put("views", viewIds.size());
         findings.leftOut().put("stories", storyIds.size());

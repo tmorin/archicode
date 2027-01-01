@@ -94,7 +94,8 @@ public class CalmMapper {
     /** The {@code $schema} of an architecture that the export writes. */
     public static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
 
-    private static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
+    /** The {@code $schema} of a timeline that the export writes. */
+    public static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
 
     /** The only form of a date: {@link LocalDate#parse} alone also reads signed years of more than four digits. */
     private static final Pattern DAY = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
@@ -262,14 +263,16 @@ public class CalmMapper {
             "",
             workspace.getApplication().getElements(),
             referencesByObject(workspace.appIndex),
-            findings
+            findings,
+            kept.moments()
         );
         passOver(
             TECHNOLOGY,
             "",
             workspace.getTechnology().getElements(),
             referencesByObject(workspace.techIndex),
-            findings
+            findings,
+            kept.moments()
         );
 
         val architecture = json.createObjectNode();
@@ -309,13 +312,15 @@ public class CalmMapper {
      * nothing is at the top of the tree.
      *
      * @param prefix the reference of the holder followed by a dot, or nothing at the top of the layer
+     * @param moments the tags of moments that are read, as in {@link CalmOverlay.Kept}
      */
     private void passOver(
         String layer,
         String prefix,
         Set<Node> elements,
         Map<Element, String> indexed,
-        Findings findings
+        Findings findings,
+        Set<String> moments
     ) {
         for (val element : elements) {
             var reference = indexed.get(element);
@@ -324,12 +329,12 @@ public class CalmMapper {
                 val nodes = new TreeMap<String, JsonNode>();
                 val links = new TreeMap<String, JsonNode>();
                 val aside = new Findings();
-                val kept = new CalmOverlay.Kept();
+                val kept = new CalmOverlay.Kept(moments);
                 add(layer, reference, element, nodes, links, aside, kept);
                 findings.emptyValues().addAll(aside.emptyValues());
                 findings.passedOver().add(new Entries(nodes, links.keySet(), kept.nodes()));
             }
-            passOver(layer, reference + ".", element.getElements(), indexed, findings);
+            passOver(layer, reference + ".", element.getElements(), indexed, findings, moments);
         }
     }
 
@@ -523,7 +528,7 @@ public class CalmMapper {
     }
 
     /** A day that exists, written {@code yyyy-mm-dd}: a year, a month, a quarter or a half is not a date. */
-    private static boolean isDate(String horizon) {
+    public static boolean isDate(String horizon) {
         if (horizon == null || !DAY.matcher(horizon).matches()) {
             return false;
         }
@@ -539,7 +544,7 @@ public class CalmMapper {
      * @param plateau the id of a plateau, or null for a workspace with none
      * @return the name of the file of its architecture
      */
-    static String architectureFile(String plateau) {
+    public static String architectureFile(String plateau) {
         return plateau == null ? "architecture.json" : plateau + ".architecture.json";
     }
 
@@ -608,7 +613,10 @@ public class CalmMapper {
         if (element instanceof AbstractElement typed && written(typed.getType()).isPresent()) {
             own.add("node-type");
         }
-        val calm = new CalmOverlay.KeptNode(only(element.getTags(), CalmTags::isReadOnElement), own);
+        val calm = new CalmOverlay.KeptNode(
+            only(element.getTags(), tag -> CalmTags.isReadOnElement(tag) || kept.moments().contains(tag)),
+            own
+        );
         val isImported = !calm.tags().isEmpty();
         if (isImported) {
             kept.nodes().put(id, calm);
@@ -813,7 +821,7 @@ public class CalmMapper {
     }
 
     /** An empty text counts as missing. */
-    private static Optional<String> written(String text) {
+    static Optional<String> written(String text) {
         return Optional.ofNullable(text).filter(value -> !value.isEmpty());
     }
 }
