@@ -70,6 +70,7 @@ jobs:
     needs: Changes
     if: ${{ github.event_name != 'workflow_dispatch' && needs.Changes.outputs.java == 'true' }}
     runs-on: "ubuntu-latest"
+    timeout-minutes: 20 # about 5 to 7 minutes; this stops a job that hangs
     permissions:
       contents: read
     steps:
@@ -147,6 +148,7 @@ jobs:
     needs: Changes
     if: ${{ github.event_name != 'workflow_dispatch' && needs.Changes.outputs.page == 'true' }}
     runs-on: "ubuntu-latest"
+    timeout-minutes: 15 # about 4 to 6 minutes; this stops a job that hangs
     permissions:
       contents: read
     steps:
@@ -212,12 +214,11 @@ jobs:
     needs: Changes
     if: ${{ github.event_name != 'workflow_dispatch' && needs.Changes.outputs.kernel == 'true' }}
     runs-on: "ubuntu-latest"
+    timeout-minutes: 10 # about 1 minute; this stops a job that hangs
     permissions:
       contents: read
     steps:
       - uses: "actions/checkout@v7"
-      - name: "Test the viewpoint kernel"
-        run: (cd src/main/rust/viewpoint-kernel && cargo test)
       - name: "Check the format of the viewpoint kernel"
         # rustfmt of rust-toolchain.toml; run `cargo fmt` in src/main/rust/viewpoint-kernel to fix
         run: (cd src/main/rust/viewpoint-kernel && cargo fmt --check)
@@ -230,7 +231,8 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.9.1
       - name: "Cover the viewpoint kernel"
-        # the lines and the branches of the kernel by all its tests (llvm-tools-preview of rust-toolchain.toml); fails below 90 %
+        # THE run of the kernel's tests (the ones of `cargo test`), with the lines and the branches they cover
+        # (llvm-tools-preview of rust-toolchain.toml); fails on a test and below 90 %
         run: |
           src/main/rust/viewpoint-kernel/coverage.sh \
             || { echo "::error::the coverage of the viewpoint kernel failed (the output above says where)"; exit 1; }
@@ -247,6 +249,7 @@ jobs:
     needs: Changes
     if: ${{ github.event_name != 'workflow_dispatch' && needs.Changes.outputs.e2e == 'true' }}
     runs-on: "ubuntu-latest"
+    timeout-minutes: 40 # 2 to 14 minutes a job, 19 seen once; this stops a job that hangs
     permissions:
       contents: read
     strategy:
