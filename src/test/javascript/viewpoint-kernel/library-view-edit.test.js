@@ -81,6 +81,23 @@ function expectedBoxes(page, viewpoint, reference, options) {
   );
 }
 
+/** The clock of the page, stopped: what the page asks to do later waits for `advance`. */
+function stopClock(page) {
+  let now = 0;
+  let timers = [];
+  page.sandbox.setTimeout = (action, delay = 0) => {
+    timers.push({ at: now + delay, action });
+  };
+  return {
+    advance(ms) {
+      now += ms;
+      const due = timers.filter((timer) => timer.at <= now).sort((a, b) => a.at - b.at);
+      timers = timers.filter((timer) => timer.at > now);
+      due.forEach((timer) => timer.action());
+    }
+  };
+}
+
 /** A control of the form, as the delegated `change` listener meets it. */
 function control(attributes, props) {
   const el = Object.assign(
@@ -704,6 +721,7 @@ test('a text left for another control is applied and lights Save at once, and re
   const page = await startMem();
   const view = viewOf(page, 'api_view');
   await openView(page, view);
+  const clock = stopClock(page);
   let renders = 0;
   const focusAsked = [];
   let lit = 0;
@@ -731,7 +749,7 @@ test('a text left for another control is applied and lights Save at once, and re
   assert.equal(page.sandbox.countUnsavedChanges(), 1);
   assert.equal(renders, 0, 'the controls are still there for the click that is being made');
   assert.equal(lit, 1, 'Save all changes is lit where it is, not replaced');
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  clock.advance(400);
   assert.equal(renders, 1);
   assert.deepEqual(focusAsked, [], 'and the focus is not pulled back to the field that was left');
   page.sandbox.document.activeElement = undefined;
@@ -749,6 +767,7 @@ test('a text left by a pointer press is redrawn a moment later even when the bro
   const page = await startMem();
   const view = viewOf(page, 'api_view');
   await openView(page, view);
+  const clock = stopClock(page);
   let renders = 0;
   const focusAsked = [];
   page.sandbox.document.getElementById('app').querySelector = (selector) => {
@@ -770,7 +789,7 @@ test('a text left by a pointer press is redrawn a moment later even when the bro
   assert.equal(renders, 0, 'but the page is not drawn again under the pointer: the button that is being pressed stays');
   assert.deepEqual(focusAsked, [], 'and the field does not take the focus back');
   page.sandbox.notePointer({ type: 'pointerup', target: saveButton });
-  await new Promise((resolve) => setTimeout(resolve, 400));
+  clock.advance(400);
   assert.equal(renders, 1, 'it is drawn a moment later');
   // the same text committed with Enter, the pointer being up: at once, the field keeps the focus
   page.sandbox.handleAppChange({ target: text('shop') });

@@ -110,8 +110,9 @@ test('the live state: currentMapState gives the entries of mapHighlight as asked
 
 test('the cache key and the view key hold the highlight only when there is one, so a map without one keeps its key', async () => {
   const page = await openWorkspace(BOOKSHOP, 'baseline');
+  let views = 0;
   const key = (properties) => {
-    const view = addMapView(page, 'k' + Math.random().toString(36).slice(2, 8), properties);
+    const view = addMapView(page, 'k' + ++views, properties);
     return run(
       page.sandbox,
       `diagramCacheKey(viewDiagramRecipe(findSavedView(${JSON.stringify(view.id)}), AppState.index, 'library'), null, 'v')`

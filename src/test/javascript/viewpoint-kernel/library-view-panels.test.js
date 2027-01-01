@@ -12,11 +12,9 @@ const HTML = readPage();
 
 const pick = (page) => plain(run(page.sandbox, 'libraryPick.selection'));
 
+let viewsMade = 0;
 async function viewWith(page, content) {
-  const view = addView(
-    page,
-    Object.assign({ id: 'v' + Math.random().toString(36).slice(2, 8), name: 'View' }, content)
-  );
+  const view = addView(page, Object.assign({ id: 'v' + ++viewsMade, name: 'View' }, content));
   await openView(page, view);
   return view;
 }
