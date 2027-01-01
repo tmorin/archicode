@@ -1,0 +1,18 @@
+profile: LOW
+repos:
+  main:
+    path: .
+    test:
+      - {in: src/main/rust/viewpoint-kernel, run: "cargo nextest run --profile ci", one: "cargo nextest run --profile ci --no-tests=pass {test}", report: target/nextest/ci/junit.xml}
+      - run: 'npm run editor:build && node --test --test-reporter=junit --test-reporter-destination=target/junit-node.xml "src/test/javascript/**/*.test.js"'
+        one: 'npm run editor:build && node --test --test-reporter=junit --test-reporter-destination=target/junit-node.xml --test-name-pattern={test} "src/test/javascript/**/*.test.js"'
+        report: target/junit-node.xml
+      - run: 'npm run kernel:build && ARCHICODE_TIMING=1 node --test --test-reporter=junit --test-reporter-destination=target/junit-timing.xml --test-name-pattern="#125: the first" src/test/javascript/viewpoint-kernel/performance-budget.test.js'
+        one: 'npm run kernel:build && ARCHICODE_TIMING=1 node --test --test-reporter=junit --test-reporter-destination=target/junit-timing.xml --test-name-pattern={test} src/test/javascript/viewpoint-kernel/performance-budget.test.js'
+        report: target/junit-timing.xml
+      - run: "./mvnw -o test -B -q -Dplugin.asciidoctor.skip=true"
+        one: "./mvnw -o test -B -q -Dplugin.asciidoctor.skip=true -Dsurefire.failIfNoSpecifiedTests=false -Dtest=\\*#{test}"
+        report: target/surefire-reports/TEST-*.xml
+      - run: "./mvnw -o verify -B -q -DskipITs=false -Dtest=NoUnitTest -Dsurefire.failIfNoSpecifiedTests=false -Dplugin.asciidoctor.skip=true -Djacoco.skip=true -Dpmd.skip=true"
+        one: "./mvnw -o verify -B -q -DskipITs=false -Dtest=NoUnitTest -Dsurefire.failIfNoSpecifiedTests=false -Dplugin.asciidoctor.skip=true -Djacoco.skip=true -Dpmd.skip=true -Dfailsafe.failIfNoSpecifiedTests=false -Dit.test=\\*#{test}"
+        report: target/failsafe-reports/TEST-*.xml
