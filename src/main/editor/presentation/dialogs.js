@@ -120,17 +120,6 @@ function openTextDialog(title, label, value, confirmLabel, onSubmit) {
   openAppDialog({ kind: 'text', title, label, value, confirmLabel, onSubmit });
 }
 
-/** True when a code editor on screen, of Files or of Settings, holds another text than the page does. CodeMirror takes a paste, a cut or a delete itself, with no `input` event, so `draftTyped` does not see them. */
-function codeEditorHoldsOtherText() {
-  const file = activeFileEditorView && AppState.manifestFiles.find((f) => f.relPath === AppState.selection.key);
-  // an editor gives every line end back as `\n`: a file with CRLF does not hold another text for that
-  if (file && activeFileEditorView.state.doc.toString() !== file.rawText.replace(/\r\n?/g, '\n')) return true;
-  return Object.entries(activeJsonEditorViews).some(
-    ([viewpoint, view]) =>
-      view.state.doc.toString() !== viewPropertiesText(AppState.workspace.settings.views.properties[viewpoint])
-  );
-}
-
 /** True when the form of a saved view on screen shows a text it refused: the view does not hold it. */
 function viewFormHoldsRefusedText() {
   return Boolean(libraryPageView() && viewEditNotice && viewEditNotice.typed !== null);
@@ -138,11 +127,6 @@ function viewFormHoldsRefusedText() {
 
 /** The button *Export as CALM*: the report opens at once and the answer of the server fills it, if it is still the dialog on screen. */
 async function exportCalmFromBar() {
-  // a paste, a cut or a delete of CodeMirror lit nothing: it counts as typed from here, so that *Save all changes* can write it
-  if (codeEditorHoldsOtherText()) {
-    draftTyped = true;
-    refreshSaveAllButton();
-  }
   // the server reads the disk: what is not saved would be missing, and a redraw (the dialog is one) would empty a typed form
   if (workspaceExportIsPending() || createFormHoldsText() || viewFormHoldsRefusedText()) {
     alert('Save your changes first, or finish the form on screen: the export holds what is saved.');

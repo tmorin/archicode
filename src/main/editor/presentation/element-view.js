@@ -9,7 +9,7 @@ function mountFileEditorIfNeeded() {
   const text = hasDraft ? rawYamlEditDraft.text : mf.rawText;
   activeFileEditorView = new window.CM.EditorView({
     doc: text,
-    extensions: [window.CM.basicSetup, window.CM.yaml()].concat(codeMirrorThemeExtensions()),
+    extensions: codeEditorExtensions(window.CM.yaml()),
     parent: host
   });
 }

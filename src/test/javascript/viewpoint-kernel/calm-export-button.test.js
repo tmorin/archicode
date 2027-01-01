@@ -57,20 +57,23 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /**
  * Plays CodeMirror for a served page: the editors are mounted in the hosts the page draws. Like it, one holds lines and gives them back joined by `\n`, and
- * `replaceText` changes them with no `input` event. `open` lists the editors on screen, `remove` takes CodeMirror away.
+ * `replaceText` changes them with no `input` event, telling its update listeners alone. `open` lists the editors on screen, `remove` takes CodeMirror away.
  */
 function codeEditors(sandbox, relPath) {
   const app = sandbox.document.getElementById('app');
   const { getElementById, querySelectorAll } = sandbox.document;
   const mounted = new Set();
   class Editor {
-    constructor({ doc }) {
+    static updateListener = { of: (listen) => ({ listen }) };
+    constructor({ doc, extensions }) {
       this.replaceText(doc);
+      this.listeners = extensions.filter((extension) => extension.listen);
       mounted.add(this);
     }
     replaceText(text) {
       const lines = text.split(/\r\n?|\n/).join('\n');
       this.state = { doc: { toString: () => lines } };
+      for (const { listen } of this.listeners || []) listen({ docChanged: true });
     }
     destroy() {
       mounted.delete(this);
@@ -189,6 +192,11 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
     assert.equal(exportsAsked(server).length, asked + 1, why);
     press(sandbox, 'dialog-cancel');
   };
+  /** What a paste, a cut or a delete does at once: the text counts as typed, and Save and Cancel are lit. */
+  const lit = (why) => {
+    assert.equal(run(sandbox, 'draftTyped'), true, why);
+    assert.doesNotMatch(sandbox.renderSaveAllButtonHtml(), /disabled/, why);
+  };
   const showFile = () => {
     sandbox.setPerspective('files');
     click(sandbox, { 'data-action': 'select-file', 'data-relpath': file.relPath });
@@ -200,10 +208,11 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
     .open()
     .at(-1)
     .replaceText(file.rawText + '# pasted\n');
+  lit('a paste in the editor of Files');
   await stopped('a paste in the editor of Files');
-  assert.equal(run(sandbox, 'draftTyped'), true, 'so that Save all changes can write what was pasted');
   run(sandbox, 'draftTyped = false');
   editors.open().at(-1).replaceText('');
+  lit('all cut from the editor of Files');
   await stopped('all cut from the editor of Files');
   run(sandbox, 'draftTyped = false');
 
@@ -218,8 +227,8 @@ test('an unsaved change or typed text stops the CALM export with a sentence', as
   assert.ok(editors.open().length > 1, 'one JSON editor per viewpoint');
   await exported('the editors of Settings, untouched');
   editors.open()[0].replaceText('{}');
+  lit('a delete in an editor of Settings');
   await stopped('a delete in an editor of Settings');
-  assert.equal(run(sandbox, 'draftTyped'), true);
   run(sandbox, 'draftTyped = false');
   editors.remove();
 

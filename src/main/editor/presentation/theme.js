@@ -55,7 +55,7 @@ function refreshCodeEditorThemes() {
     view.destroy();
     activeJsonEditorViews[viewpoint] = new window.CM.EditorView({
       doc,
-      extensions: [window.CM.basicSetup, window.CM.json()].concat(codeMirrorThemeExtensions()),
+      extensions: codeEditorExtensions(window.CM.json()),
       parent
     });
   }
@@ -65,7 +65,7 @@ function refreshCodeEditorThemes() {
     activeFileEditorView.destroy();
     activeFileEditorView = new window.CM.EditorView({
       doc,
-      extensions: [window.CM.basicSetup, window.CM.yaml()].concat(codeMirrorThemeExtensions()),
+      extensions: codeEditorExtensions(window.CM.yaml()),
       parent
     });
   }
@@ -155,6 +155,19 @@ function codeMirrorThemeExtensions() {
 }
 
 /**
+ * What every code editor is made with. CodeMirror takes a paste, a cut, a delete or an undo itself, with no `input` event for
+ * `handleAppInput`: its own listener says that the text changed.
+ */
+function codeEditorExtensions(language) {
+  const changed = window.CM.EditorView.updateListener.of((update) => {
+    if (!update.docChanged || draftTyped) return;
+    draftTyped = true;
+    refreshSaveAllButton();
+  });
+  return [window.CM.basicSetup, language, changed].concat(codeMirrorThemeExtensions());
+}
+
+/**
  * Mount a fresh CodeMirror instance on the file-edit host div render() just
  * produced, if any. render() itself already destroyed whatever instance
  * was live before calling this, so there is nothing stale to clean up here.
@@ -166,7 +179,7 @@ function mountJsonEditorsIfNeeded() {
     const props = AppState.workspace.settings.views.properties[viewpoint];
     activeJsonEditorViews[viewpoint] = new window.CM.EditorView({
       doc: viewPropertiesText(props),
-      extensions: [window.CM.basicSetup, window.CM.json()].concat(codeMirrorThemeExtensions()),
+      extensions: codeEditorExtensions(window.CM.json()),
       parent: host
     });
   });
