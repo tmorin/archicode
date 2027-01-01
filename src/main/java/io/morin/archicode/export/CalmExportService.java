@@ -1,6 +1,7 @@
 package io.morin.archicode.export;
 
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.Utilities;
 import io.morin.archicode.Warnings;
 import io.morin.archicode.workspace.DanglingReferences;
 import io.morin.archicode.workspace.ElementIndex;
@@ -107,12 +108,23 @@ public class CalmExportService {
         );
         Files.createDirectories(folder);
         for (val text : texts.entrySet()) {
-            Files.writeString(folder.resolve(text.getKey()), text.getValue(), StandardCharsets.UTF_8);
+            write(folder.resolve(text.getKey()), text.getValue().getBytes(StandardCharsets.UTF_8));
         }
         warnings.warnAll(findings.sentences());
         // printed to System.out: application.properties sets quarkus.log.level=ERROR
         System.out.println("wrote " + folder);
         return folder;
+    }
+
+    /** Writes a file whole or leaves the earlier one, through a link too: the link stays and its file is replaced. */
+    private static void write(Path file, byte[] bytes) throws IOException {
+        if (Files.exists(file)) {
+            Utilities.replace(file.toRealPath(), bytes);
+        } else if (Files.isSymbolicLink(file)) {
+            Files.write(file, bytes); // a link towards nothing has no real path, and no earlier file to lose
+        } else {
+            Utilities.replace(file, bytes);
+        }
     }
 
     /**

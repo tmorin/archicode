@@ -2372,6 +2372,8 @@ class CalmExportTest {
         Files.createSymbolicLink(links.resolve("next.architecture.json"), Path.of("../kept/next.architecture.json"));
         Files.createSymbolicLink(links.resolve("timeline.json"), Path.of("../kept/later.json"));
         val link = Files.createSymbolicLink(links.resolve("baseline.architecture.json"), Path.of("../.archicode.yaml"));
+        // a second name of the exported file: it tells a file that is replaced from one that is emptied, then filled
+        val earlier = Files.createLink(dir.resolve("earlier.json"), dir.resolve("kept/next.architecture.json"));
         assertEquals(notOfAnExport("views-calm/baseline.architecture.json"), refusal());
         assertEquals(before.get(".archicode.yaml"), files().get(".archicode.yaml"));
         assertFalse(Files.exists(dir.resolve("kept/later.json")));
@@ -2384,6 +2386,17 @@ class CalmExportTest {
             Files.readString(dir.resolve("kept/next.architecture.json")),
             "written through the link"
         );
+        assertTrue(Files.isSymbolicLink(links.resolve("next.architecture.json")), "the link stays");
+        assertEquals(
+            exported,
+            Files.readString(earlier),
+            "the earlier file is whole until the new one takes its place"
+        );
+        for (val folder : List.of("kept", "views-calm")) {
+            try (val names = Files.list(dir.resolve(folder))) {
+                assertEquals(List.of(), names.filter(name -> name.toString().endsWith(".tmp")).toList());
+            }
+        }
         assertTrue(Files.exists(dir.resolve("kept/later.json")));
     }
 

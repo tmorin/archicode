@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.MapperFactory;
 import io.morin.archicode.MapperFormat;
+import io.morin.archicode.Utilities;
 import io.morin.archicode.Warnings;
 import io.morin.archicode.export.CalmExportService;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -23,8 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -36,7 +35,6 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
@@ -475,7 +473,7 @@ public class EditorHttpServer {
                         if (!stayInside(root, target.getParent())) {
                             throw new Refusal(403, "path leaves the folder: " + relative);
                         }
-                        replace(target, bytes);
+                        Utilities.replace(target, bytes);
                     } catch (FileAlreadyExistsException | NotDirectoryException e) {
                         throw new Refusal(409, "a file is in the way: " + relative, e);
                     }
@@ -572,18 +570,6 @@ public class EditorHttpServer {
             throw new Refusal(400, "the file is not valid UTF-8", e);
         }
         return bytes;
-    }
-
-    /** Write next to the target, then move over it: a reader, or a crash, never sees half a file. */
-    @SneakyThrows
-    private void replace(Path target, byte[] bytes) {
-        val temporary = target.resolveSibling(".archicode-" + UUID.randomUUID() + ".tmp");
-        try {
-            Files.write(temporary, bytes, StandardOpenOption.CREATE_NEW);
-            Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
     }
 
     /**
