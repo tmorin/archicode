@@ -7,4 +7,5 @@ content:
   description: "Serves the orders"
   type: "service"
   tags:
+    calm.workspace: "\"26616fdf-fe7a-41d3-ac3f-e61718d21508\""
     calm.unique-id: "\"api\""

@@ -4,17 +4,23 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import io.morin.archicode.ArchiCodeException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -29,7 +35,14 @@ import lombok.val;
  * <p>
  * The identifiers kept replace those of the export, at the ends of the links too. A {@code composed-of} or a
  * {@code deployed-in} kept on its container takes again the members the model holds, in the order recorded. The links of one
- * {@code interacts} become one again.
+ * {@code interacts} become one again; those that differ by their label or by a tag are written apart, and told.
+ * <p>
+ * The tags of a removed element went with it. What the {@code calm.imported} tags of the others say was there, and is not
+ * written, is told: the values of the whole document, and each relationship that tags kept. What names a removed thing is
+ * then taken out and told ({@link CalmNames}).
+ * <p>
+ * No two nodes, and no two relationships, are written with one {@code unique-id}: when the tags of several give the same one,
+ * as after a copy, one keeps it, the same on every run, and the others are written under another, which is told.
  */
 final class CalmOverlay {
 
@@ -48,6 +61,7 @@ final class CalmOverlay {
     private static final String COMPOSED_OF = "composed-of";
     private static final String DEPLOYED_IN = "deployed-in";
     private static final String CONTAINER = "container";
+    private static final String INTERFACES = "interfaces";
 
     /** What a tag of an element must hold, for those whose value the export looks into. */
     private static final Map<String, Predicate<JsonNode>> ELEMENT_SHAPES = Map.of(
@@ -63,6 +77,8 @@ final class CalmOverlay {
         value -> isShells(value, DEPLOYED_IN),
         CalmTags.UNHELD,
         CalmOverlay::isRelationships,
+        CalmTags.IMPORTED,
+        CalmOverlay::isImported,
         CalmTags.MOMENT_BASELINE,
         CalmOverlay::isBaseline
     );
@@ -84,6 +100,7 @@ final class CalmOverlay {
         CalmTags.DEPLOYED_IN,
         CalmTags.UNHELD,
         CalmTags.WORKSPACE,
+        CalmTags.IMPORTED,
         CalmTags.MOMENT_BASELINE
     );
 
@@ -112,8 +129,9 @@ final class CalmOverlay {
      * @param links the tags to read of the relationships that have some, by the identifier of their link
      */
     record Kept(Map<String, KeptNode> nodes, Map<String, Map<String, String>> links) {
+        /** The links keep the order in which they are added: that of their elements, then their place there. */
         Kept() {
-            this(new HashMap<>(), new HashMap<>());
+            this(new HashMap<>(), new LinkedHashMap<>());
         }
 
         boolean isEmpty() {
@@ -142,45 +160,102 @@ final class CalmOverlay {
     /** The nesting or the hosting that a node is the container of. */
     private record Nesting(String sort, String container) {}
 
-    /** The links of one {@code interacts} from one actor, on their way to one relationship. */
-    private record Interaction(ObjectNode relationship, Set<String> nodes, ObjectNode added, JsonNode kept) {}
+    /**
+     * One link of an {@code interacts}.
+     *
+     * @param link         the link of the model, as the export wrote it: its identifier, its label and its metadata
+     * @param node         the node it goes to, by the identifier kept
+     * @param relationship the relationship it gives alone, without its type and its metadata
+     * @param keys         the keys of CALM that its tags keep
+     * @param tags         all its tags, kept or not, by their name
+     */
+    private record Interaction(
+        ObjectNode link,
+        String node,
+        ObjectNode relationship,
+        Map<String, JsonNode> keys,
+        Map<String, JsonNode> tags
+    ) {
+        /** Whether both may be one relationship: the same label, or none, and no tag with two values. */
+        boolean agrees(Interaction other) {
+            return (
+                Objects.equals(link.get(DESCRIPTION), other.link.get(DESCRIPTION)) &&
+                tags
+                    .entrySet()
+                    .stream()
+                    .allMatch(tag -> tag.getValue().equals(other.tags.getOrDefault(tag.getKey(), tag.getValue())))
+            );
+        }
+    }
 
-    /** By the identifier that the export gives a node, the one that was kept. */
+    /**
+     * A thing that is to have a {@code unique-id} of its own.
+     *
+     * @param kept the one that its tags give, or null
+     * @param own  the one that the export gives a thing with no kept one
+     * @param give receives the one it has
+     */
+    private record Claim(String kept, String own, Consumer<String> give) {}
+
+    /** By the identifier that the export gives a node, the one it is written with. */
     private final Map<String, String> ids = new HashMap<>();
+    /** By the identifier of a link, its place among those that have tags to read. */
+    private final Map<String, Integer> places = new HashMap<>();
+    /** The relationships that tags give an identifier: those of links, by the place of the first, then those of tags. */
+    private final Map<Integer, ObjectNode> ofLinks = new TreeMap<>();
+    private final List<ObjectNode> ofTags = new ArrayList<>();
+    /** What {@link #claim} needs of these relationships, each by itself and not by what it equals. */
+    private final Map<ObjectNode, Claim> claims = new IdentityHashMap<>();
     /** By relationship, its members in the order they had. */
     private final Map<String, List<String>> members = new HashMap<>();
     private final Map<Nesting, Set<String>> held = new HashMap<>();
     private final List<ObjectNode> relationships = new ArrayList<>();
+    /** By shell, as the object it is, why it is left out when it has no member. */
+    private final Map<JsonNode, String> ifEmpty = new IdentityHashMap<>();
 
     private CalmOverlay() {}
 
     /**
      * @param architecture the architecture built from the model, which is not changed
      * @param kept         the tags that the mapper collected with it
+     * @param notPutBack   receives a sentence for each thing that the import kept and that cannot be put back
      * @return the architecture with what the tags keep
      * @throws ArchiCodeException when a tag cannot be read back, with its name and what holds it
      */
-    static ObjectNode apply(@NonNull ObjectNode architecture, @NonNull Kept kept) {
-        return new CalmOverlay().overlay(architecture.deepCopy(), kept);
+    static ObjectNode apply(@NonNull ObjectNode architecture, @NonNull Kept kept, @NonNull Set<String> notPutBack) {
+        return new CalmOverlay().overlay(architecture.deepCopy(), kept, notPutBack);
     }
 
-    private ObjectNode overlay(ObjectNode architecture, Kept kept) {
+    private ObjectNode overlay(ObjectNode architecture, Kept kept, Set<String> notPutBack) {
         val nodes = new ArrayList<ObjectNode>();
         architecture.get(NODES).forEach(node -> nodes.add((ObjectNode) node));
         // by the identifier that the export gives each node
         val values = new LinkedHashMap<String, Values>();
         // the keys of the document that it did not have, and that the export would write
         val absentKeys = new ArrayList<String>();
+        // what the import says it kept: the names of the values of the whole document, and the relationships in tags
+        val documentNames = new TreeSet<String>();
+        val tagged = new TreeSet<String>();
+        // the keys that the document did not have, and that the export is not to write even without its baseline
+        val neverThere = new TreeSet<String>();
+        // the names that named nothing in the imported document
+        val dangling = new HashSet<List<String>>();
+        var hasBaseline = false;
         for (val node : nodes) {
             val id = node.get(UNIQUE_ID).textValue();
             val element = kept.nodes().getOrDefault(id, new KeptNode(Map.of(), Set.of()));
             val read = read(element.tags(), OF_NO_KEY, ELEMENT_SHAPES, CalmMapper.Findings.named(id));
             values.put(id, read);
-            if (read.keys().containsKey(UNIQUE_ID)) {
-                ids.put(id, read.keys().get(UNIQUE_ID).textValue());
+            val imported = read.tags().get(CalmTags.IMPORTED);
+            if (imported != null) {
+                documentNames.addAll(texts(imported.path("document")));
+                tagged.addAll(texts(imported.path("tagged")));
+                neverThere.addAll(texts(imported.path("absent")));
+                entries(imported.path("dangling")).forEach(name -> dangling.add(texts(name)));
             }
             val baseline = read.tags().get(CalmTags.MOMENT_BASELINE);
             if (baseline != null) {
+                hasBaseline = true;
                 baseline
                     .path("document")
                     .properties()
@@ -192,21 +267,38 @@ final class CalmOverlay {
                     .forEach(list -> members.put(list.getKey(), texts(list.getValue())));
             }
         }
+        // the nodes are in the order of the identifiers that the export gives them
+        claim(
+            values
+                .entrySet()
+                .stream()
+                .map(node ->
+                    new Claim(keptId(node.getValue().keys()), node.getKey(), given -> ids.put(node.getKey(), given))
+                )
+                .toList(),
+            "node",
+            notPutBack
+        );
 
         val nestings = new ArrayList<ObjectNode>();
-        link(architecture.get(RELATIONSHIPS), kept, nestings);
+        kept.links()
+            .keySet()
+            .forEach(identifier -> places.put(identifier, places.size()));
+        link(architecture.get(RELATIONSHIPS), kept, nestings, notPutBack);
 
         val written = new LinkedHashSet<Nesting>();
         for (val node : nodes) {
             val id = node.get(UNIQUE_ID).textValue();
             val read = values.get(id);
             val own = kept.nodes().containsKey(id) ? kept.nodes().get(id).own() : Set.<String>of();
-            shells(COMPOSED_OF, id, read.tags().get(CalmTags.COMPOSED_OF), written);
-            shells(DEPLOYED_IN, id, read.tags().get(CalmTags.DEPLOYED_IN), written);
+            // the record of members went with the baseline
+            shells(COMPOSED_OF, id, read.tags().get(CalmTags.COMPOSED_OF), written, !hasBaseline);
+            shells(DEPLOYED_IN, id, read.tags().get(CalmTags.DEPLOYED_IN), written, !hasBaseline);
             entries(read.tags().getOrDefault(CalmTags.UNHELD, JSON.arrayNode())).forEach(unheld ->
-                relationships.add((ObjectNode) unheld)
+                keptByTags((ObjectNode) unheld, id)
             );
             putBack(node, read, own);
+            node.put(UNIQUE_ID, id(id));
         }
         // a nesting or a hosting that no kept relationship takes is written as the export writes it
         for (val link : nestings) {
@@ -220,11 +312,34 @@ final class CalmOverlay {
             }
         }
 
+        if (!hasBaseline) {
+            // an `options` architecture that the official tool accepts only without the `$schema` of the export
+            if (neverThere.contains("$schema") || documentNames.contains("$schema")) {
+                absentKeys.add("$schema");
+            }
+            if (neverThere.contains(RELATIONSHIPS)) {
+                absentKeys.add(RELATIONSHIPS);
+            }
+            if (!documentNames.isEmpty()) {
+                notPutBack.add(
+                    "the values of the whole document are gone with the element that held them: " + told(documentNames)
+                );
+            }
+        }
+        relationships.forEach(relationship -> tagged.remove(relationship.path(UNIQUE_ID).textValue()));
+        tagged.forEach(identifier ->
+            notPutBack.add("the relationship `" + identifier + "` is gone with the element that held it in its tags")
+        );
+
+        ownInterfaces(values, nodes, notPutBack);
+
         architecture.putArray(NODES).addAll(sorted(nodes));
-        if (relationships.isEmpty() && absentKeys.contains(RELATIONSHIPS)) {
+        val all = architecture.putArray(RELATIONSHIPS).addAll(relationships);
+        // what is left out claims no identifier, and what is told of the others names the one they have
+        CalmNames.prune(architecture, dangling, ifEmpty, () -> identify(all, notPutBack), notPutBack);
+        architecture.putArray(RELATIONSHIPS).addAll(sorted(entries(all).map(ObjectNode.class::cast).toList()));
+        if (architecture.get(RELATIONSHIPS).isEmpty() && absentKeys.contains(RELATIONSHIPS)) {
             architecture.remove(RELATIONSHIPS);
-        } else {
-            architecture.putArray(RELATIONSHIPS).addAll(sorted(relationships));
         }
         if (absentKeys.contains("$schema")) {
             architecture.remove("$schema");
@@ -236,8 +351,9 @@ final class CalmOverlay {
      * Takes each link of the model: a nesting or a hosting is set aside until its container is written, and any other becomes
      * a relationship, alone or with the other links of its {@code interacts}.
      */
-    private void link(JsonNode links, Kept kept, List<ObjectNode> nestings) {
-        val interactions = new LinkedHashMap<List<String>, Interaction>();
+    private void link(JsonNode links, Kept kept, List<ObjectNode> nestings, Set<String> notPutBack) {
+        // the links of each `interacts` from each actor
+        val interactions = new LinkedHashMap<List<String>, List<Interaction>>();
         for (val entry : links) {
             val link = (ObjectNode) entry;
             val identifier = link.get(UNIQUE_ID).textValue();
@@ -283,45 +399,104 @@ final class CalmOverlay {
                 }
             });
             if (keptType.has(INTERACTS)) {
-                val interaction = interactions.computeIfAbsent(List.of(uniqueId, source), absent -> {
-                    val actor = JSON.objectNode();
-                    actor.putObject(INTERACTS).put("actor", id(source));
-                    relationship.set(RELATIONSHIP_TYPE, merged(keptType, actor));
-                    return new Interaction(
-                        relationship,
-                        new LinkedHashSet<>(),
-                        JSON.objectNode(),
-                        read.keys().get(METADATA)
-                    );
-                });
-                interaction.nodes().add(id(destination));
-                if (added != null) {
-                    interaction.added().setAll((ObjectNode) merged(interaction.added(), added));
-                }
+                val all = new HashMap<String, JsonNode>();
+                tags.forEach((name, text) -> all.put(name, TextNode.valueOf(text)));
+                link.path(METADATA)
+                    .path("tags")
+                    .properties()
+                    .forEach(tag -> all.put(tag.getKey(), tag.getValue()));
+                interactions
+                    .computeIfAbsent(List.of(uniqueId, source), absent -> new ArrayList<>())
+                    .add(new Interaction(link, id(destination), relationship, read.keys(), all));
             } else {
                 relationship.set(RELATIONSHIP_TYPE, merged(keptType, type));
                 attach(relationship, added, read.keys().get(METADATA));
                 relationships.add(relationship);
+                if (read.keys().containsKey(UNIQUE_ID)) {
+                    ofLink(relationship, identifier, List.of(identifier));
+                }
             }
         }
-        interactions.forEach((key, interaction) -> {
-            val body = (ObjectNode) interaction.relationship().get(RELATIONSHIP_TYPE).get(INTERACTS);
-            val nodes = body.putArray(NODES);
-            ordered(members.getOrDefault(key.get(0), List.of()), interaction.nodes()).forEach(nodes::add);
-            attach(
-                interaction.relationship(),
-                interaction.added().isEmpty() ? null : interaction.added(),
-                interaction.kept()
+        interactions.forEach((key, ofOne) -> interact(key.get(0), id(key.get(1)), ofOne, notPutBack));
+    }
+
+    /**
+     * Writes the links of one {@code interacts} from one actor: as one relationship while they agree, else as one for each
+     * set of links that do. In the order of the members, each link joins the first set all of which it agrees with. The
+     * first set keeps the {@code unique-id}, and each other takes the identifier of its first link.
+     */
+    private void interact(String uniqueId, String actor, List<Interaction> links, Set<String> notPutBack) {
+        val record = members.getOrDefault(uniqueId, List.of());
+        val order = ordered(record, links.stream().map(Interaction::node).collect(Collectors.toSet()));
+        val sets = new ArrayList<List<Interaction>>();
+        links
+            .stream()
+            .sorted(Comparator.comparingInt(link -> order.indexOf(link.node())))
+            .forEach(link ->
+                sets
+                    .stream()
+                    .filter(set -> set.stream().allMatch(link::agrees))
+                    .findFirst()
+                    .orElseGet(() -> {
+                        val set = new ArrayList<Interaction>();
+                        sets.add(set);
+                        return set;
+                    })
+                    .add(link)
             );
-            relationships.add(interaction.relationship());
-        });
+
+        var isFirst = true;
+        for (val set : sets) {
+            val relationship = JSON.objectNode();
+            set.forEach(link -> relationship.setAll(link.relationship()));
+            if (!isFirst) {
+                relationship.set(UNIQUE_ID, set.get(0).link().get(UNIQUE_ID));
+            } else if (set.get(0).keys().containsKey(UNIQUE_ID)) {
+                ofLink(
+                    relationship,
+                    set.get(0).link().get(UNIQUE_ID).textValue(),
+                    set
+                        .stream()
+                        .map(link -> link.link().get(UNIQUE_ID).textValue())
+                        .toList()
+                );
+            }
+            isFirst = false;
+            val type = JSON.objectNode();
+            type.putObject(INTERACTS).put("actor", actor);
+            val written = (ObjectNode) merged(set.get(0).keys().get(RELATIONSHIP_TYPE), type);
+            val nodes = ((ObjectNode) written.get(INTERACTS)).putArray(NODES);
+            ordered(record, set.stream().map(Interaction::node).collect(Collectors.toSet())).forEach(nodes::add);
+            relationship.set(RELATIONSHIP_TYPE, written);
+            val added = set
+                .stream()
+                .map(link -> (ObjectNode) link.link().get(METADATA))
+                .filter(Objects::nonNull)
+                .reduce(JSON.objectNode(), (first, second) -> (ObjectNode) merged(first, second));
+            val keptMetadata = set
+                .stream()
+                .map(link -> link.keys().get(METADATA))
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+            attach(relationship, added.isEmpty() ? null : added, keptMetadata);
+            relationships.add(relationship);
+        }
+        if (sets.size() > 1) {
+            notPutBack.add(
+                "the links of the relationship `%s` differ: it is written as %d relationships".formatted(
+                    uniqueId,
+                    sets.size()
+                )
+            );
+        }
     }
 
     /**
      * Writes the relationships of one sort that a container keeps, each with the members that only the tags have and those the
      * model holds. A member that no record names goes to the first of them.
      */
-    private void shells(String sort, String container, JsonNode shells, Set<Nesting> written) {
+    private void shells(String sort, String container, JsonNode shells, Set<Nesting> written, boolean isRecordGone) {
         if (shells == null) {
             return;
         }
@@ -332,6 +507,7 @@ final class CalmOverlay {
         for (val shell : shells) {
             unrecorded.removeAll(members.getOrDefault(shell.get(UNIQUE_ID).textValue(), List.of()));
         }
+        var isFirst = true;
         for (val shell : shells) {
             val body = (ObjectNode) shell.get(RELATIONSHIP_TYPE).get(sort);
             val record = members.getOrDefault(shell.get(UNIQUE_ID).textValue(), List.of());
@@ -342,12 +518,172 @@ final class CalmOverlay {
             body.put(CONTAINER, id(container));
             val nodes = body.putArray(NODES);
             ordered(record, own).forEach(nodes::add);
-            relationships.add((ObjectNode) shell);
+            keptByTags((ObjectNode) shell, container);
+            // without the record, the first took every member the model holds
+            ifEmpty.put(
+                shell,
+                isRecordGone && !isFirst && !children.isEmpty()
+                    ? "the record of the grouping is gone, and every member of the node `" +
+                          id(container) +
+                          "` is written in another relationship"
+                    : CalmNames.NO_MEMBER
+            );
+            isFirst = false;
         }
     }
 
     private String id(String identifier) {
         return ids.getOrDefault(identifier, identifier);
+    }
+
+    /**
+     * Takes note that the tags of links give a relationship its identifier.
+     *
+     * @param own   the identifier of the export, for one that does not keep it
+     * @param links the identifiers of its links, the first of which in the model says when it claims
+     */
+    private void ofLink(ObjectNode relationship, String own, List<String> links) {
+        ofLinks.put(links.stream().mapToInt(places::get).min().orElseThrow(), relationship);
+        claimBy(relationship, own);
+    }
+
+    /**
+     * Writes a relationship that the tags of an element keep whole or as a shell.
+     *
+     * @param holder the identifier that the export gives the element
+     */
+    private void keptByTags(ObjectNode relationship, String holder) {
+        val sorts = relationship.path(RELATIONSHIP_TYPE).fieldNames();
+        val parts = JSON.arrayNode().add(holder).add(relationship.get(UNIQUE_ID));
+        relationships.add(relationship);
+        ofTags.add(relationship);
+        claimBy(relationship, CalmMapper.identifier(sorts.hasNext() ? sorts.next() : "relationship", parts));
+    }
+
+    private void claimBy(ObjectNode relationship, String own) {
+        val kept = relationship.get(UNIQUE_ID).textValue();
+        claims.put(relationship, new Claim(kept, own, given -> relationship.put(UNIQUE_ID, given)));
+    }
+
+    /** Gives the relationships that are written their identifiers: those of links claim first, then those of tags. */
+    private void identify(ArrayNode written, Set<String> notPutBack) {
+        val left = Collections.<JsonNode>newSetFromMap(new IdentityHashMap<>());
+        written.forEach(left::add);
+        val claimed = Stream.concat(ofLinks.values().stream(), ofTags.stream()).filter(left::contains).map(claims::get);
+        val others = entries(written)
+            .map(ObjectNode.class::cast)
+            .filter(relationship -> !claims.containsKey(relationship))
+            .map(relationship ->
+                new Claim(null, relationship.get(UNIQUE_ID).textValue(), given -> relationship.put(UNIQUE_ID, given))
+            );
+        claim(Stream.concat(claimed, others).toList(), "relationship", notPutBack);
+    }
+
+    /**
+     * Gives each an identifier that no other has. Of those whose tags give one identifier, the first keeps it. The others,
+     * and those whose tags give none, then take their own, with a number while it is taken.
+     */
+    private static void claim(List<Claim> claims, String what, Set<String> notPutBack) {
+        val taken = new HashSet<String>();
+        val others = new ArrayList<Claim>();
+        for (val claim : claims) {
+            if (claim.kept() != null && taken.add(claim.kept())) {
+                claim.give().accept(claim.kept());
+                continue;
+            }
+            if (claim.kept() != null) {
+                notPutBack.add(
+                    "more than one %s has the `unique-id` `%s` in its tags: one keeps it".formatted(what, claim.kept())
+                );
+            }
+            others.add(claim);
+        }
+        others.forEach(claim -> claim.give().accept(free(claim.own(), taken)));
+    }
+
+    /** The identifier, or the first of its numbered ones that is not taken; it is then taken. */
+    private static String free(String identifier, Set<String> taken) {
+        var free = identifier;
+        for (var number = 2; !taken.add(free); number++) {
+            free = identifier + "-" + number;
+        }
+        return free;
+    }
+
+    private static String keptId(Map<String, JsonNode> keys) {
+        return keys.containsKey(UNIQUE_ID) ? keys.get(UNIQUE_ID).textValue() : null;
+    }
+
+    /**
+     * On a node that did not keep its {@code unique-id}, as the copy of another, writes under its own name each interface
+     * that the keeper also has, and the links that end there name it so.
+     *
+     * @param values what the tags of each node hold, by the identifier that the export gives it
+     * @param nodes  the nodes, with the identifiers they are written with
+     */
+    private void ownInterfaces(Map<String, Values> values, List<ObjectNode> nodes, Set<String> notPutBack) {
+        val byId = nodes.stream().collect(Collectors.toMap(node -> node.get(UNIQUE_ID).textValue(), node -> node));
+        val taken = nodes.stream().flatMap(CalmOverlay::interfaceIds).collect(Collectors.toCollection(HashSet::new));
+        values.forEach((own, read) -> {
+            val kept = keptId(read.keys());
+            val id = id(own);
+            if (kept == null || kept.equals(id)) {
+                return;
+            }
+            val ofKeeper = interfaceIds(byId.get(kept)).collect(Collectors.toSet());
+            for (val entry : byId.get(id).path(INTERFACES)) {
+                val name = entry.path(UNIQUE_ID);
+                if (name.isTextual() && ofKeeper.contains(name.textValue())) {
+                    val written = free(name.textValue() + ":" + id, taken);
+                    ((ObjectNode) entry).put(UNIQUE_ID, written);
+                    rename(id, name.textValue(), written);
+                    notPutBack.add(
+                        "the interface `%s` of the node `%s` is written as `%s`: another node has that `unique-id`".formatted(
+                            name.textValue(),
+                            id,
+                            written
+                        )
+                    );
+                }
+            }
+        });
+    }
+
+    /** Renames an interface of a node at the ends of the links. */
+    private void rename(String node, String name, String written) {
+        for (val relationship : relationships) {
+            for (val side : List.of("source", "destination")) {
+                val end = relationship.path(RELATIONSHIP_TYPE).path(CONNECTS).path(side);
+                if (node.equals(end.path("node").textValue()) && end.path(INTERFACES) instanceof ArrayNode interfaces) {
+                    for (var i = 0; i < interfaces.size(); i++) {
+                        if (name.equals(interfaces.get(i).textValue())) {
+                            interfaces.set(i, TextNode.valueOf(written));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static Stream<String> interfaceIds(JsonNode node) {
+        return entries(node.path(INTERFACES))
+            .map(entry -> entry.path(UNIQUE_ID))
+            .filter(JsonNode::isTextual)
+            .map(JsonNode::textValue);
+    }
+
+    /** The names of the values of the whole document as a sentence lists them: the keys, then the order of members. */
+    private static String told(Set<String> names) {
+        val keys = names
+            .stream()
+            .filter(name -> !"members".equals(name))
+            .map(name -> CalmTags.KEY_NAMED_MEMBERS.equals(name) ? "members" : name)
+            .sorted()
+            .map(name -> "`" + name + "`");
+        val order = names.contains("members")
+            ? Stream.of("the order and grouping of the members")
+            : Stream.<String>empty();
+        return Stream.concat(keys, order).collect(Collectors.joining(", "));
     }
 
     /** The members in the order recorded, then those of no record; with no record, in the order of their identifiers. */
@@ -455,6 +791,15 @@ final class CalmOverlay {
         return (
             isRelationships(value) &&
             entries(value).allMatch(shell -> isTexts(shell.path(RELATIONSHIP_TYPE).path(sort).path(NODES)))
+        );
+    }
+
+    private static boolean isImported(JsonNode value) {
+        val dangling = value.path("dangling");
+        return (
+            value.isObject() &&
+            Stream.of("document", "tagged", "absent").allMatch(part -> !value.has(part) || isTexts(value.get(part))) &&
+            (dangling.isMissingNode() || (dangling.isArray() && entries(dangling).allMatch(CalmOverlay::isTexts)))
         );
     }
 

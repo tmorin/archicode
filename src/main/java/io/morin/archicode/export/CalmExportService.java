@@ -93,7 +93,7 @@ public class CalmExportService {
             var architecture = calmMapper.toTree(workspace, findings, kept);
             // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it
             if (!kept.isEmpty()) {
-                architecture = CalmOverlay.apply(architecture, kept);
+                architecture = CalmOverlay.apply(architecture, kept, findings.notPutBack());
                 isImported = true;
                 workspaceIds.addAll(kept.workspaces());
             }

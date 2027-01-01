@@ -124,6 +124,8 @@ public class CalmMapper {
      *                            {@link #findLost} finds them
      * @param unheld              the identifiers of the nodes declared under a holder that no {@code composed-of} of an
      *                            architecture holds, each with the reference of that holder
+     * @param notPutBack          the sentences about what an import kept and no architecture can put back, as
+     *                            {@link CalmOverlay} finds them
      */
     record Findings(
         Map<String, String> undescribed,
@@ -136,7 +138,8 @@ public class CalmMapper {
         List<Entries> documents,
         Set<Entries> passedOver,
         Set<String> lost,
-        Map<String, String> unheld
+        Map<String, String> unheld,
+        Set<String> notPutBack
     ) {
         Findings() {
             this(
@@ -150,7 +153,8 @@ public class CalmMapper {
                 new ArrayList<>(),
                 new HashSet<>(),
                 new TreeSet<>(),
-                new TreeMap<>()
+                new TreeMap<>(),
+                new TreeSet<>()
             );
         }
 
@@ -207,6 +211,7 @@ public class CalmMapper {
                         "`, and a CALM document writes it with nothing that holds it"
                 )
             );
+            sentences.addAll(notPutBack);
             return sentences;
         }
 
@@ -242,10 +247,11 @@ public class CalmMapper {
     ObjectNode toTree(@NonNull Workspace workspace, @NonNull Findings findings, @NonNull CalmOverlay.Kept kept) {
         val nodes = new TreeMap<String, JsonNode>();
         val links = new TreeMap<String, JsonNode>();
-        workspace.appIndex.elementByReferenceIndex.forEach((reference, element) ->
+        // by reference: `kept` takes its links in this order, which says who claims an identifier first
+        new TreeMap<>(workspace.appIndex.elementByReferenceIndex).forEach((reference, element) ->
             add(APPLICATION, reference, element, nodes, links, findings, kept)
         );
-        workspace.techIndex.elementByReferenceIndex.forEach((reference, element) ->
+        new TreeMap<>(workspace.techIndex.elementByReferenceIndex).forEach((reference, element) ->
             add(TECHNOLOGY, reference, element, nodes, links, findings, kept)
         );
         findings.documents().add(new Entries(nodes, links.keySet(), kept.nodes()));
@@ -799,8 +805,9 @@ public class CalmMapper {
         return identifier("relationship", parts);
     }
 
+    /** The identifier of a thing that has none of its own: its sort and the hash of what it is. */
     @SneakyThrows
-    private static String identifier(String sort, ArrayNode parts) {
+    static String identifier(String sort, ArrayNode parts) {
         val digest = MessageDigest.getInstance("SHA-256").digest(parts.toString().getBytes(StandardCharsets.UTF_8));
         return sort + ":" + HexFormat.of().formatHex(digest);
     }

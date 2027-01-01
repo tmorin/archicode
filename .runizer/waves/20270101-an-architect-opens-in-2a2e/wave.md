@@ -3,7 +3,7 @@
 
 **Left out of the need:** X1, A button in the editor to import CALM; X2, Checking or enforcing CALM controls and flows in ArchiCode: they are kept and given back only; X3, Importing into an existing workspace, or bringing a later version of a CALM document into a workspace already imported; X4, CALM patterns, standards, control or flow files on their own, and documents that are not CALM 1.4 architectures or timelines; what a document only names by URL is not fetched and is kept as the URL; X5, Drawing or editing interfaces, controls and flows in ArchiCode as anything other than tags.
 
-Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commit of one run.
+Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 2 runs.
 
 ## What was asked
 
@@ -37,11 +37,11 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - before: no such test, no import and no copy of an official example in the project (E22); not yet, the script saw no test of this name pass
   - promised by r02, not started
   - promised by r07, not started
-- C6, **not started**. After the architect changes a description and adds a relationship in a workspace imported from an architecture or a timeline and already exported, a new `export calm` into the same folder succeeds and shows both changes, with the rest as before
+- C6, **under way**. After the architect changes a description and adds a relationship in a workspace imported from an architecture or a timeline and already exported, a new `export calm` into the same folder succeeds and shows both changes, with the rest as before
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E4, E21, E30
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldShowAnEditOfTheWorkspaceInTheNextExport`
   - before: no such test and no import; not yet, the script saw no test of this name pass
-  - promised by r03, not started
+  - promised by [r03](runs/r03/result.md), done: K18 yes, K20 yes, K21 yes, K23 yes
   - promised by r06, not started
 - C7, **under way**. `import calm` prints a `warning:` line for each sort of thing that it keeps only in tags, writes another way or drops, with its count or its name
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E6, E8, E9, E16, D14
@@ -50,11 +50,11 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - promised by [r01](runs/r01/result.md), done: K9 yes
   - promised by r04, not started
   - promised by r05, not started
-- C8, **not started**. The warnings of `export calm` on an imported workspace name what it cannot put back, such as a flow that names a relationship the architect removed, while the documents stay accepted by the official tool, and name nothing that it did put back: an unchanged import of a valid document exports with no `warning:`
+- C8, **under way**. The warnings of `export calm` on an imported workspace name what it cannot put back, such as a flow that names a relationship the architect removed, while the documents stay accepted by the official tool, and name nothing that it did put back: an unchanged import of a valid document exports with no `warning:`
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E5, D6
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldWarnOfWhatItCannotPutBackAndOfNothingElse`
   - before: no such test; the export writes every tag as metadata and says so (E3); not yet, the script saw no test of this name pass
-  - promised by r03, not started
+  - promised by [r03](runs/r03/result.md), done: K19 yes, K20 yes, K21 yes, K22 yes, K23 yes, K24 yes
   - promised by r04, not started
   - promised by r05, not started
   - promised by r06, not started
@@ -117,12 +117,13 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
 ## Not proven by a test, in the runs done
 
 - [r01](runs/r01/result.md): K17 is read by an agent, not by a test: Does the manual say what `import calm` reads and refuses, a document with no node included, and is what it says about the files an export writes over still true for an imported workspace, a folder that another workspace exported included?
+- [r03](runs/r03/result.md): K25 is read by an agent, not by a test: Does the manual's section on `export calm` give every new warning line and say what a new export of a changed imported workspace leaves out?
 
 ## Time of the tests
 
-All the tests: about 9 min 18 s before, 10 min 4 s now; 25 names more.
+All the tests: about 9 min 18 s before, 14 min 8 s now; 32 names more.
 
-Slowest tests: `shouldWriteOnlyWhatTheOfficialToolAccepts`, 39 s; `anAgentGoesFromAnEmptyFolderToADrawnWorkspaceWithAPlateauUsingOnlyWhatTheToolsPrint(QuarkusMainLauncher)`, 27 s; `shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine`, 22 s.
+Slowest tests: `shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine`, 53 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 50 s; `anAgentGoesFromAnEmptyFolderToADrawnWorkspaceWithAPlateauUsingOnlyWhatTheToolsPrint(QuarkusMainLauncher)`, 33 s.
 
 ## Why it was so when the work began
 
@@ -147,7 +148,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - for C1, C3, C7, C9, C10, C11, C12, C13, C14
   - full: a new command and a format of data (`calm.` tags, record of the exported files), more than five files
 - r03. After the architect changes a workspace imported from an architecture (a description, a new relationship, a removed element or relationship) and exports again into the same folder, the export succeeds, shows the changes with the rest as before, and stays accepted by the official tool. A `warning:` names each thing it cannot put back, such as a flow that names a removed relationship or values gone with the element that held them, and nothing that it did put back (D6, D10). Imported timelines, and a first plateau added to an imported architecture, are r06's.
-  - Not started.
+  - Done. See [r03](runs/r03/result.md).
+  - its commit: feat: export a changed CALM import again and say what is left out
   - for C6, C8
   - full: the answer of the export changes (what it writes and warns of), and it writes over earlier files
   - after r01: it edits and exports again what r01 imports
@@ -294,6 +296,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - set aside: accepting any file whose identifiers are those kept in the workspace: the imported originals have them and would be written over
   - set aside: a mark inside the documents: they would no longer say the same thing as at the start
 - [r01](runs/r01/result.md): 6 in [needs](runs/r01/needs.md), 32 in [design](runs/r01/design.md)
+- [r03](runs/r03/result.md): 6 in [needs](runs/r03/needs.md), 20 in [design](runs/r03/design.md)
 
 ## Left out of the need, and why
 
@@ -311,6 +314,10 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r01](runs/r01/result.md), The notes on the tests will not mention the CALM import golden: `src/test/CLAUDE.md` has a section for each import golden (Structurizr, LikeC4). The new golden `src/test/resources/calm/expected/` will have none: a task may not touch a file that sets up an agent, and only `src/main/java/io/morin/archicode/CLAUDE.md` is the architecture document of the design. It is left to a human or to the retrospective. (`runizer start needs/20270101-the-notes-on-the-tests-will-not-mention--3292.md`)
 - [r01](runs/r01/result.md), The manual gives an old size for the guide: The `[[guide]]` section of `src/doc/README.adoc` says the guide is about 24 KB; its golden file is 30683 bytes, just under the 30 KB budget. (`runizer start needs/20270101-the-manual-gives-an-old-size-for-the-gui-b4ee.md`)
 - [r01](runs/r01/result.md), The model of ArchiCode is at its element limit: `docs/architecture` holds 50 elements by a count of its ids, and `architecture-model.test.js` allows at most 50: the next command or part cannot be added as an element without raising the limit or merging elements. (`runizer start needs/20270101-the-model-of-archicode-is-at-its-element-472d.md`)
+- [r03](runs/r03/result.md), For r06: `calm.imported` on timelines: `dangling`, `document` and `tagged` are made here for one architecture. With moments, r06 has to say whether they are kept for each moment, and what an element added in a plateau carries (no `calm.workspace` of its own). (`runizer start needs/20270101-for-r06-calm-imported-on-timelines-aacd.md`)
+- [r03](runs/r03/result.md), The notes of the package for agents become stale: `src/main/java/io/morin/archicode/CLAUDE.md` describes the `calm.` tags and `export calm`, and says `calm.workspace` is on the first node. The design lists it among the files, but it sets up an agent, so no task may touch it. After this run it lacks `calm.imported`, the id on every element, `export/CalmNames`, and what a new export leaves out, splits or renames. Someone allowed to edit it should correct it. (`runizer start needs/20270101-the-notes-of-the-package-for-agents-beco-b4a3.md`)
+- [r03](runs/r03/result.md), Warn when two nodes of an export share an interface `unique-id`: The manual says of `export calm` on an imported workspace: "two nodes with two `unique-id`s and one interface of the same `unique-id` are written as they are, and the official tool refuses them". This can follow, for instance, from a manifest copied and given another `calm.unique-id`. The export then writes a refused document, and no warning line covers this case, while the wave promises that a changed imported workspace stays accepted (D6, C8). (`runizer start needs/20270101-warn-when-two-nodes-of-an-export-share-a-05d0.md`)
+- [r03](runs/r03/result.md), Stop tracking the coverage file that the tests rewrite: `jacoco-quarkus.exec` is tracked at the root and rewritten by test runs, and the script had to put it back several times in this wave. `application.properties` names `jacoco-quarkus.exec`, while `pom.xml` and `src/test/CLAUDE.md` speak of `target/jacoco-quarkus.exec`. Whether the coverage figure of `verify` includes the `@QuarkusTest` classes was not checked. (`runizer start needs/20270101-stop-tracking-the-coverage-file-that-the-0a32.md`)
 
 ## Not seen when the work began, and why
 
@@ -326,6 +333,9 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - r01, Advice for what comes next: r04 and r06: `import calm` writes a host that nothing nests as a `node` with no `header.parent`, and such a workspace stops loading once it has a plateau. Tried on a node `host` with `api` deployed in it: after adding one manifest with `plateau: "next"`, `query graph` exits 1 with "unknown kind `node` with no `header.parent` (known: environment)". Settle this before writing the plateaus of a timeline, or adding the first plateau to an imported architecture.
 - r01, Advice for what comes next: r03 (read in `export/CalmOverlay`, not run): when the links of one `interacts` get different labels, only the first label met is written; a kept `composed-of` or `deployed-in` with no member left is written with an empty `nodes` list. C8 asks that what cannot be put back is told.
 - r01, Advice for what comes next: r04: `src/test/resources/guide/golden.md` is now 30647 bytes with `@VERSION@`, and `GuideTest` caps the guide at 30720. The line for `--url-to-local-file-mapping` will not fit unless other words of `src/main/resources/guide/guide.md` are shortened (D20), so count `guide.md` among the files of the run.
+- r03, Reported: src/test/CLAUDE.md: « Java coverage » says that the plain tests and the `@QuarkusTest` ones both write into `target/jacoco-quarkus.exec`. For the `@QuarkusTest` ones this is false: `src/test/resources/application.properties` has `quarkus.jacoco.data-file=jacoco-quarkus.exec`, and test runs rewrite the tracked file of that name at the root. The comment in `pom.xml` says the same as the document. Nothing was changed; see the need about the tracked file.
+- r03, Advice for what comes next: r04: `CalmImportMapper` now writes `calm.workspace` and `calm.imported`, alike, on every element of one architecture. With moments, an element that two plateaus hold must keep the same values, or `diff` names it changed (every tag not named `rendering-*` counts, `compare.rs`). A patch of tags sets the whole map (D11), so it has to carry both tags. Decide what `calm.imported` holds for a timeline before writing the plateaus.
+- r03, Advice for what comes next: Every run that changes Java: the suites given to a task skip PMD or stop before `verify`. Run `./mvnw -o test-compile pmd:check` before handing over, test files included: in r03 a reader refused a task for three `LiteralsFirstInComparisons` in its tests.
 
 ## Facts
 
@@ -400,13 +410,24 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 
 - `npm run kernel:build && ARCHICODE_TIMING=1 node --test --test-reporter=junit --test-reporter-destination=target/junit-timing.xml --test-name-pattern="#125: the first" src/test/javascript/viewpoint-kernel/performance-budget.test.js`, in `.`
 
+## Put back after an agent that had to change nothing, or was stopped
+
+- L54: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L54`
+
 ## Also
 
 - Changed by the tests or a command, and put back: `jacoco-quarkus.exec`. What was written: `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/P3-written`
 - L32: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L32`
 - L35: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L35`
 - L36: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L36`
-- L38: 14916 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `.runizer/local/tests/main.json`, `node_modules/.bin/acorn`, `node_modules/.bin/calm`…
+- L50: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L50`
+- L51: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L51`
+- L52: 14573 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L53: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L53`
+- L54: 14577 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L56: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L56`
+- L57: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L57`
+- L58: 14666 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
 
 ## Time and tokens
 
@@ -438,5 +459,6 @@ L: an agent. P: tests, run by the script.
 | L15 | review-roadmap | 96 s | 179,073 | 14,731 |
 
 - [r01](runs/r01/result.md): 157 min 45 s; 70,738,386 tokens read, 833,546 written
+- [r03](runs/r03/result.md): 119 min 1 s; 39,129,742 tokens read, 619,916 written
 
-In all: 209 min 45 s; 86,739,154 tokens read, 1,191,827 written. Stopped once before the end, then gone on. Cost: 35.9568 $. Limit: 70.00 $.
+In all: 328 min 46 s; 125,868,896 tokens read, 1,811,743 written. Stopped once before the end, then gone on. Cost: 53.577757 $. Limit: 70.00 $.

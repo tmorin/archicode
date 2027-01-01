@@ -44,17 +44,46 @@ public final class CalmTags {
     /** The relationships that the model does not hold, whole. */
     public static final String UNHELD = PREFIX + "unheld";
 
-    /** The id that the import drew for the workspace. */
+    /** The id that the import drew for the workspace, on every imported element. */
     public static final String WORKSPACE = PREFIX + "workspace";
+
+    /**
+     * What the import alone knows of the document, the same on every imported element, so that it outlives any of them: the
+     * names of what is kept for the whole document, under {@code document}, the identifiers of the relationships that
+     * tags keep, whole or for some members, under {@code tagged}, under {@code dangling} the names that named nothing in
+     * the document (as {@link CalmNames} writes them), and under {@code absent} the keys that the document did not have
+     * and that an export is not to write: {@code $schema} or {@code relationships}.
+     */
+    public static final String IMPORTED = PREFIX + "imported";
+
+    /**
+     * In the {@code document} list of {@link #IMPORTED}, a key of the document named {@code members}: that name alone says
+     * that the order of members is recorded.
+     */
+    public static final String KEY_NAMED_MEMBERS = "%6Dembers";
 
     /** What belongs to no node and no relationship of the architecture of the root plateau. */
     public static final String MOMENT_BASELINE = PREFIX + "moment.baseline";
 
     /** The names that are no key of CALM after the prefix; {@code moment.} starts others. */
-    private static final Set<String> RESERVED = Set.of("absent", "composed-of", "deployed-in", "unheld", "workspace");
+    private static final Set<String> RESERVED = Set.of(
+        "absent",
+        "composed-of",
+        "deployed-in",
+        "imported",
+        "unheld",
+        "workspace"
+    );
 
     /** The reserved tags that an export reads on an element only: on a relationship, each stays a tag like another. */
-    private static final Set<String> OF_AN_ELEMENT = Set.of(ABSENT, COMPOSED_OF, DEPLOYED_IN, UNHELD, MOMENT_BASELINE);
+    private static final Set<String> OF_AN_ELEMENT = Set.of(
+        ABSENT,
+        COMPOSED_OF,
+        DEPLOYED_IN,
+        UNHELD,
+        IMPORTED,
+        MOMENT_BASELINE
+    );
 
     /** A {@code %} that starts none of the two codes of a value. */
     private static final Pattern NO_CODE = Pattern.compile("%(?!25|2C)");

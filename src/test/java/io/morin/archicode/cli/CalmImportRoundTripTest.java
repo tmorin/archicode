@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.cfg.JsonNodeFeature;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import io.morin.archicode.export.CalmExportService;
 import io.morin.archicode.export.CalmMapper;
 import io.quarkus.test.junit.QuarkusTest;
@@ -25,7 +26,9 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.SneakyThrows;
 import lombok.val;
@@ -176,7 +179,8 @@ class CalmImportRoundTripTest {
             {
               "unique-id": "a", "node-type": "My Type, v2", "name": "true", "description": "123",
               "a key, = % é": 1, "big": 9007199254740993, "ratio": 1.50, "huge": 123456789012345678901234567890,
-              "absent": false, "moment.baseline": "no moment", "workspace": "w", "unheld": [], "composed-of": 1
+              "absent": false, "moment.baseline": "no moment", "workspace": "w", "unheld": [], "composed-of": 1,
+              "imported": 1
             },
             { "unique-id": "b" },
             { "unique-id": "c", "node-type": "", "name": "", "description": "" },
@@ -396,6 +400,12 @@ class CalmImportRoundTripTest {
             "calm.moment.baseline: '{\"document\":{\"nodes\":[]}}'",
             "calm.moment.baseline: '{\"members\":{\"x\":1}}'",
             "calm.workspace: '7'",
+            "calm.imported: '[]'",
+            "calm.imported: '{\"document\":{}}'",
+            "calm.imported: '{\"tagged\":[1]}'",
+            "calm.imported: '{\"absent\":1}'",
+            "calm.imported: '{\"dangling\":[1]}'",
+            "calm.imported: '{\"tagged\":[\"x\"'",
             "calm.protocol: '50%'",
             "calm.protocol: '1 2'",
             "calm.protocol: ''",
@@ -509,21 +519,761 @@ class CalmImportRoundTripTest {
 
     @Test
     @SneakyThrows
+    void shouldShowAnEditOfTheWorkspaceInTheNextExport() {
+        val earlier = roundTrip("edited", everyField());
+        val workspace = dir.resolve("edited/workspace/.archicode.yaml");
+        val manifest = workspace.resolveSibling("manifests/application/shop.yaml");
+
+        // a description changed, and a relationship added at the end of the content of a manifest that had none
+        Files.writeString(
+            manifest,
+            read(manifest).replace("\"Sells\"", "\"Trades\"") +
+                "  relationships:\n    - destination: \"customer\"\n      label: \"bills\"\n"
+        );
+        export(workspace, earlier.file().getParent());
+        new CalmExportTest.CalmTool().accept(earlier.file());
+
+        val written = read(earlier.file());
+        val added = StreamSupport.stream(json(written).get("relationships").spliterator(), false)
+            .filter(relationship -> "bills".equals(relationship.path("description").asText()))
+            .findFirst()
+            .orElseThrow();
+        val expected = (ObjectNode) json(earlier.text());
+        for (val node : expected.get("nodes")) {
+            if ("shop".equals(node.get("unique-id").asText())) {
+                ((ObjectNode) node).put("description", "Trades");
+            }
+        }
+        val link = (ObjectNode) json(
+            """
+            {
+              "description": "bills",
+              "relationship-type": { "connects": { "source": { "node": "shop" }, "destination": { "node": "customer" } } }
+            }
+            """
+        );
+        ((ArrayNode) expected.get("relationships")).add(link.set("unique-id", added.get("unique-id")));
+        assertEquals(json(earlier.text()).get("$schema"), json(written).get("$schema"));
+        assertEquals(said(JSON.writeValueAsString(expected)), said(written));
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldExportAgainAfterTheFirstNodeIsRemoved() {
+        val tool = new CalmExportTest.CalmTool();
+        // nothing names the first node; `members` is a key of the document that has the name of the record of their order
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "adrs": ["docs/adr/0001.md"],
+          "flows": [
+            {
+              "unique-id": "order",
+              "name": "Order",
+              "description": "A customer orders",
+              "transitions": [{ "relationship-unique-id": "web-to-db", "sequence-number": 1, "description": "reads" }]
+            }
+          ],
+          "members": "of the team",
+          "nodes": [
+            { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Not used" },
+            { "unique-id": "user", "node-type": "actor", "name": "User", "description": "Buys" },
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" },
+            { "unique-id": "suite", "node-type": "system", "name": "Suite", "description": "Tools" },
+            { "unique-id": "a", "node-type": "service", "name": "A", "description": "A" },
+            { "unique-id": "b", "node-type": "service", "name": "B", "description": "B" }
+          ],
+          "relationships": [
+            { "unique-id": "uses", "relationship-type": { "interacts": { "actor": "user", "nodes": ["web", "db"] } } },
+            { "unique-id": "first-parts", "relationship-type": { "composed-of": { "container": "suite", "nodes": ["b"] } } },
+            { "unique-id": "second-parts", "relationship-type": { "composed-of": { "container": "suite", "nodes": ["a"] } } },
+            {
+              "unique-id": "web-to-db",
+              "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "db" } } }
+            }
+          ]
+        }
+        """;
+        val earlier = roundTrip("first", start);
+        val result = exportWithout(earlier, "application/spare");
+
+        val expected = (ObjectNode) json(earlier.text());
+        expected.remove(List.of("adrs", "flows", "members"));
+        without(expected.get("nodes"), "spare");
+        // the order and grouping of the members went with the values of the whole document: they come out in the order of
+        // their identifiers, and the first `composed-of` of a node takes them all
+        ((ObjectNode) entry(expected, "uses").at("/relationship-type/interacts"))
+            .putArray("nodes")
+            .add("db")
+            .add("web");
+        ((ObjectNode) entry(expected, "first-parts").at("/relationship-type/composed-of"))
+            .putArray("nodes")
+            .add("a")
+            .add("b");
+        without(expected.get("relationships"), "second-parts");
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+        assertEquals(
+            "warning: the relationship `second-parts` is left out of CALM: the record of the grouping is gone, and every " +
+                "member of the node `suite` is written in another relationship\n" +
+                "warning: the values of the whole document are gone with the element that held them: " +
+                "`adrs`, `flows`, `members`, the order and grouping of the members\n",
+            result.err()
+        );
+        tool.accept(earlier.file());
+
+        // a list of relationships that the document did not have is not added once the first node is gone
+        val bare = roundTrip(
+            "bare",
+            """
+            {
+              "nodes": [
+                { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Not used" },
+                { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" }
+              ]
+            }
+            """
+        );
+        assertEquals("", exportWithout(bare, "application/spare").err());
+        assertFalse(json(read(bare.file())).has("relationships"), read(bare.file()));
+
+        // an `options` architecture that the official tool accepts with no schema of CALM only: the export writes none, and
+        // only a `$schema` that the start held is lost
+        val decided = """
+        {
+          "nodes": [
+            { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Not used" },
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "choose",
+              "relationship-type": {
+                "options": [{ "description": "With the web", "nodes": ["web"], "relationships": [] }]
+              }
+            }
+          ]
+        }
+        """;
+        for (val schema : Arrays.asList(null, "own.pattern.json")) {
+            val other = roundTrip(schema == null ? "options" : "options-own", withSchema(decided, schema));
+            val told = exportWithout(other, "application/spare");
+            val lost =
+                "warning: the values of the whole document are gone with the element that held them: `$schema`\n";
+            assertEquals(schema == null ? "" : lost, told.err());
+            assertFalse(json(read(other.file())).has("$schema"), read(other.file()));
+            tool.accept(other.file());
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWarnOfWhatItCannotPutBackAndOfNothingElse() {
+        val tool = new CalmExportTest.CalmTool();
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "flows": [
+            {
+              "unique-id": "order",
+              "name": "Order",
+              "description": "A customer orders",
+              "transitions": [
+                { "relationship-unique-id": "web-to-api", "sequence-number": 1, "description": "sends" },
+                { "relationship-unique-id": "api-to-db", "sequence-number": 2, "description": "writes" }
+              ]
+            }
+          ],
+          "nodes": [
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" },
+            { "unique-id": "api", "node-type": "service", "name": "API", "description": "Serves" },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "web-to-api",
+              "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "api" } } }
+            },
+            {
+              "unique-id": "api-to-db",
+              "relationship-type": { "connects": { "source": { "node": "api" }, "destination": { "node": "db" } } }
+            }
+          ]
+        }
+        """;
+        tool.accept(write("flow.architecture.json", start));
+        val earlier = roundTrip("flow", start);
+        assertEquals("", earlier.warnings());
+
+        edit(earlier, "application/web", content -> content.remove("relationships"));
+        assertEquals(
+            "warning: the relationship `web-to-api` is left out of a transition of the flow `order`: " +
+                "there is no such relationship\n",
+            exportWithout(earlier).err()
+        );
+        val expected = (ObjectNode) json(earlier.text());
+        without(expected.get("relationships"), "web-to-api");
+        ((ArrayNode) expected.at("/flows/0/transitions")).remove(0);
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+        tool.accept(earlier.file());
+
+        edit(earlier, "application/api", content -> content.remove("relationships"));
+        assertEquals(
+            "warning: the flow `order` is left out of CALM: no transition of it names a relationship that is left\n",
+            exportWithout(earlier).err()
+        );
+        without(expected.get("relationships"), "api-to-db");
+        expected.remove("flows");
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+        tool.accept(earlier.file());
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldLeaveOutWhatNamesARemovedThingAndNothingElse() {
+        val tool = new CalmExportTest.CalmTool();
+        // three names name nothing from the start: the node `nobody`, the relationship `no-link` and the interface `sql`
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "flows": [
+            {
+              "unique-id": "order",
+              "name": "Order",
+              "description": "A customer orders",
+              "transitions": [
+                { "relationship-unique-id": "web-to-api", "sequence-number": 1, "description": "sends" },
+                { "relationship-unique-id": "no-link", "sequence-number": 2, "description": "is lost" }
+              ]
+            }
+          ],
+          "nodes": [
+            { "unique-id": "user", "node-type": "actor", "name": "User", "description": "Buys" },
+            { "unique-id": "suite", "node-type": "system", "name": "Suite", "description": "Tools" },
+            { "unique-id": "part1", "node-type": "service", "name": "One", "description": "One" },
+            { "unique-id": "part2", "node-type": "service", "name": "Two", "description": "Two" },
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" },
+            {
+              "unique-id": "api", "node-type": "service", "name": "API", "description": "Serves",
+              "interfaces": [{ "unique-id": "https", "port": 443 }]
+            },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" },
+            { "unique-id": "box", "node-type": "system", "name": "Box", "description": "Box" },
+            { "unique-id": "job", "node-type": "service", "name": "Job", "description": "Job" },
+            { "unique-id": "rack", "node-type": "system", "name": "Rack", "description": "Rack" },
+            { "unique-id": "cron", "node-type": "service", "name": "Cron", "description": "Cron" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "suite-parts",
+              "relationship-type": { "composed-of": { "container": "suite", "nodes": ["part1", "part2"] } }
+            },
+            { "unique-id": "on-box", "relationship-type": { "deployed-in": { "container": "box", "nodes": ["job"] } } },
+            { "unique-id": "on-rack", "relationship-type": { "deployed-in": { "container": "rack", "nodes": ["cron"] } } },
+            {
+              "unique-id": "across",
+              "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "rack" } } }
+            },
+            { "unique-id": "asks", "relationship-type": { "interacts": { "actor": "user", "nodes": ["web", "rack"] } } },
+            { "unique-id": "visits", "relationship-type": { "interacts": { "actor": "user", "nodes": ["rack"] } } },
+            {
+              "unique-id": "web-to-api",
+              "relationship-type": {
+                "connects": { "source": { "node": "web" }, "destination": { "node": "api", "interfaces": ["https"] } }
+              }
+            },
+            {
+              "unique-id": "web-to-db",
+              "relationship-type": {
+                "connects": { "source": { "node": "web" }, "destination": { "node": "db", "interfaces": ["sql"] } }
+              }
+            },
+            {
+              "unique-id": "from-nobody",
+              "relationship-type": { "connects": { "source": { "node": "nobody" }, "destination": { "node": "api" } } }
+            }
+          ]
+        }
+        """;
+        val earlier = roundTrip("removed", start);
+        assertEquals("", earlier.warnings());
+        edit(earlier, "technology/box", content -> content.remove("applications"));
+        edit(earlier, "application/web", content -> {
+            for (val relationship : content.get("relationships")) {
+                if ("\"web-to-api\"".equals(relationship.at("/tags/calm.unique-id").asText())) {
+                    ((ObjectNode) relationship).put("destination", "db");
+                }
+            }
+        });
+        val result = exportWithout(
+            earlier,
+            "application/suite.part1",
+            "application/suite.part2",
+            "application/job",
+            "technology/rack"
+        );
+        assertEquals(
+            """
+            warning: the interface `https` is left out of the relationship `web-to-api`: the node `db` has no such interface
+            warning: the node `rack` is left out of the relationship `asks`: there is no such node
+            warning: the relationship `across` is left out of CALM: it names `rack`, and there is no such node
+            warning: the relationship `on-box` is left out of CALM: no member of it is left
+            warning: the relationship `suite-parts` is left out of CALM: no member of it is left
+            warning: the relationship `visits` is left out of CALM: no member of it is left
+            """,
+            result.err()
+        );
+        val expected = (ObjectNode) json(earlier.text());
+        without(expected.get("nodes"), "part1", "part2", "job", "rack");
+        without(expected.get("relationships"), "suite-parts", "on-box", "on-rack", "across", "visits");
+        ((ObjectNode) entry(expected, "asks").at("/relationship-type/interacts")).putArray("nodes").add("web");
+        ((ObjectNode) entry(expected, "web-to-api").at("/relationship-type/connects"))
+            .putObject("destination")
+            .put("node", "db");
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+        // the removals move the places of the errors, so their messages alone are compared
+        val atStart = messages(write("removed.architecture.json", start));
+        // the tool says two things of `sql`
+        assertEquals(4, atStart.size(), atStart.toString());
+        assertEquals(atStart, messages(earlier.file()));
+
+        // the official tool does not check the names of a decision, and accepts `options` with no schema of CALM only
+        val decided = """
+        {
+          "nodes": [
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" },
+            { "unique-id": "api", "node-type": "service", "name": "API", "description": "Serves" },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "web-to-api",
+              "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "api" } } }
+            },
+            {
+              "unique-id": "api-to-db",
+              "relationship-type": { "connects": { "source": { "node": "api" }, "destination": { "node": "db" } } }
+            },
+            {
+              "unique-id": "choose",
+              "relationship-type": {
+                "options": [
+                  { "description": "All", "nodes": ["web", "db"], "relationships": ["web-to-api", "api-to-db"] },
+                  { "description": "Store", "nodes": ["db"], "relationships": ["api-to-db"] }
+                ]
+              }
+            }
+          ]
+        }
+        """;
+        val options = roundTrip("decision", decided);
+        edit(options, "application/api", content -> content.remove("relationships"));
+        assertEquals(
+            """
+            warning: the node `db` is left out of the relationship `choose`: there is no such node
+            warning: the relationship `api-to-db` is left out of the relationship `choose`: there is no such relationship
+            """,
+            exportWithout(options, "application/db").err()
+        );
+        assertEquals(
+            json(
+                """
+                [
+                  { "description": "All", "nodes": ["web"], "relationships": ["web-to-api"] },
+                  { "description": "Store", "nodes": [], "relationships": [] }
+                ]
+                """
+            ),
+            entry((ObjectNode) json(read(options.file())), "choose").at("/relationship-type/options")
+        );
+        tool.accept(options.file());
+
+        // what was already empty at the start is no removal
+        val empty = """
+        {
+          "flows": [{ "unique-id": "none", "name": "None", "description": "Nothing yet", "transitions": [] }],
+          "nodes": [
+            { "unique-id": "user", "node-type": "actor", "name": "User", "description": "Buys" },
+            { "unique-id": "shop", "node-type": "system", "name": "Shop", "description": "Sells" }
+          ],
+          "relationships": [
+            { "unique-id": "asks", "relationship-type": { "interacts": { "actor": "user", "nodes": [] } } },
+            { "unique-id": "parts", "relationship-type": { "composed-of": { "container": "shop", "nodes": [] } } },
+            { "unique-id": "on", "relationship-type": { "deployed-in": { "container": "shop", "nodes": [] } } }
+          ]
+        }
+        """;
+        val unchanged = roundTrip("empty", empty);
+        assertSaysTheSame(empty, unchanged.text());
+        assertEquals("", unchanged.warnings());
+    }
+
+    @Test
+    void shouldNameTheRelationshipThatOnlyARemovedElementKept() {
+        val start = """
+        {
+          "nodes": [
+            { "unique-id": "customer", "node-type": "actor", "name": "Customer", "description": "Buys" },
+            { "unique-id": "gone", "node-type": "system", "name": "Gone", "description": "Gone" },
+            { "unique-id": "vm", "node-type": "system", "name": "VM", "description": "VM" },
+            { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Spare" },
+            { "unique-id": "app", "node-type": "service", "name": "App", "description": "App" },
+            { "unique-id": "job", "node-type": "service", "name": "Job", "description": "Job" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "across",
+              "relationship-type": { "connects": { "source": { "node": "gone" }, "destination": { "node": "vm" } } }
+            },
+            {
+              "unique-id": "says",
+              "relationship-type": { "connects": { "source": { "node": "gone" }, "destination": { "node": "customer" } } }
+            },
+            { "unique-id": "on", "relationship-type": { "deployed-in": { "container": "vm", "nodes": ["app", "nobody"] } } },
+            { "unique-id": "on-spare", "relationship-type": { "deployed-in": { "container": "spare", "nodes": ["job"] } } }
+          ]
+        }
+        """;
+        val earlier = roundTrip("kept", start);
+        assertEquals("", earlier.warnings());
+
+        // `across`, between the two layers, is only in the tags of `gone`; `says` is a link of the model, removed with it
+        val across = "warning: the relationship `across` is gone with the element that held it in its tags\n";
+        assertEquals(across, exportWithout(earlier, "application/gone").err());
+        assertFalse(read(earlier.file()).contains("\"across\""), read(earlier.file()));
+
+        // `on` has one member only in the tags of `vm`; all those of `on-spare` are hosted by the model
+        assertEquals(
+            across + "warning: the relationship `on` is gone with the element that held it in its tags\n",
+            exportWithout(earlier, "technology/vm", "technology/spare").err()
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldWriteEveryLabelOfAnInteractsWhoseLinksDiffer() {
+        val tool = new CalmExportTest.CalmTool();
+        // the order of the members is not that of their identifiers
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "nodes": [
+            { "unique-id": "customer", "node-type": "actor", "name": "Customer", "description": "Buys" },
+            { "unique-id": "shop", "node-type": "system", "name": "Shop", "description": "Sells" },
+            { "unique-id": "bank", "node-type": "system", "name": "Bank", "description": "Pays" },
+            { "unique-id": "mail", "node-type": "system", "name": "Mail", "description": "Sends" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "customer-uses",
+              "description": "uses",
+              "protocol": "HTTPS",
+              "metadata": [{ "owner": "team" }],
+              "relationship-type": { "interacts": { "actor": "customer", "nodes": ["shop", "bank", "mail"] } }
+            }
+          ]
+        }
+        """;
+        val earlier = roundTrip("interacts", start);
+        assertEquals("", earlier.warnings());
+        val apart = "warning: the links of the relationship `customer-uses` differ: it is written as 2 relationships\n";
+        val kept = """
+        "protocol": "HTTPS", "metadata": [{ "owner": "team" }],
+        "relationship-type": { "interacts": { "actor": "customer", "nodes": [%s] } }
+        """;
+        val usesWithoutBank = "{ \"description\": \"uses\", " + kept.formatted("\"shop\", \"mail\"") + "}";
+
+        edit(earlier, "application/customer", content -> linkTo(content, "bank").put("label", "pays"));
+        assertEquals(apart, exportWithout(earlier).err());
+        assertInteracts(earlier, usesWithoutBank, "{ \"description\": \"pays\", " + kept.formatted("\"bank\"") + "}");
+        tool.accept(earlier.file());
+
+        // the first member keeps the identifier, whatever its label
+        edit(earlier, "application/customer", content -> {
+            linkTo(content, "bank").put("label", "uses");
+            linkTo(content, "shop").put("label", "pays");
+        });
+        assertEquals(apart, exportWithout(earlier).err());
+        assertInteracts(
+            earlier,
+            "{ \"description\": \"pays\", " + kept.formatted("\"shop\"") + "}",
+            "{ \"description\": \"uses\", " + kept.formatted("\"bank\", \"mail\"") + "}"
+        );
+
+        // no label is not the label of the others
+        edit(earlier, "application/customer", content -> {
+            linkTo(content, "shop").put("label", "uses");
+            linkTo(content, "bank").remove("label");
+        });
+        assertEquals(apart, exportWithout(earlier).err());
+        assertInteracts(earlier, usesWithoutBank, "{ " + kept.formatted("\"bank\"") + "}");
+
+        // equal labels, one kept tag with two values
+        edit(earlier, "application/customer", content -> {
+            linkTo(content, "bank").put("label", "uses");
+            ((ObjectNode) linkTo(content, "bank").get("tags")).put("calm.protocol", "\"FTP\"");
+        });
+        assertEquals(apart, exportWithout(earlier).err());
+        assertInteracts(
+            earlier,
+            usesWithoutBank,
+            "{ \"description\": \"uses\", " + kept.formatted("\"bank\"").replace("HTTPS", "FTP") + "}"
+        );
+        tool.accept(earlier.file());
+
+        // the same for a tag that keeps nothing of CALM; a link without the tag has no other value
+        edit(earlier, "application/customer", content -> {
+            ((ObjectNode) linkTo(content, "bank").get("tags")).put("calm.protocol", "\"HTTPS\"").put("team", "data");
+            ((ObjectNode) linkTo(content, "shop").get("tags")).put("team", "web");
+        });
+        assertEquals("warning: `tags` kept only as metadata in CALM: 2\n" + apart, exportWithout(earlier).err());
+        val tagged = "[{ \"owner\": \"team\" }, { \"tags\": { \"team\": \"%s\" } }]";
+        assertInteracts(
+            earlier,
+            usesWithoutBank.replace("[{ \"owner\": \"team\" }]", tagged.formatted("web")),
+            ("{ \"description\": \"uses\", " + kept.formatted("\"bank\"") + "}").replace(
+                "[{ \"owner\": \"team\" }]",
+                tagged.formatted("data")
+            )
+        );
+
+        // links that agree stay one relationship, with what each of them has
+        edit(earlier, "application/customer", content -> {
+            ((ObjectNode) linkTo(content, "bank").get("tags")).remove("team");
+            ((ObjectNode) linkTo(content, "shop").get("tags")).remove("team");
+            ((ObjectNode) linkTo(content, "shop").get("tags")).put("calm.first", "1");
+            ((ObjectNode) linkTo(content, "mail").get("tags")).put("calm.last", "2");
+        });
+        assertEquals("", exportWithout(earlier).err());
+        val expected = (ObjectNode) json(earlier.text());
+        entry(expected, "customer-uses").put("first", 1).put("last", 2);
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveEachThingItsOwnIdentifier() {
+        val tool = new CalmExportTest.CalmTool();
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "nodes": [
+            { "unique-id": "suite", "node-type": "system", "name": "Suite", "description": "Tools" },
+            { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Shows" },
+            {
+              "unique-id": "api", "node-type": "service", "name": "API", "description": "Serves",
+              "interfaces": [{ "unique-id": "https", "port": 443 }]
+            },
+            { "unique-id": "db", "node-type": "database", "name": "DB", "description": "Stores" }
+          ],
+          "relationships": [
+            { "unique-id": "parts", "relationship-type": { "composed-of": { "container": "suite", "nodes": ["web"] } } },
+            { "unique-id": "also", "relationship-type": { "composed-of": { "container": "db", "nodes": ["web"] } } },
+            {
+              "unique-id": "web-to-api",
+              "relationship-type": {
+                "connects": { "source": { "node": "web" }, "destination": { "node": "api", "interfaces": ["https"] } }
+              }
+            }
+          ]
+        }
+        """;
+        val earlier = roundTrip("shared", start);
+        assertEquals("", earlier.warnings());
+
+        // the link copied to another destination, tags and all, and manifests copied under new ids, the container alone;
+        // `db` holds `also` in its tags
+        edit(earlier, "application/suite.web", content -> {
+            val links = (ArrayNode) content.get("relationships");
+            for (val destination : List.of("db", "api_copy")) {
+                links.add(((ObjectNode) links.get(0).deepCopy()).put("destination", destination));
+            }
+        });
+        for (val id : List.of("api", "db", "suite")) {
+            copy(earlier, "application/" + id, "application/" + id + "_copy", content ->
+                content.put("id", id + "_copy")
+            );
+        }
+
+        val told = exportWithout(earlier).err();
+        val written = StreamSupport.stream(
+            json(read(earlier.file())).get("relationships").spliterator(),
+            false
+        ).toList();
+        val toDb = copyTo(written, "db");
+        val toCopy = copyTo(written, "application:api_copy");
+        val held = written
+            .stream()
+            .map(relationship -> relationship.path("unique-id").asText())
+            .filter(identifier -> identifier.matches("composed-of:[0-9a-f]{64}"))
+            .findFirst()
+            .orElseThrow();
+        val shared = "warning: more than one %s has the `unique-id` `%s` in its tags: one keeps it\n";
+        // the empty `composed-of` of the copied container is not told: `parts` is written
+        assertEquals(
+            shared.formatted("node", "api") +
+                shared.formatted("node", "db") +
+                shared.formatted("node", "suite") +
+                shared.formatted("relationship", "also") +
+                shared.formatted("relationship", "web-to-api") +
+                "warning: the interface `https` is left out of the relationship `" +
+                toDb +
+                "`: the node `db` has no such interface\n" +
+                "warning: the interface `https` of the node `application:api_copy` is written as " +
+                "`https:application:api_copy`: another node has that `unique-id`\n",
+            told
+        );
+        val expected = (ObjectNode) json(earlier.text());
+        val nodes = (ArrayNode) expected.get("nodes");
+        val api = entry(expected, "api").deepCopy().put("unique-id", "application:api_copy");
+        ((ObjectNode) api.at("/interfaces/0")).put("unique-id", "https:application:api_copy");
+        nodes.add(api);
+        nodes.add(entry(expected, "db").deepCopy().put("unique-id", "application:db_copy"));
+        nodes.add(entry(expected, "suite").deepCopy().put("unique-id", "application:suite_copy"));
+        val copiedToDb = entry(expected, "web-to-api").deepCopy().put("unique-id", toDb);
+        ((ObjectNode) copiedToDb.at("/relationship-type/connects")).putObject("destination").put("node", "db");
+        // a link that ends on the copy follows its interface
+        val copiedToCopy = entry(expected, "web-to-api").deepCopy().put("unique-id", toCopy);
+        ((ObjectNode) copiedToCopy.at("/relationship-type/connects"))
+            .putObject("destination")
+            .put("node", "application:api_copy")
+            .putArray("interfaces")
+            .add("https:application:api_copy");
+        ((ArrayNode) expected.get("relationships"))
+            .add(copiedToDb)
+            .add(copiedToCopy)
+            .add(entry(expected, "also").deepCopy().put("unique-id", held));
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+        tool.accept(earlier.file());
+
+        // the same one keeps each on every run
+        val text = read(earlier.file());
+        assertEquals(told, exportWithout(earlier).err());
+        assertEquals(text, read(earlier.file()));
+
+        // by hand: a link keeps an identifier before what tags hold, and the first source before the next; what was added
+        // since has no claim on an identifier that a tag gives
+        val workspace = write(
+            "by-hand/.archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: a
+                  tags:
+                    calm.unique-id: '"application:c"'
+                    calm.unheld: '[{"unique-id":"x"}]'
+                  relationships:
+                    - destination: c
+                      tags: { calm.unique-id: '"x"' }
+                - kind: system
+                  id: b
+                  tags:
+                    calm.unique-id: '"application:c"'
+                  relationships:
+                    - destination: c
+                      tags: { calm.unique-id: '"x"' }
+                - kind: system
+                  id: c
+            """
+        );
+        val result = run("-w", workspace.toString(), "export", "calm", "-o", dir.resolve("by-hand-out").toString());
+        val byHand = json(read(dir.resolve("by-hand-out/architecture.json")));
+        assertEquals(
+            List.of("application:b", "application:c", "application:c-2"),
+            byHand.get("nodes").findValuesAsText("unique-id")
+        );
+        // each relationship as its identifier, without its hash, and the nodes at its ends
+        assertEquals(
+            List.of(
+                "relationship []",
+                "relationship [application:b, application:c-2]",
+                "x [application:c, application:c-2]"
+            ),
+            StreamSupport.stream(byHand.get("relationships").spliterator(), false)
+                .map(
+                    relationship ->
+                        relationship.path("unique-id").asText().replaceFirst(":[0-9a-f]{64}$", "") +
+                        " " +
+                        relationship.findValuesAsText("node")
+                )
+                .sorted()
+                .toList()
+        );
+        assertTrue(result.err().contains(shared.formatted("node", "application:c")), result.err());
+        assertTrue(result.err().contains(shared.formatted("relationship", "x")), result.err());
+    }
+
+    /** The identifier of the relationship, other than {@code web-to-api}, that connects to a node. */
+    private static String copyTo(List<JsonNode> relationships, String node) {
+        return relationships
+            .stream()
+            .filter(relationship ->
+                node.equals(relationship.at("/relationship-type/connects/destination/node").asText())
+            )
+            .map(relationship -> relationship.path("unique-id").asText())
+            .filter(identifier -> !"web-to-api".equals(identifier))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    /** A new manifest beside that of an element, with its content changed: the tags go with it. */
+    @SneakyThrows
+    private static void copy(RoundTrip earlier, String element, String copy, Consumer<ObjectNode> change) {
+        val manifests = earlier.file().getParent().resolveSibling("workspace/manifests");
+        Files.copy(manifests.resolve(element + ".yaml"), manifests.resolve(copy + ".yaml"));
+        edit(earlier, copy, change);
+    }
+
+    /** The link of the content of a manifest that goes to a destination. */
+    private static ObjectNode linkTo(ObjectNode content, String destination) {
+        return (ObjectNode) StreamSupport.stream(content.get("relationships").spliterator(), false)
+            .filter(link -> destination.equals(link.path("destination").asText()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    /**
+     * The export has two relationships, and the nodes of the earlier one: the first kept {@code customer-uses}, and the
+     * second has an identifier of the export.
+     */
+    @SneakyThrows
+    private static void assertInteracts(RoundTrip earlier, String first, String second) {
+        val written = json(read(earlier.file()));
+        val other = StreamSupport.stream(written.get("relationships").spliterator(), false)
+            .map(relationship -> relationship.path("unique-id").asText())
+            .filter(identifier -> !"customer-uses".equals(identifier))
+            .findFirst()
+            .orElseThrow();
+        assertTrue(other.matches("relationship:[0-9a-f]{64}"), other);
+        val expected = (ObjectNode) json(earlier.text());
+        expected
+            .putArray("relationships")
+            .add(((ObjectNode) json(first)).put("unique-id", "customer-uses"))
+            .add(((ObjectNode) json(second)).put("unique-id", other));
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(earlier.file()));
+    }
+
+    @Test
+    @SneakyThrows
     void shouldRefuseToExportAgainWithoutOneWorkspaceId() {
         val workspace = imported(write("in/architecture.json", SHOP), "workspace");
         val shop = workspace.resolveSibling("manifests/application/shop.yaml");
         val bank = workspace.resolveSibling("manifests/application/bank.yaml");
         val tagged = read(shop);
+        val taggedBank = read(bank);
         val out = dir.resolve("out");
         export(workspace, out);
 
         // the tag is lost: a file that is gone is written again, and the record no longer claims it
-        val untagged = tagged
-            .lines()
-            .filter(line -> !line.contains("calm.workspace"))
-            .collect(Collectors.joining("\n", "", "\n"));
-        assertFalse(untagged.equals(tagged), tagged);
-        Files.writeString(shop, untagged);
+        for (val manifest : List.of(shop, bank)) {
+            val untagged = read(manifest)
+                .lines()
+                .filter(line -> !line.contains("calm.workspace"))
+                .collect(Collectors.joining("\n", "", "\n"));
+            assertFalse(untagged.equals(read(manifest)), untagged);
+            Files.writeString(manifest, untagged);
+        }
         Files.delete(out.resolve("architecture.json"));
         export(workspace, out);
         assertEquals(json("{\"files\": {}}"), json(read(out.resolve(RECORD))));
@@ -534,10 +1284,7 @@ class CalmImportRoundTripTest {
 
         // two ids are not one
         Files.writeString(shop, tagged);
-        val twice = read(bank).replaceFirst(
-            "(?m)^( *)(calm\\.unique-id: .*)$",
-            "$1$2\n$1calm.workspace: '\"another\"'"
-        );
+        val twice = taggedBank.replaceFirst("(?m)^( *calm\\.workspace: ).*$", "$1'\"another\"'");
         assertTrue(twice.contains("another"), twice);
         Files.writeString(bank, twice);
         export(workspace, dir.resolve("two"));
@@ -553,6 +1300,66 @@ class CalmImportRoundTripTest {
 
     private void export(Path workspace, Path folder) {
         run("-w", workspace.toString(), "export", "calm", "-o", folder.toString());
+    }
+
+    /** Removes elements of an imported workspace, each as its layer and reference, and exports into the same folder. */
+    @SneakyThrows
+    private CliHarness.Result exportWithout(RoundTrip earlier, String... elements) {
+        val workspace = earlier.file().getParent().resolveSibling("workspace");
+        for (val element : elements) {
+            Files.delete(workspace.resolve("manifests/" + element + ".yaml"));
+        }
+        return run(
+            "-w",
+            workspace.resolve(".archicode.yaml").toString(),
+            "export",
+            "calm",
+            "-o",
+            earlier.file().getParent().toString()
+        );
+    }
+
+    /** Changes the content of the manifest of an element of an imported workspace, given as its layer and reference. */
+    @SneakyThrows
+    private static void edit(RoundTrip earlier, String element, Consumer<ObjectNode> change) {
+        val manifest = earlier
+            .file()
+            .getParent()
+            .resolveSibling("workspace/manifests/" + element + ".yaml");
+        val yaml = new YAMLMapper();
+        val tree = yaml.readTree(read(manifest));
+        change.accept((ObjectNode) tree.get("content"));
+        Files.writeString(manifest, yaml.writeValueAsString(tree));
+    }
+
+    /** The node or the relationship of a document that has this {@code unique-id}. */
+    private static ObjectNode entry(ObjectNode document, String uniqueId) {
+        return (ObjectNode) Stream.of("nodes", "relationships")
+            .flatMap(list -> StreamSupport.stream(document.get(list).spliterator(), false))
+            .filter(found -> uniqueId.equals(found.path("unique-id").asText()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    /** Takes out of a list the entries that have one of these {@code unique-id}s, each of which must be there. */
+    private static void without(JsonNode list, String... uniqueIds) {
+        val entries = (ArrayNode) list;
+        val size = entries.size();
+        for (var i = size - 1; i >= 0; i--) {
+            if (List.of(uniqueIds).contains(entries.get(i).path("unique-id").asText())) {
+                entries.remove(i);
+            }
+        }
+        assertEquals(size - uniqueIds.length, entries.size(), List.of(uniqueIds).toString());
+    }
+
+    /** The messages of the errors the official tool reports on a document, without their places. */
+    private static List<String> messages(Path document) {
+        return errors(document)
+            .stream()
+            .map(error -> error.substring(0, error.indexOf(" path: ")))
+            .sorted()
+            .toList();
     }
 
     /** An export into a folder is refused for one of its files, and everything there stays as it was. */

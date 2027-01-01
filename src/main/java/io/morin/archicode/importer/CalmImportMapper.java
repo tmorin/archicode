@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
 import io.morin.archicode.export.CalmMapper;
+import io.morin.archicode.export.CalmNames;
 import io.morin.archicode.export.CalmTags;
 import io.morin.archicode.manifest.Manifest;
 import io.morin.archicode.manifest.ManifestKind;
@@ -43,6 +44,10 @@ import lombok.val;
  * when all its ends are in one layer. A {@code composed-of} or a {@code deployed-in} is held member by member: its container
  * keeps the relationship with the members that the model does not hold. Any other relationship is kept whole on the first
  * element it names.
+ *
+ * <p><b>What every element keeps.</b> The id of the workspace and, in {@code calm.imported}, what an export could not know
+ * once an element and its tags are removed: what is kept for the whole document and which relationships tags keep. There too
+ * are the names that name nothing in the document, which an export could not tell from those of removed things.
  *
  * <p><b>Warnings.</b> What is kept only in tags, or written another way, is told: one line for each sort, with the number of
  * objects that hold it (the document, nodes and relationships) or of members left out of a nesting or a hosting, then one
@@ -161,7 +166,7 @@ public final class CalmImportMapper {
      * Map an architecture.
      *
      * @param model       the architecture the reader gave, with at least one node
-     * @param workspaceId the id of the workspace, which the first node of the document keeps
+     * @param workspaceId the id of the workspace, which every element keeps
      * @return the manifests
      */
     public static Mapped map(CalmModel model, String workspaceId) {
@@ -186,7 +191,13 @@ public final class CalmImportMapper {
         val written = link(drafts, model, ends, held);
         val first = drafts.values().iterator().next();
         first.tags.put(CalmTags.MOMENT_BASELINE, CalmTags.value(written.baseline()));
-        first.tags.put(CalmTags.WORKSPACE, CalmTags.value(TextNode.valueOf(workspaceId)));
+        val imported = imported(model, drafts, written.baseline());
+        drafts.values().forEach(draft -> {
+            draft.tags.put(CalmTags.WORKSPACE, CalmTags.value(TextNode.valueOf(workspaceId)));
+            if (!imported.isEmpty()) {
+                draft.tags.put(CalmTags.IMPORTED, CalmTags.value(imported));
+            }
+        });
 
         val manifests = placed.stream().map(CalmImportMapper::manifest).toList();
         val workspace = new WorkspaceFile(
@@ -412,6 +423,56 @@ public final class CalmImportMapper {
             baseline.set("members", members);
         }
         return new Written(count, baseline, split);
+    }
+
+    /**
+     * What every element keeps of the import, each part only when it is not empty.
+     *
+     * @param baseline what belongs to no node and no relationship
+     */
+    private static ObjectNode imported(CalmModel model, Map<String, Draft> drafts, ObjectNode baseline) {
+        val document = JSON.arrayNode();
+        baseline
+            .get("document")
+            .fieldNames()
+            .forEachRemaining(name -> document.add("members".equals(name) ? CalmTags.KEY_NAMED_MEMBERS : name));
+        if (baseline.has("members")) {
+            document.add("members");
+        }
+        val tagged = JSON.arrayNode();
+        drafts.values().forEach(draft -> {
+            draft.unheld.forEach(relationship -> tagged.add(relationship.get(UNIQUE_ID)));
+            Stream.of(COMPOSED_OF, DEPLOYED_IN).forEach(sort ->
+                entries(draft.shells(sort))
+                    .filter(shell -> !shell.path(RELATIONSHIP_TYPE).path(sort).path(NODES).isEmpty())
+                    .forEach(shell -> tagged.add(shell.get(UNIQUE_ID)))
+            );
+        });
+
+        val imported = JSON.objectNode();
+        if (!document.isEmpty()) {
+            imported.set("document", document);
+        }
+        if (!tagged.isEmpty()) {
+            imported.set("tagged", tagged);
+        }
+        // an export is to give back a name that named nothing, not to take it for one of a removed thing
+        val dangling = CalmNames.unresolved(model.document());
+        if (!dangling.isEmpty()) {
+            imported.set("dangling", dangling);
+        }
+        // keys that the document did not have and that the export is not to write: nothing of them can be lost
+        val absent = JSON.arrayNode();
+        if (!model.document().has("relationships")) {
+            absent.add("relationships");
+        }
+        if (keepsItsSchema(model) && !model.document().has(SCHEMA_KEY)) {
+            absent.add(SCHEMA_KEY);
+        }
+        if (!absent.isEmpty()) {
+            imported.set("absent", absent);
+        }
+        return imported;
     }
 
     /**

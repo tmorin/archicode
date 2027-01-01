@@ -104,8 +104,18 @@ class CalmImportTest {
             application(workspace, "shop.web").getRelationships().iterator().next().getTags()
         );
 
+        // every element holds the id of the workspace and what the import alone knows
         assertEquals(
-            Map.of("calm.unique-id", "\"api\"", "calm.interfaces", "[{\"unique-id\":\"https\"%2C\"port\":443}]"),
+            Map.of(
+                "calm.unique-id",
+                "\"api\"",
+                "calm.interfaces",
+                "[{\"unique-id\":\"https\"%2C\"port\":443}]",
+                "calm.workspace",
+                application(workspace, "customer").getTags().get("calm.workspace"),
+                "calm.imported",
+                "{\"document\":[\"members\"]}"
+            ),
             application(workspace, "shop.api").getTags()
         );
         assertEquals(
@@ -116,7 +126,7 @@ class CalmImportTest {
             "[{\"unique-id\":\"api-on-host\"%2C\"relationship-type\":{\"deployed-in\":{\"container\":\"host\"%2C\"nodes\":[]}}}]",
             technology(workspace, "prod.host").getTags().get("calm.deployed-in")
         );
-        // the first node of the document carries what belongs to no node, and the id of the workspace
+        // the first node of the document carries what belongs to no node
         val first = application(workspace, "customer").getTags();
         assertEquals(
             "{\"document\":{}%2C\"members\":{\"customer-uses\":[\"shop\"%2C\"bank\"]%2C\"shop-parts\":[\"web\"%2C\"api\"]}}",
@@ -218,6 +228,7 @@ class CalmImportTest {
         val tags = new TreeMap<>(team.getTags());
         tags.remove("calm.workspace");
         tags.remove("calm.moment.baseline");
+        tags.remove("calm.imported");
         val expected = new LinkedHashMap<String, String>();
         expected.put("calm.unique-id", "\"team\"");
         // the model holds the type of an actor that holds, and an export would rewrite it without this
@@ -243,6 +254,14 @@ class CalmImportTest {
             // with `options` and no `$schema`, the export is not to write one
             "{\"document\":{\"flows\":[]}%2C\"absent\":[\"$schema\"]%2C\"members\":{\"one\":[\"part\"]%2C\"more\":[\"bot\"]}}",
             team.getTags().get("calm.moment.baseline")
+        );
+        // every element also holds the names that name nothing, which an export is to give back
+        assertTrue(
+            team
+                .getTags()
+                .get("calm.imported")
+                .contains("\"dangling\":[[\"node\"%2C\"gone\"]%2C[\"interface\"%2C\"part\"%2C\"i\"]]"),
+            team.getTags().get("calm.imported")
         );
         // an actor hosts nothing
         assertTrue(application(workspace, "team.bot").getTags().get("calm.unheld").contains("\"unique-id\":\"run\""));
@@ -554,14 +573,14 @@ class CalmImportTest {
         val result = importCalm(SAMPLES.resolve("kept.architecture.json"), folder);
         assertEquals(0, result.exit(), result.err());
 
-        // the first node of the document holds the id: the one drawn gives way to that of the expected files
+        // every element holds the id: the one drawn gives way, wherever it is, to that of the expected files
         val holder = "manifests/application/web.yaml";
         if (Files.exists(expected.resolve(holder))) {
-            val drawn = read(folder.resolve(holder));
-            Files.writeString(
-                folder.resolve(holder),
-                drawn.replace(workspaceId(drawn), workspaceId(read(expected.resolve(holder))))
-            );
+            val drawn = workspaceId(read(folder.resolve(holder)));
+            val kept = workspaceId(read(expected.resolve(holder)));
+            for (val name : files(folder)) {
+                Files.writeString(folder.resolve(name), read(folder.resolve(name)).replace(drawn, kept));
+            }
         }
         if (Boolean.getBoolean("archicode.golden.regenerate")) {
             ImportFiles.disk().deleteTree(expected);
