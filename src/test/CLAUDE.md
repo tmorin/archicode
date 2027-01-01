@@ -58,3 +58,7 @@ scripts/byte-identity.sh                                 # the jar of an earlier
 ## The LikeC4 import golden
 
 - `LikeC4GoldenTest` imports `src/test/resources/likec4/cloud-system.json` (the sample stays as the vendor tool wrote it) with the eight `--map` options and compares the folder byte for byte with `likec4-expected/` and the warnings with `likec4-expected-report.txt`, both in the folder beside `likec4/` (21 elements written, 6 dropped); regenerate with `-Darchicode.golden.regenerate=true`, read the diff and commit it. Like the Structurizr golden, it is a shipped workspace that `ShippedFilesTest`, the manifest corpus and the `MistakeSweep*Test` classes load.
+
+## The CALM import golden
+
+- `CalmImportTest.shouldWriteTheExpectedWorkspaceThatTheEditorOpens` imports `src/test/resources/calm/kept.architecture.json` and compares the folder byte for byte with `calm/expected/`, which `calm-import-workspace.test.js` opens in the editor. The id of `calm.workspace` is drawn anew by each import, so the test puts that of the expected files in its place; regenerate with `-Darchicode.golden.regenerate=true` (the id stays), read the diff and commit it. Like the two goldens above, it is a shipped workspace that `ShippedFilesTest`, the manifest corpus and the `MistakeSweep*Test` classes load.

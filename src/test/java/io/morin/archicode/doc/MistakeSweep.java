@@ -251,6 +251,7 @@ abstract class MistakeSweep {
         DOC + "facet_example_step_3/.archicode.yaml",
         DOC + "facet_example_step_4/.archicode.yaml",
         RES + "application-typed/twin/.archicode.yaml",
+        RES + "calm/expected/.archicode.yaml",
         RES + "hyphen-ids/.archicode.yaml",
         RES + "likec4-expected/.archicode.yaml",
         RES + "split-relationships/.archicode.yaml",

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "customer",
+      "node-type": "actor",
+      "name": "Customer",
+      "description": "Buys what the shop sells"
+    },
+    {
+      "unique-id": "shop",
+      "node-type": "system",
+      "name": "Shop",
+      "description": "Sells online"
+    },
+    {
+      "unique-id": "bank",
+      "node-type": "system",
+      "name": "Bank",
+      "description": "Takes the payments"
+    },
+    {
+      "unique-id": "web",
+      "node-type": "webclient",
+      "name": "Web site",
+      "description": "Where the customer orders"
+    },
+    {
+      "unique-id": "api",
+      "node-type": "service",
+      "name": "API",
+      "description": "Serves the orders",
+      "interfaces": [{ "unique-id": "https", "port": 443 }]
+    },
+    {
+      "unique-id": "prod",
+      "node-type": "network",
+      "name": "Production",
+      "description": "Where it all runs"
+    },
+    {
+      "unique-id": "host",
+      "node-type": "system",
+      "name": "Host",
+      "description": "One machine"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "customer-uses",
+      "description": "uses",
+      "relationship-type": { "interacts": { "actor": "customer", "nodes": ["shop", "bank"] } }
+    },
+    {
+      "unique-id": "shop-parts",
+      "relationship-type": { "composed-of": { "container": "shop", "nodes": ["web", "api"] } }
+    },
+    {
+      "unique-id": "web-to-api",
+      "description": "calls",
+      "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "api" } } }
+    },
+    {
+      "unique-id": "prod-parts",
+      "relationship-type": { "composed-of": { "container": "prod", "nodes": ["host"] } }
+    },
+    {
+      "unique-id": "api-on-host",
+      "relationship-type": { "deployed-in": { "container": "host", "nodes": ["api"] } }
+    }
+  ]
+}

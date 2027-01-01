@@ -14,11 +14,13 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import lombok.AccessLevel;
 import lombok.NonNull;
@@ -30,8 +32,9 @@ import lombok.val;
 /**
  * {@code archicode export calm}: loads the workspace as the other commands do, one plateau after the other when it has
  * some, builds the whole text of every CALM document, then writes them, so that a plateau that is refused leaves no
- * file of any. It writes over the files of an earlier export and over no other. A workspace with plateaus gets an architecture for each and, written after them, their timeline. No file
- * is deleted.
+ * file of any. It writes over the files of an earlier export and over no other: for an imported workspace, over those
+ * that an export of this same workspace recorded ({@link CalmExportRecord}). A workspace with plateaus gets an
+ * architecture for each and, written after them, their timeline. No file is deleted.
  */
 @ApplicationScoped
 @RequiredArgsConstructor
@@ -73,6 +76,9 @@ public class CalmExportService {
         val viewIds = new HashSet<String>();
         val storyIds = new HashSet<String>();
         val removed = new HashSet<Removal.Ref>();
+        // a workspace with `calm.` tags is an imported one, and its tags hold the id the import drew
+        var isImported = false;
+        val workspaceIds = new HashSet<String>();
         for (val plateau : plateaus) {
             // the folder of --output is not handed to the load: a manifest below it must not be left out of the documents
             val workspace = workspaceFactory.create(workspacePath, null, plateau);
@@ -83,7 +89,15 @@ public class CalmExportService {
             // a plateau reads the views folder as views-<plateau>: the path of the settings is what is before that
             val path = workspace.getSettings().getViews().getPath();
             views = plateau == null ? path : path.substring(0, path.length() - plateau.length() - 1);
-            texts.put(CalmMapper.architectureFile(plateau), calmMapper.toText(calmMapper.toTree(workspace, findings)));
+            val kept = new CalmOverlay.Kept();
+            var architecture = calmMapper.toTree(workspace, findings, kept);
+            // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it
+            if (!kept.isEmpty()) {
+                architecture = CalmOverlay.apply(architecture, kept);
+                isImported = true;
+                workspaceIds.addAll(kept.workspaces());
+            }
+            texts.put(CalmMapper.architectureFile(plateau), calmMapper.toText(architecture));
         }
         // last, so that it is written after every architecture it names
         if (tree.isLayered()) {
@@ -101,14 +115,26 @@ public class CalmExportService {
             .getParent()
             .resolve(output == null ? Path.of(base + "-calm") : output)
             .normalize();
-        texts.keySet().forEach(name -> beforeWriting.accept(folder.resolve(name)));
+        val targets = new ArrayList<>(texts.keySet().stream().map(folder::resolve).toList());
+        if (isImported) {
+            targets.add(folder.resolve(CalmExportRecord.FILE));
+        }
+        targets.forEach(beforeWriting);
+        // read once `beforeWriting` has let the folder through
+        val record = isImported ? CalmExportRecord.read(folder, workspaceIds) : null;
         requireReplaceable(
             workspacePath.getParent().normalize(),
-            texts.keySet().stream().map(folder::resolve).toList()
+            targets,
+            record == null ? calmMapper::isExported : record::allows
         );
         Files.createDirectories(folder);
         for (val text : texts.entrySet()) {
             write(folder.resolve(text.getKey()), text.getValue().getBytes(StandardCharsets.UTF_8));
+        }
+        // after the documents: one that is written and not recorded is refused the next time, and nothing is lost
+        if (record != null) {
+            val recorded = calmMapper.toText(record.with(texts));
+            write(folder.resolve(CalmExportRecord.FILE), recorded.getBytes(StandardCharsets.UTF_8));
         }
         warnings.warnAll(findings.sentences());
         // printed to System.out: application.properties sets quarkus.log.level=ERROR
@@ -130,11 +156,18 @@ public class CalmExportService {
     /**
      * Refuses to write over a file that is not of an earlier export, whether it is there or at the end of a link: a
      * manifest, the workspace file. A link towards a file of an export, or towards nothing, is written through.
+     *
+     * @param isExported whether what a file holds under its name is of an earlier export: by what it looks like, or for an
+     *                   imported workspace by its {@link CalmExportRecord}
      */
-    private void requireReplaceable(Path workspaceFolder, List<Path> files) {
+    private static void requireReplaceable(
+        Path workspaceFolder,
+        List<Path> files,
+        BiPredicate<String, byte[]> isExported
+    ) {
         val refusals = files
             .stream()
-            .filter(file -> Files.exists(file) && !isExported(file))
+            .filter(file -> Files.exists(file) && !isOfAnExport(file, isExported))
             .map(file -> file.startsWith(workspaceFolder) ? workspaceFolder.relativize(file) : file)
             .map(
                 file ->
@@ -148,11 +181,10 @@ public class CalmExportService {
         }
     }
 
-    private boolean isExported(Path file) {
+    private static boolean isOfAnExport(Path file, BiPredicate<String, byte[]> isExported) {
         try {
             return (
-                Files.isRegularFile(file) &&
-                calmMapper.isExported(file.getFileName().toString(), Files.readAllBytes(file))
+                Files.isRegularFile(file) && isExported.test(file.getFileName().toString(), Files.readAllBytes(file))
             );
         } catch (IOException e) {
             // what cannot be read cannot be told from what would be lost

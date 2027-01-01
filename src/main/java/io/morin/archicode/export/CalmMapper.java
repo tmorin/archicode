@@ -7,8 +7,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import io.morin.archicode.export.WrittenKeys.Declaration;
 import io.morin.archicode.manifest.ManifestParser;
+import io.morin.archicode.resource.element.AbstractElement;
 import io.morin.archicode.resource.element.Element;
 import io.morin.archicode.resource.element.Node;
 import io.morin.archicode.resource.element.NodeKinds;
@@ -39,6 +41,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -56,6 +59,9 @@ import lombok.val;
  * is its sort followed by the SHA-256 of a JSON array: the identifiers of its two ends and, for a relationship, its label,
  * qualifiers and tags. JSON keeps the parts apart whatever characters they hold, and the hash keeps these characters out:
  * {@code calm docify} names a file after the identifier and refuses quotes and brackets.
+ * <p>
+ * The {@code calm.} tags that {@code import calm} writes are apart: they are no tags of the metadata, and what they keep is
+ * put in its place by {@link CalmOverlay}. An element that has some is an imported one, which gets no kind in its metadata.
  * <p>
  * Nothing is invented: a missing name is the id and a missing description is that name. An actor that holds or hosts takes
  * its kind as node type, since CALM refuses such an actor. A missing description and such an actor are kept in the
@@ -85,7 +91,8 @@ public class CalmMapper {
 
     static final String TIMELINE_FILE = "timeline.json";
 
-    private static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
+    /** The {@code $schema} of an architecture that the export writes. */
+    public static final String SCHEMA = "https://calm.finos.org/release/1.4/meta/calm.json";
 
     private static final String TIMELINE_SCHEMA = "https://calm.finos.org/release/1.4/meta/calm-timeline.json";
 
@@ -204,7 +211,7 @@ public class CalmMapper {
         }
 
         /** A node as the warnings name it, from its identifier: its layer and its reference. */
-        private static String named(String identifier) {
+        static String named(String identifier) {
             val colon = identifier.indexOf(':');
             return identifier.substring(0, colon) + " `" + identifier.substring(colon + 1) + "`";
         }
@@ -212,30 +219,36 @@ public class CalmMapper {
 
     /**
      * Nodes, each under its identifier, and the identifiers of links: those of an architecture, or those one declaration
-     * would be.
+     * would be. With them, the {@code calm.} tags of the nodes: a node does not show them, as an export reads them apart.
      */
-    record Entries(Map<String, JsonNode> nodes, Set<String> links) {
-        /** Whether all of the other is here: its nodes, each equal, and its links. */
+    record Entries(Map<String, JsonNode> nodes, Set<String> links, Map<String, CalmOverlay.KeptNode> kept) {
+        /** Whether all of the other is here: its nodes, each equal and with the same kept tags, and its links. */
         boolean holds(Entries other) {
-            return nodes.entrySet().containsAll(other.nodes().entrySet()) && links.containsAll(other.links());
+            return (
+                nodes.entrySet().containsAll(other.nodes().entrySet()) &&
+                links.containsAll(other.links()) &&
+                kept.entrySet().containsAll(other.kept().entrySet())
+            );
         }
     }
 
     /**
      * @param workspace a loaded workspace
      * @param findings  receives what there is to tell about its elements
+     * @param kept      receives the {@code calm.} tags of its elements and relationships, which the architecture does not
+     *                  show: {@link CalmOverlay} puts what they keep in its place
      * @return the architecture
      */
-    ObjectNode toTree(@NonNull Workspace workspace, @NonNull Findings findings) {
+    ObjectNode toTree(@NonNull Workspace workspace, @NonNull Findings findings, @NonNull CalmOverlay.Kept kept) {
         val nodes = new TreeMap<String, JsonNode>();
         val links = new TreeMap<String, JsonNode>();
         workspace.appIndex.elementByReferenceIndex.forEach((reference, element) ->
-            add(APPLICATION, reference, element, nodes, links, findings)
+            add(APPLICATION, reference, element, nodes, links, findings, kept)
         );
         workspace.techIndex.elementByReferenceIndex.forEach((reference, element) ->
-            add(TECHNOLOGY, reference, element, nodes, links, findings)
+            add(TECHNOLOGY, reference, element, nodes, links, findings, kept)
         );
-        findings.documents().add(new Entries(nodes, links.keySet()));
+        findings.documents().add(new Entries(nodes, links.keySet(), kept.nodes()));
         findUnheld(APPLICATION, workspace.appIndex, links.keySet(), findings);
         findUnheld(TECHNOLOGY, workspace.techIndex, links.keySet(), findings);
         passOver(
@@ -305,9 +318,10 @@ public class CalmMapper {
                 val nodes = new TreeMap<String, JsonNode>();
                 val links = new TreeMap<String, JsonNode>();
                 val aside = new Findings();
-                add(layer, reference, element, nodes, links, aside);
+                val kept = new CalmOverlay.Kept();
+                add(layer, reference, element, nodes, links, aside, kept);
                 findings.emptyValues().addAll(aside.emptyValues());
-                findings.passedOver().add(new Entries(nodes, links.keySet()));
+                findings.passedOver().add(new Entries(nodes, links.keySet(), kept.nodes()));
             }
             passOver(layer, reference + ".", element.getElements(), indexed, findings);
         }
@@ -570,7 +584,8 @@ public class CalmMapper {
         Element element,
         Map<String, JsonNode> nodes,
         Map<String, JsonNode> links,
-        Findings findings
+        Findings findings,
+        CalmOverlay.Kept kept
     ) {
         val id = layer + reference;
         // the element as the warnings name it: its layer and its reference
@@ -580,7 +595,19 @@ public class CalmMapper {
         findings.noteIfEmpty(NodeTypes.effectiveType(element), id, "type");
         val name = written(element.getName()).orElse(element.getId());
         val description = written(element.getDescription());
-        if (description.isEmpty()) {
+        // the `calm.` tags of an imported element say what is written for it: no tags of its metadata, and no warning
+        val own = new HashSet<String>();
+        written(element.getName()).ifPresent(value -> own.add("name"));
+        description.ifPresent(value -> own.add("description"));
+        if (element instanceof AbstractElement typed && written(typed.getType()).isPresent()) {
+            own.add("node-type");
+        }
+        val calm = new CalmOverlay.KeptNode(only(element.getTags(), CalmTags::isReadOnElement), own);
+        val isImported = !calm.tags().isEmpty();
+        if (isImported) {
+            kept.nodes().put(id, calm);
+        }
+        if (description.isEmpty() && !calm.gives("description")) {
             findings.undescribed().put(id, told);
         }
         // the keys are read by kind, as DanglingReferences does
@@ -588,7 +615,9 @@ public class CalmMapper {
             ? element.getApplications()
             : List.<String>of();
         var type = written(NodeTypes.effectiveType(element)).orElseGet(element::getKind);
-        if ("actor".equals(type) && !(element.getElements().isEmpty() && applications.isEmpty())) {
+        // CALM held or hosted by this actor, when the kept tag says so: what was imported is written as it was
+        val isKeptActor = CalmTags.value(TextNode.valueOf("actor")).equals(calm.tags().get(CalmTags.tag("node-type")));
+        if ("actor".equals(type) && !isKeptActor && !(element.getElements().isEmpty() && applications.isEmpty())) {
             type = element.getKind();
             val sentence =
                 "the type `actor` of " + told + " is written `" + type + "`: CALM lets no actor hold or host";
@@ -601,14 +630,14 @@ public class CalmMapper {
             .put("name", name)
             .put("description", description.orElse(name));
         val metadata = json.createObjectNode();
-        if (!type.equals(element.getKind())) {
+        if (!isImported && !type.equals(element.getKind())) {
             metadata.put("kind", element.getKind());
         }
-        qualify(id, element.getQualifiers(), element.getTags(), metadata, findings);
+        qualify(id, element.getQualifiers(), except(element.getTags(), calm.tags()), metadata, findings);
         // as written, which the set of the references is not
         val replaces = element.getReplaces();
         pruned(
-            replaces instanceof Replaces kept ? kept.getWritten() : json.valueToTree(replaces),
+            replaces instanceof Replaces asWritten ? asWritten.getWritten() : json.valueToTree(replaces),
             List.of(id, "replaces"),
             findings
         ).ifPresent(value -> metadata.set("replaces", value));
@@ -629,7 +658,17 @@ public class CalmMapper {
             findings.noteIfEmpty(relationship.getLabel(), identifier, "label");
             written(relationship.getLabel()).ifPresent(label -> link.put("description", label));
             val qualified = json.createObjectNode();
-            qualify(identifier, relationship.getQualifiers(), relationship.getTags(), qualified, findings);
+            val keptTags = only(relationship.getTags(), CalmTags::isReadOnRelationship);
+            if (!keptTags.isEmpty()) {
+                kept.links().put(identifier, keptTags);
+            }
+            qualify(
+                identifier,
+                relationship.getQualifiers(),
+                except(relationship.getTags(), keptTags),
+                qualified,
+                findings
+            );
             attach(link, qualified, findings);
         }
         if (NodeKinds.usesElements(element.getKind())) {
@@ -639,6 +678,19 @@ public class CalmMapper {
                 attach(link, json.createObjectNode().put("uses", true), findings);
             }
         }
+    }
+
+    /** The tags whose name passes the test. */
+    private static Map<String, String> only(Map<String, String> tags, Predicate<String> name) {
+        val kept = new HashMap<>(tags);
+        kept.keySet().removeIf(name.negate());
+        return kept;
+    }
+
+    private static Map<String, String> except(Map<String, String> tags, Map<String, String> taken) {
+        val left = new HashMap<>(tags);
+        left.keySet().removeAll(taken.keySet());
+        return left;
     }
 
     private void contain(String sort, String container, String contained, Map<String, JsonNode> links) {

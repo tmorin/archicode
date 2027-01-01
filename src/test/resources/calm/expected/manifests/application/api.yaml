@@ -1,0 +1,10 @@
+header:
+  kind: "archicode.morin.io/system"
+  version: "1"
+content:
+  id: "api"
+  name: "API"
+  description: "Serves the orders"
+  type: "service"
+  tags:
+    calm.unique-id: "\"api\""

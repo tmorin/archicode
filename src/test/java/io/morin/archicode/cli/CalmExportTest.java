@@ -285,6 +285,7 @@ class CalmExportTest {
         "src/test/resources/application-typed/typed/typed-deep.archicode.yaml",
         "src/test/resources/application-typed/typed/typed.archicode.yaml",
         "src/test/resources/brightcart/layered/.archicode.yaml",
+        "src/test/resources/calm/expected/.archicode.yaml",
         "src/test/resources/hyphen-ids/.archicode.yaml",
         "src/test/resources/likec4-expected/.archicode.yaml",
         "src/test/resources/node-types/node-types.archicode.yaml",
@@ -553,6 +554,108 @@ class CalmExportTest {
             mapper.readTree(architecture.toFile()).toPrettyString()
         );
         new CalmTool().accept(architecture);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport() {
+        // no import wrote this workspace: its tags are tags, whatever CALM names them
+        write(
+            ".archicode.yaml",
+            """
+            application:
+              elements:
+                - kind: system
+                  id: shop
+                  name: Shop
+                  description: Sells
+                  tags:
+                    interfaces: '[{"unique-id":"https","port":443}]'
+                    controls: audit
+                    flows: checkout
+                    adrs: adr-1
+                    protocol: HTTPS
+                    metadata: owner
+                  relationships:
+                    - destination: bank
+                      label: pays
+                      tags:
+                        interfaces: https
+                        controls: audit
+                        flows: checkout
+                        adrs: adr-1
+                        protocol: HTTPS
+                        metadata: owner
+                - { kind: system, id: bank, name: Bank, description: Pays }
+            """
+        );
+
+        val first = result("export", "calm");
+
+        assertEquals("warning: `tags` kept only as metadata in CALM: 2\n", first.err());
+        val folder = dir.resolve("views-calm");
+        val document = Files.readString(folder.resolve("architecture.json"));
+        assertEquals(
+            calm(
+                """
+                {
+                  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+                  "nodes": [
+                    { "unique-id": "application:bank", "node-type": "system", "name": "Bank", "description": "Pays" },
+                    {
+                      "unique-id": "application:shop",
+                      "node-type": "system",
+                      "name": "Shop",
+                      "description": "Sells",
+                      "metadata": {
+                        "tags": {
+                          "adrs": "adr-1",
+                          "controls": "audit",
+                          "flows": "checkout",
+                          "interfaces": "[{\\"unique-id\\":\\"https\\",\\"port\\":443}]",
+                          "metadata": "owner",
+                          "protocol": "HTTPS"
+                        }
+                      }
+                    }
+                  ],
+                  "relationships": [
+                    {
+                      "unique-id": "relationship:[\\"application:shop\\",\\"application:bank\\",\\"pays\\",[],{\\"adrs\\":\\"adr-1\\",\\"controls\\":\\"audit\\",\\"flows\\":\\"checkout\\",\\"interfaces\\":\\"https\\",\\"metadata\\":\\"owner\\",\\"protocol\\":\\"HTTPS\\"}]",
+                      "relationship-type": {
+                        "connects": {
+                          "source": { "node": "application:shop" },
+                          "destination": { "node": "application:bank" }
+                        }
+                      },
+                      "description": "pays",
+                      "metadata": {
+                        "tags": {
+                          "adrs": "adr-1",
+                          "controls": "audit",
+                          "flows": "checkout",
+                          "interfaces": "https",
+                          "metadata": "owner",
+                          "protocol": "HTTPS"
+                        }
+                      }
+                    }
+                  ]
+                }
+                """
+            ).toPrettyString(),
+            new ObjectMapper().readTree(document).toPrettyString(),
+            "the whole document: no field of CALM is made of a tag"
+        );
+
+        val second = result("export", "calm");
+
+        assertEquals(first.err(), second.err());
+        assertEquals(
+            Map.of("architecture.json", document),
+            files(folder),
+            "the same document, and no other file, hidden ones included"
+        );
     }
 
     @Test
@@ -2563,7 +2666,14 @@ class CalmExportTest {
             val result = CliHarness.run(factory, errorOutput, "-w", workspace.getValue().toString(), "export", "calm");
             if (result.exit() == 0) {
                 try (Stream<Path> documents = Files.list(Path.of(result.out().substring("wrote ".length()).strip()))) {
-                    written.put(workspace.getKey(), documents.sorted().toList());
+                    written.put(
+                        workspace.getKey(),
+                        documents
+                            // the record of the files written for an imported workspace is no CALM document
+                            .filter(document -> !document.endsWith(".archicode-calm.json"))
+                            .sorted()
+                            .toList()
+                    );
                 }
                 assertFalse(written.get(workspace.getKey()).isEmpty(), workspace.getKey());
             } else {

@@ -81,9 +81,9 @@ content:
             - kind: "component"
               id: "import_likec4"
               name: "Import likec4"
-              description: "The archicode import likec4 command."
+              description: "The archicode import likec4 and archicode import calm commands."
               tags:
-                path: "src/main/java/io/morin/archicode/cli/ImportGroup.java, src/main/java/io/morin/archicode/cli/ImportLikeC4Command.java"
+                path: "src/main/java/io/morin/archicode/cli/ImportGroup.java, src/main/java/io/morin/archicode/cli/ImportLikeC4Command.java, src/main/java/io/morin/archicode/cli/ImportCalmCommand.java"
               relationships:
                 - destination: "archicode.commandline.importer"
                   label: "calls the import service"
@@ -152,11 +152,14 @@ content:
         - kind: "container"
           id: "importer"
           name: "Importer"
-          description: "Reads the JSON export of a Structurizr workspace or of a LikeC4 model and writes an ArchiCode workspace folder; holds both importers (package importer)."
+          description: "Reads a CALM architecture, or the JSON export of a Structurizr workspace or of a LikeC4 model, and writes an ArchiCode workspace folder; holds the three importers (package importer)."
           tags:
             path: "src/main/java/io/morin/archicode/importer"
           relationships:
             - destination: "archicode.commandline.manifest"
+              label: "imports the package"
+              qualifiers: ["imports"]
+            - destination: "archicode.commandline.export"
               label: "imports the package"
               qualifiers: ["imports"]
         - kind: "container"
