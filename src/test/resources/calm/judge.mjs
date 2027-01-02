@@ -1,7 +1,7 @@
 // The official CALM tool kept in one process, since loading it takes longer than judging a document. Each line in is
 // {cwd, args}, each line out {exit, output}. It loads nothing from the network, so a judgement is the same everywhere.
+import dns from 'node:dns';
 import { createRequire } from 'node:module';
-import { Socket } from 'node:net';
 import path from 'node:path';
 import readline from 'node:readline';
 
@@ -19,8 +19,10 @@ for (const stream of [process.stdout, process.stderr]) {
     return true;
   };
 }
-Socket.prototype.connect = function () {
-  return this.destroy(new Error('no network for the official tool in the tests'));
+// No name is resolved, and a proxy is not used: what asks for the network is told so as by a machine that has none.
+for (const key of Object.keys(process.env).filter((each) => /_proxy$/i.test(each))) delete process.env[key];
+dns.lookup = (host, options, done = options) => {
+  process.nextTick(done, new Error('no network for the official tool in the tests'));
 };
 
 /** Runs the tool as its command line does; it reads its arguments itself the first time, when it is loaded. */
