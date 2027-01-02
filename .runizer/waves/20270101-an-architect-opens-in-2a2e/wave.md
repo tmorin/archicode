@@ -1,9 +1,9 @@
 # An architect opens in ArchiCode an architecture written in CALM, without…
-**Under way:** its runs are made one after the other.
+**Closed, objective reached.**
 
 **Left out of the need:** X1, A button in the editor to import CALM; X2, Checking or enforcing CALM controls and flows in ArchiCode: they are kept and given back only; X3, Importing into an existing workspace, or bringing a later version of a CALM document into a workspace already imported; X4, CALM patterns, standards, control or flow files on their own, and documents that are not CALM 1.4 architectures or timelines; what a document only names by URL is not fetched and is kept as the URL; X5, Drawing or editing interfaces, controls and flows in ArchiCode as anything other than tags.
 
-Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 7 runs.
+Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 7 runs, then that of the closing.
 
 ## What was asked
 
@@ -11,46 +11,53 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
 
 ## What must be true at the end
 
-- C1, **seen true**. After `import calm` of an architecture, the new workspace loads with the command line and holds each CALM node as an element with its name, its description and its `node-type` as its kind or `type`, each `composed-of`, `deployed-in` and `connects` that the model of ArchiCode can hold as a nesting, a hosted application or a relationship, each `interacts` that it can hold as a relationship from the element of the actor to each node named, and what ArchiCode has no place for in tags of its manifests
+- C1, **confirmed**. After `import calm` of an architecture, the new workspace loads with the command line and holds each CALM node as an element with its name, its description and its `node-type` as its kind or `type`, each `composed-of`, `deployed-in` and `connects` that the model of ArchiCode can hold as a nesting, a hosted application or a relationship, each `interacts` that it can hold as a relationship from the element of the actor to each node named, and what ArchiCode has no place for in tags of its manifests
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E6, E7, E8, E9, E27, E28, D1
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldHoldAnArchitectureAsElementsLinksAndTags`
   - before: no such test; `import calm` is a usage error (E1); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K1 yes, K3 yes
-- C2, **seen true**. After `import calm` of a timeline with its architectures, the workspace has a plateau for each moment, and the elements and links of each plateau are those of the architecture of that moment, without what only another moment has
+  - at the end: the script saw it pass, among all the tests
+- C2, **confirmed**. After `import calm` of a timeline with its architectures, the workspace has a plateau for each moment, and the elements and links of each plateau are those of the architecture of that moment, without what only another moment has
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E11, E12, D1
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldMakeAPlateauOfEachMomentOfATimeline`
   - before: no such test; `import calm` is a usage error (E1); not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K26 yes, K27 yes, K29 yes, K35 yes
-- C3, **seen true**. An architecture imported and then exported by `export calm`, from the workspace alone, is accepted by the official tool and says the same thing as at the start, when it holds interfaces, controls, flows, adrs, details, protocols and metadata, `interacts` and `options` relationships, a node both `composed-of` one node and `deployed-in` another, and `unique-id`s with dots or slashes
+  - at the end: the script saw it pass, among all the tests
+- C3, **confirmed**. An architecture imported and then exported by `export calm`, from the workspace alone, is accepted by the official tool and says the same thing as at the start, when it holds interfaces, controls, flows, adrs, details, protocols and metadata, `interacts` and `options` relationships, a node both `composed-of` one node and `deployed-in` another, and `unique-id`s with dots or slashes
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E2, E3, E4, E9, E10, E14, E18, D2
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackAnArchitectureThatSaysTheSame`
   - before: no such test and no import; a workspace written by hand exports new identifiers and leaves these values under `metadata.tags` (E17); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K2 yes, K3 yes, K4 yes, K5 yes, K6 yes
-- C4, **seen true**. A timeline imported with its architectures and then exported gives a timeline and one architecture for each moment that the official tool accepts and that say the same thing as at the start: `unique-id`s, order of the moments, predecessors or their absence, current moment, decisions, dates, adrs, metadata and the content of each architecture
+  - at the end: the script saw it pass, among all the tests
+- C4, **confirmed**. A timeline imported with its architectures and then exported gives a timeline and one architecture for each moment that the official tool accepts and that say the same thing as at the start: `unique-id`s, order of the moments, predecessors or their absence, current moment, decisions, dates, adrs, metadata and the content of each architecture
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E7, E11, E12, E20, E23, D2, D3
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineThatSaysTheSame`
   - before: no such test and no import; the timeline of the export is built from the plateaus alone (E20); not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K27 yes, K28 yes, K35 yes
-- C5, **seen true**. Each official example of CALM, copied unchanged into the project with its licence, is imported and then exported with a result that says the same thing as at the start and that the official tool accepts
+  - at the end: the script saw it pass, among all the tests
+- C5, **confirmed**. Each official example of CALM, copied unchanged into the project with its licence, is imported and then exported with a result that says the same thing as at the start and that the official tool accepts
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E13, E22, D4, D5
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackEveryOfficialExample`
   - before: no such test, no import and no copy of an official example in the project (E22); not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K56 yes, K57 yes, K58 yes
   - promised by [r07](runs/r07/result.md), done: K61 yes, K62 yes, K63 yes
-- C6, **seen true**. After the architect changes a description and adds a relationship in a workspace imported from an architecture or a timeline and already exported, a new `export calm` into the same folder succeeds and shows both changes, with the rest as before
+  - at the end: the script saw it pass, among all the tests
+- C6, **confirmed**. After the architect changes a description and adds a relationship in a workspace imported from an architecture or a timeline and already exported, a new `export calm` into the same folder succeeds and shows both changes, with the rest as before
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E4, E21, E30
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldShowAnEditOfTheWorkspaceInTheNextExport`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r03](runs/r03/result.md), done: K18 yes, K20 yes, K21 yes, K23 yes
   - promised by [r06](runs/r06/result.md), done: K46 yes, K48 yes, K50 yes, K52 yes
-- C7, **seen true**. `import calm` prints a `warning:` line for each sort of thing that it keeps only in tags, writes another way or drops, with its count or its name
+  - at the end: the script saw it pass, among all the tests
+- C7, **confirmed**. `import calm` prints a `warning:` line for each sort of thing that it keeps only in tags, writes another way or drops, with its count or its name
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E6, E8, E9, E16, D14
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldSayEverySortOfThingItWeakensOrLoses`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K9 yes
   - promised by [r04](runs/r04/result.md), done: K30 yes, K36 yes
   - promised by [r05](runs/r05/result.md), done: K42 yes, K44 yes
-- C8, **seen true**. The warnings of `export calm` on an imported workspace name what it cannot put back, such as a flow that names a relationship the architect removed, while the documents stay accepted by the official tool, and name nothing that it did put back: an unchanged import of a valid document exports with no `warning:`
+  - at the end: the script saw it pass, among all the tests
+- C8, **confirmed**. The warnings of `export calm` on an imported workspace name what it cannot put back, such as a flow that names a relationship the architect removed, while the documents stay accepted by the official tool, and name nothing that it did put back: an unchanged import of a valid document exports with no `warning:`
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E5, D6
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldWarnOfWhatItCannotPutBackAndOfNothingElse`
   - before: no such test; the export writes every tag as metadata and says so (E3); not yet, the script saw no test of this name pass
@@ -58,61 +65,72 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - promised by [r04](runs/r04/result.md), done: K31 yes
   - promised by [r05](runs/r05/result.md), done: K38 yes, K39 yes, K43 yes
   - promised by [r06](runs/r06/result.md), done: K47 yes, K48 yes, K49 yes, K50 yes, K51 yes, K52 yes, K53 yes, K54 yes, K55 yes
-- C9, **seen true**. A mistake of the author (a file that is no CALM architecture or timeline, a moment whose architecture is in no local file, an output folder that is not empty, a kept value broken by hand before an export) is `error:` lines with exit 1, no stack trace and nothing written, and no `unique-id` or file reference makes the import write outside its output folder
+  - at the end: the script saw it pass, among all the tests
+- C9, **confirmed**. A mistake of the author (a file that is no CALM architecture or timeline, a moment whose architecture is in no local file, an output folder that is not empty, a kept value broken by hand before an export) is `error:` lines with exit 1, no stack trace and nothing written, and no `unique-id` or file reference makes the import write outside its output folder
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E10, E16, D1, D7
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder`
   - before: no such test; `import calm` is a usage error with exit 2 (E1); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K10 yes, K11 yes
   - promised by [r04](runs/r04/result.md), done: K32 yes, K34 yes, K36 yes
-- C10, **seen true**. A workspace that no import wrote exports as it does today, also when its tags are named like fields of CALM (`interfaces`, `controls`, `flows`, `adrs`, `protocol`, `metadata`): they stay under `metadata.tags`
+  - at the end: the script saw it pass, among all the tests
+- C10, **confirmed**. A workspace that no import wrote exports as it does today, also when its tags are named like fields of CALM (`interfaces`, `controls`, `flows`, `adrs`, `protocol`, `metadata`): they stay under `metadata.tags`
   - asked by: N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E3, E4
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport`
   - before: true, to be kept; no such test yet; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K12 yes
-- C11, **seen true**. `export calm -o` into the folder of the files that were imported refuses to write over them
+  - at the end: the script saw it pass, among all the tests
+- C11, **confirmed**. `export calm -o` into the folder of the files that were imported refuses to write over them
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E21
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldNeverWriteOverTheDocumentsThatWereImported`
   - before: no such test and no import; hand-written documents with other identifiers are refused today, to be kept; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K7 yes, K8 yes, K17 yes
   - promised by [r04](runs/r04/result.md), done: K33 yes
-- C12, **seen true**. A tag added in the editor to an imported relationship is saved with every kept value unchanged
+  - at the end: the script saw it pass, among all the tests
+- C12, **confirmed**. A tag added in the editor to an imported relationship is saved with every kept value unchanged
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N4 “What is weakened or lost is always told to the user, in both directions.”; and comes from E15
   - to be seen by the test `src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › a tag added to an imported relationship keeps every kept value`
   - before: no such test; the editor splits the tags of a relationship at every comma when they are edited (E15); not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K13 yes
-- C13, **seen true**. ArchiCode has the same kinds of manifest and of element as at the start
+  - at the end: the script saw it pass, among all the tests
+- C13, **confirmed**. ArchiCode has the same kinds of manifest and of element as at the start
   - asked by: N5 “It stays simple: no new kind of thing in the model of ArchiCode, no engine of rules, no button in the editor.”
   - to be seen by the command `git diff --exit-code 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1 -- src/main/java/io/morin/archicode/manifest/ManifestKind.java src/main/resources/io/morin/archicode/resource/element/node-kinds.json`
   - before: true, to be kept; **already true**, the script saw this test pass
   - promised by [r01](runs/r01/result.md), done: K14 yes
   - promised by [r04](runs/r04/result.md), done: K37 yes
-- C14, **seen true**. The packaged application, as users get it, imports a CALM architecture and exports the workspace it wrote
+  - at the end: the script ran the command git diff --exit-code 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1 -- src/main/java/io/morin/archicode/manifest/ManifestKind.java src/main/resources/io/morin/archicode/resource/element/node-kinds.json, and saw it give what was announced
+- C14, **confirmed**. The packaged application, as users get it, imports a CALM architecture and exports the workspace it wrote
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from D1
   - to be seen by the test `src/test/java/io/morin/archicode/it/CalmImportIT.java › shouldImportAndExportWithThePackagedApplication`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r01](runs/r01/result.md), done: K15 yes
-- C15, **seen true**. In an imported timeline, `diff` between two moments whose architectures say the same of the whole document names as changed no element and no link whose node or relationship is the same in both
+  - at the end: the script saw it pass, among all the tests
+- C15, **confirmed**. In an imported timeline, `diff` between two moments whose architectures say the same of the whole document names as changed no element and no link whose node or relationship is the same in both
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E12, E29, D13
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange`
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K26 yes, K29 yes
   - promised by [r05](runs/r05/result.md), done: K41 yes
-- C16, **seen true**. The editor opens with no mistake the workspace that the import writes from each official example
+  - at the end: the script saw it pass, among all the tests
+- C16, **confirmed**. The editor opens with no mistake the workspace that the import writes from each official example
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E33, D4
   - to be seen by the test `src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › the editor opens the workspace of every official CALM example`
   - before: no such test, no import and no official example in the project (E22); not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K59 yes, K60 yes
   - promised by [r07](runs/r07/result.md), done: K64 yes, K65 yes
-- C17, **seen true**. A timeline in which a node leaves and comes back in a later moment, or moves to another holder and back, is imported into a workspace that loads and is exported saying the same thing as at the start
+  - at the end: the script saw it pass, among all the tests
+- C17, **confirmed**. A timeline in which a node leaves and comes back in a later moment, or moves to another holder and back, is imported into a workspace that loads and is exported saying the same thing as at the start
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E26, D2, D14
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineWhereANodeComesBackOrMoves`
   - before: no such test and no import; a reference declared again over a plateau that removed it does not load (E26); not yet, the script saw no test of this name pass
   - promised by [r05](runs/r05/result.md), done: K38 yes, K39 yes, K40 yes
-- C18, **seen true**. A timeline that names its architectures by URL is imported from local files through a mapping, and its export names each of them by the same URL
+  - at the end: the script saw it pass, among all the tests
+- C18, **confirmed**. A timeline that names its architectures by URL is imported from local files through a mapping, and its export names each of them by the same URL
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E31, D7, D15
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackTheUrlsOfATimeline`
   - before: no such test and no import; the export names only the files it writes (E20, E30); not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K27 yes, K28 yes, K36 yes
+  - at the end: the script saw it pass, among all the tests
 
 ## Not proven by a test, in the runs done
 
@@ -126,9 +144,17 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
 
 ## Time of the tests
 
-All the tests: about 9 min 18 s before, 24 min 16 s now; 53 names more.
+All the tests: about 9 min 18 s before, 26 min 31 s now; 53 names more.
 
-Slowest tests: `shouldGiveBackEveryOfficialExample`, 88 s; `theFoldIsWrittenAndTheWorkspaceStillOpens(QuarkusMainLauncher)`, 73 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 56 s.
+Slowest tests: `shouldGiveBackEveryOfficialExample`, 2 min 15 s; `shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine`, 86 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 59 s.
+
+## To try by hand
+
+- Your own CALM documents, which no test covers. Build with `./mvnw package`; below, `archicode` is `java -jar target/quarkus-app/quarkus-run.jar`, and `calm` is `node node_modules/@finos/calm-cli/dist/index.js` (after `npm ci`), both run from the root of the project. Run `archicode import calm <your file> --output <empty folder>` (for a timeline that names URLs, add `--url-to-local-file-mapping <json>`), then `archicode -w <that folder>/.archicode.yaml export calm`. You should see `warning:` lines at the import for what is only kept in tags or written another way, no `warning:` at the export of a valid document, and in `<that folder>/views-calm/` your nodes, relationships, interfaces, controls and flows back in their places (the order of keys, nodes and relationships may differ, and `$schema` is the CALM 1.4 one). `calm validate -a <architecture>`, or `calm validate --timeline <timeline>`, should say of the export what it says of your file; if your file names detail files by a relative path, run it from the folder that holds them
+- In the editor: import `src/test/resources/calm/official/docs/docs/tutorials/intermediate/architectures/ecommerce-platform-flows.calm.json` into an empty folder, run `archicode editor serve -w <that folder>/.archicode.yaml` and open the address it prints. Choose Elements, then Admin, then Edit; at the end of the tags field of its relationship type `, reviewed=yes`, choose Save all changes, then Export as CALM. The report says `tags` kept only as metadata in CALM: 1, and in `views-calm/architecture.json` the relationship `admin-to-gateway` is still an `interacts`, with `reviewed` under `metadata.tags`. Judge also whether the `calm.` tags, shown as JSON text, are acceptable to read in the editor
+- Change, then export again: import `src/test/resources/calm/official/docs/static/calm-example/trading-system.architecture.json` into an empty folder and export it. In `manifests/application/trader.yaml` change the description and, under `relationships`, add `- destination: "user-directory"` with `label: "Added by hand"`. In `manifests/application/trading-system.web-gui.yaml` remove the whole relationship to `trading-system.security-master`. Export again: two `warning:` lines say that `web-gui-security-master` is left out of a transition of the flows `bootstrap-security-master-flow` and `submit-trade-flow`, and `views-calm/architecture.json` holds the new description and the new relationship. `calm validate -a` reports two errors about `example.com`, a host the tool does not allow, as it does on the original file
+- A timeline: import `src/test/resources/calm/official/calm/architecture/calm.timeline.json` into an empty folder. `archicode -w <that folder>/.archicode.yaml plateau list` shows baseline and calm-2 to calm-5 with the names of the moments; `archicode -w <that folder>/.archicode.yaml diff --plateau calm-4 --against calm-3` shows CalmStudio and its link removed. Export, then `calm validate --timeline <that folder>/views-calm/timeline.json` says `No issues found`
+- Mistakes, after the timeline above: `archicode import calm <that folder>/views-calm/timeline.json --output <second folder>`, then run the same command again: one `error:` line says the folder is not empty. `archicode import calm package.json --output <third folder>` says it has no `nodes` list and writes nothing. `archicode -w <second folder>/.archicode.yaml export calm -o <full path of <that folder>/views-calm>` refuses with one `error:` line for each file it would write over, and leaves them as they were
 
 ## Why it was so when the work began
 
@@ -233,6 +259,9 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - F4, noted: No run covers an imported architecture that gets its first plateau. r03 lists a description, a relationship and removals, and r06 takes only an imported timeline. The export then changes from one `architecture.json` to a timeline with one architecture for each plateau, and nothing checks that the kept values of the whole document and of `composed-of` and `deployed-in` reach the added plateau (D11), that the official tool accepts the result, or that a loss is told (D6). Right when r06, or r03, adds a plateau to an imported architecture in a test that validates the export and reads its warnings. (r03, r06)
 - L15, review-roadmap: passed
   - F5, noted: Only r07 asks that the editor opens a workspace imported from a timeline, and only for official examples. r04 and r05 write timeline documents for their tests into src/test/resources/calm/ and have no editor check, and calm-import-workspace.test.js is not in their files. The project's CLAUDE.md (line 77) says that every fixture shipped is loaded by the command line and by the editor in a test, and that the plan of the wave names that test for each form. D11 says the editor was not measured on such a workspace (plateaus with moves, `replaces`, a SET of the whole tag map, `calm.moment.` keys). r07 waits on r02, which hands back if the official repository cannot be reached, and the repository may publish no timeline: an editor that refuses an imported timeline would then go unseen. Right when r04 and r05 ask that the editor opens with no mistake the workspace imported from their timeline documents, in calm-import-workspace.test.js. (r04, r05 (`text` and `files`))
+- L151, review-observation: passed
+  - F1, noted: The timeline step says that `calm validate --timeline <that folder>/views-calm/timeline.json` says `No issues found`. With `calm` as the list defines it, the default format is JSON: I ran that command on the export of the official timeline and got `"hasErrors": false` and `"hasWarnings": false`, with no such sentence. `No issues found.` appears only with `-f pretty`. If it stays, the human looks for a line that never comes. Right when the command ends with `-f pretty`, or the step says to expect `"hasErrors": false` (to\_try, the item "A timeline")
+  - F2, noted: The first item defines `calm` as `node node_modules/@finos/calm-cli/dist/index.js`, run from the root of the project, then says to run it from the folder that holds the detail files. From that folder the relative path to `index.js` does not resolve, so the command does not start. The same item builds with `./mvnw package`, which also runs the unit tests and, by the knowledge item on `jacoco-quarkus.exec`, can leave that tracked file modified. Right when the list gives the full path to `index.js` for that case, and builds with `-DskipTests` (to\_try, the item "Your own CALM documents")
 - [r01](runs/r01/result.md): 1 not acted on, told on its page
 - [r05](runs/r05/result.md): 6 not acted on, told on its page
 - [r02](runs/r02/result.md): 3 not acted on, told on its page
@@ -409,6 +438,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - r07, `operational/errors-of-the-calm-round-trip-test-finds-no-error-when-the`: corrected, This run changed `CalmTool.errors`: it now takes the folder to run in and judges `timeline.json` as a timeline. The item said two parameters, always `-a`.
 - r07, `operational/the-official-calm-tool-reads-a-relative-detail-file-from-the`: added
 - r07, `operational/the-calm-tool-fetches-from-calm-finos-org-the-patterns-that`: seen again
+- Nothing is learnt: what remains under the limit of cost cannot pay it and its reader
 
 ## Facts
 
@@ -530,6 +560,9 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - L140: 2 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `target/kernel/cargo/wasm32-unknown-unknown/release/libviewpoint_kernel.d`, `target/kernel/cargo/wasm32-unknown-unknown/release/viewpoint_kernel.d`
 - L145: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L145`
 - L145: 14645 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L150: 14708 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L151: 14708 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- what remains under the limit of cost cannot pay it and its reader
 
 ## Time and tokens
 
@@ -559,6 +592,27 @@ L: an agent. P: tests, run by the script.
 | L13 | review-roadmap | 2 min 40 s | 571,843 | 22,980 |
 | L14 | roadmap | 59 s | 86,262 | 9,667 |
 | L15 | review-roadmap | 96 s | 179,073 | 14,731 |
+| P107 | `shouldHoldAnArchitectureAsElementsLinksAndTags`, seen to pass | 59 s | | |
+| P108 | `shouldMakeAPlateauOfEachMomentOfATimeline`, seen to pass | 61 s | | |
+| P109 | `shouldGiveBackAnArchitectureThatSaysTheSame`, seen to pass | 70 s | | |
+| P110 | `shouldGiveBackATimelineThatSaysTheSame`, seen to pass | 82 s | | |
+| P111 | `shouldGiveBackEveryOfficialExample`, seen to pass | 2 min 54 s | | |
+| P112 | `shouldShowAnEditOfTheWorkspaceInTheNextExport`, seen to pass | 81 s | | |
+| P113 | `shouldSayEverySortOfThingItWeakensOrLoses`, seen to pass | 67 s | | |
+| P114 | `shouldWarnOfWhatItCannotPutBackAndOfNothingElse`, seen to pass | 73 s | | |
+| P115 | `shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder`, seen to pass | 2 min 6 s | | |
+| P116 | `shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport`, seen to pass | 2 min 45 s | | |
+| P117 | `shouldNeverWriteOverTheDocumentsThatWereImported`, seen to pass | 110 s | | |
+| P118 | `a tag added to an imported relationship keeps every kept value`, seen to pass | 14 s | | |
+| P119 | `shouldImportAndExportWithThePackagedApplication`, seen to pass | 2 min 16 s | | |
+| P120 | `shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange`, seen to pass | 3 min 0 s | | |
+| P121 | `the editor opens the workspace of every official CALM example`, seen to pass | 11 s | | |
+| P122 | `shouldGiveBackATimelineWhereANodeComesBackOrMoves`, seen to pass | 2 min 11 s | | |
+| P123 | `shouldGiveBackTheUrlsOfATimeline`, seen to pass | 3 min 9 s | | |
+| P124 | the command of C13, as announced | 0.0 s | | |
+| L150 | observation | 9 min 2 s | 2,296,669 | 24,070 |
+| L151 | review-observation | 17 min 21 s | 2,626,348 | 25,117 |
+| P125 | all the tests: 6110 passed, 0 failed | 26 min 31 s | | |
 
 - [r01](runs/r01/result.md): 157 min 45 s; 70,738,386 tokens read, 833,546 written
 - [r03](runs/r03/result.md): 119 min 1 s; 39,129,742 tokens read, 619,916 written
@@ -568,4 +622,16 @@ L: an agent. P: tests, run by the script.
 - [r02](runs/r02/result.md): 101 min 8 s; 30,348,488 tokens read, 327,530 written
 - [r07](runs/r07/result.md): 71 min 59 s; 19,983,990 tokens read, 217,003 written
 
-In all: 1064 min 42 s; 367,878,960 tokens read, 4,587,435 written. Stopped 9 times before the end, then gone on. What L77 and L103 and L116 had used is not known. Cost: 147.427702 $, unknown for 3 launches more. Limit: 70.00 $; raised to 120.00 $ by q-1, passed on by an assistant, then to 150.00 $ by q-4, passed on by an assistant.
+In all: 1146 min 25 s; 372,801,977 tokens read, 4,636,622 written. Stopped 9 times before the end, then gone on. What L77 and L103 and L116 had used is not known. Cost: 149.186032 $, unknown for 3 launches more. Limit: 70.00 $; raised to 120.00 $ by q-1, passed on by an assistant, then to 150.00 $ by q-4, passed on by an assistant.
+
+## To keep the work, or to drop it
+
+Origin `main`, as known on this machine: no commit that this work lacks.
+
+To keep it:
+
+    git switch main && git merge --no-edit runizer/20270101-an-architect-opens-in-2a2e
+
+To drop it:
+
+    git switch main && git branch -D runizer/20270101-an-architect-opens-in-2a2e

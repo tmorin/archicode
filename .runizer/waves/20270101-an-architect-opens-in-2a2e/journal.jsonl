@@ -2952,3 +2952,143 @@
 {"n":1476,"at":"2027-01-02T12:10:49.721Z","kind":"state","of":"run","from":"running","to":"running","phase":"closing","why":"learnt"}
 
 {"n":1477,"at":"2027-01-02T12:10:50.457Z","kind":"state","of":"run","from":"running","to":"done","why":"verified"}
+
+{"n":1478,"at":"2027-01-02T12:10:53.339Z","kind":"state","of":"wave","from":"supervising","to":"closing","why":"runs-over","subject":"","commit":"4d69c18d01983c471475b89712b588b538175ff0","untested":true}
+
+{"n":1479,"at":"2027-01-02T12:10:53.899Z","kind":"tests-started","tests":"P107","scope":"check","names":["shouldHoldAnArchitectureAsElementsLinksAndTags"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1480,"at":"2027-01-02T12:11:54.396Z","kind":"tests-ended","tests":"P107","duration_ms":59369,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldHoldAnArchitectureAsElementsLinksAndTags"],"problem":null}
+
+{"n":1481,"at":"2027-01-02T12:11:54.585Z","kind":"checked","check":"C1","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldHoldAnArchitectureAsElementsLinksAndTags"}
+
+{"n":1482,"at":"2027-01-02T12:11:55.268Z","kind":"tests-started","tests":"P108","scope":"check","names":["shouldMakeAPlateauOfEachMomentOfATimeline"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1483,"at":"2027-01-02T12:12:56.988Z","kind":"tests-ended","tests":"P108","duration_ms":60752,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldMakeAPlateauOfEachMomentOfATimeline"],"problem":null}
+
+{"n":1484,"at":"2027-01-02T12:12:57.113Z","kind":"checked","check":"C2","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldMakeAPlateauOfEachMomentOfATimeline"}
+
+{"n":1485,"at":"2027-01-02T12:12:57.693Z","kind":"tests-started","tests":"P109","scope":"check","names":["shouldGiveBackAnArchitectureThatSaysTheSame"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1486,"at":"2027-01-02T12:14:08.649Z","kind":"tests-ended","tests":"P109","duration_ms":69795,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldGiveBackAnArchitectureThatSaysTheSame"],"problem":null}
+
+{"n":1487,"at":"2027-01-02T12:14:08.799Z","kind":"checked","check":"C3","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackAnArchitectureThatSaysTheSame"}
+
+{"n":1488,"at":"2027-01-02T12:14:09.488Z","kind":"tests-started","tests":"P110","scope":"check","names":["shouldGiveBackATimelineThatSaysTheSame"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1489,"at":"2027-01-02T12:15:32.193Z","kind":"tests-ended","tests":"P110","duration_ms":81703,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldGiveBackATimelineThatSaysTheSame"],"problem":null}
+
+{"n":1490,"at":"2027-01-02T12:15:32.332Z","kind":"checked","check":"C4","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineThatSaysTheSame"}
+
+{"n":1491,"at":"2027-01-02T12:15:32.965Z","kind":"tests-started","tests":"P111","scope":"check","names":["shouldGiveBackEveryOfficialExample"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1492,"at":"2027-01-02T12:18:28.334Z","kind":"tests-ended","tests":"P111","duration_ms":174126,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldGiveBackEveryOfficialExample"],"problem":null}
+
+{"n":1493,"at":"2027-01-02T12:18:28.483Z","kind":"checked","check":"C5","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackEveryOfficialExample"}
+
+{"n":1494,"at":"2027-01-02T12:18:29.282Z","kind":"tests-started","tests":"P112","scope":"check","names":["shouldShowAnEditOfTheWorkspaceInTheNextExport"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1495,"at":"2027-01-02T12:19:51.540Z","kind":"tests-ended","tests":"P112","duration_ms":81195,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldShowAnEditOfTheWorkspaceInTheNextExport"],"problem":null}
+
+{"n":1496,"at":"2027-01-02T12:19:51.677Z","kind":"checked","check":"C6","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldShowAnEditOfTheWorkspaceInTheNextExport"}
+
+{"n":1497,"at":"2027-01-02T12:19:52.318Z","kind":"tests-started","tests":"P113","scope":"check","names":["shouldSayEverySortOfThingItWeakensOrLoses"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1498,"at":"2027-01-02T12:21:00.536Z","kind":"tests-ended","tests":"P113","duration_ms":67180,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldSayEverySortOfThingItWeakensOrLoses"],"problem":null}
+
+{"n":1499,"at":"2027-01-02T12:21:00.672Z","kind":"checked","check":"C7","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldSayEverySortOfThingItWeakensOrLoses"}
+
+{"n":1500,"at":"2027-01-02T12:21:01.358Z","kind":"tests-started","tests":"P114","scope":"check","names":["shouldWarnOfWhatItCannotPutBackAndOfNothingElse"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1501,"at":"2027-01-02T12:22:15.850Z","kind":"tests-ended","tests":"P114","duration_ms":73409,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldWarnOfWhatItCannotPutBackAndOfNothingElse"],"problem":null}
+
+{"n":1502,"at":"2027-01-02T12:22:15.985Z","kind":"checked","check":"C8","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldWarnOfWhatItCannotPutBackAndOfNothingElse"}
+
+{"n":1503,"at":"2027-01-02T12:22:16.618Z","kind":"tests-started","tests":"P115","scope":"check","names":["shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1504,"at":"2027-01-02T12:24:24.194Z","kind":"tests-ended","tests":"P115","duration_ms":125654,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder"],"problem":null}
+
+{"n":1505,"at":"2027-01-02T12:24:24.542Z","kind":"checked","check":"C9","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder"}
+
+{"n":1506,"at":"2027-01-02T12:24:25.786Z","kind":"tests-started","tests":"P116","scope":"check","names":["shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1507,"at":"2027-01-02T12:27:12.585Z","kind":"tests-ended","tests":"P116","duration_ms":165359,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport"],"problem":null}
+
+{"n":1508,"at":"2027-01-02T12:27:12.825Z","kind":"checked","check":"C10","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmExportTest.java › shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport"}
+
+{"n":1509,"at":"2027-01-02T12:27:13.559Z","kind":"tests-started","tests":"P117","scope":"check","names":["shouldNeverWriteOverTheDocumentsThatWereImported"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1510,"at":"2027-01-02T12:29:04.363Z","kind":"tests-ended","tests":"P117","duration_ms":109839,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldNeverWriteOverTheDocumentsThatWereImported"],"problem":null}
+
+{"n":1511,"at":"2027-01-02T12:29:04.520Z","kind":"checked","check":"C11","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldNeverWriteOverTheDocumentsThatWereImported"}
+
+{"n":1512,"at":"2027-01-02T12:29:05.129Z","kind":"tests-started","tests":"P118","scope":"check","names":["a tag added to an imported relationship keeps every kept value"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1513,"at":"2027-01-02T12:29:20.506Z","kind":"tests-ended","tests":"P118","duration_ms":14277,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":202,"failed":0,"seen":["a tag added to an imported relationship keeps every kept value"],"problem":null}
+
+{"n":1514,"at":"2027-01-02T12:29:20.650Z","kind":"checked","check":"C12","answer":"yes","proof":"test: src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › a tag added to an imported relationship keeps every kept value"}
+
+{"n":1515,"at":"2027-01-02T12:29:21.291Z","kind":"tests-started","tests":"P119","scope":"check","names":["shouldImportAndExportWithThePackagedApplication"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1516,"at":"2027-01-02T12:31:39.211Z","kind":"tests-ended","tests":"P119","duration_ms":136420,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldImportAndExportWithThePackagedApplication"],"problem":null}
+
+{"n":1517,"at":"2027-01-02T12:31:39.414Z","kind":"checked","check":"C14","answer":"yes","proof":"test: src/test/java/io/morin/archicode/it/CalmImportIT.java › shouldImportAndExportWithThePackagedApplication"}
+
+{"n":1518,"at":"2027-01-02T12:31:40.692Z","kind":"tests-started","tests":"P120","scope":"check","names":["shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1519,"at":"2027-01-02T12:34:41.592Z","kind":"tests-ended","tests":"P120","duration_ms":179793,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange"],"problem":null}
+
+{"n":1520,"at":"2027-01-02T12:34:41.717Z","kind":"checked","check":"C15","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportTest.java › shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange"}
+
+{"n":1521,"at":"2027-01-02T12:34:42.416Z","kind":"tests-started","tests":"P121","scope":"check","names":["the editor opens the workspace of every official CALM example"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1522,"at":"2027-01-02T12:34:54.481Z","kind":"tests-ended","tests":"P121","duration_ms":10898,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":202,"failed":0,"seen":["the editor opens the workspace of every official CALM example"],"problem":null}
+
+{"n":1523,"at":"2027-01-02T12:34:54.633Z","kind":"checked","check":"C16","answer":"yes","proof":"test: src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › the editor opens the workspace of every official CALM example"}
+
+{"n":1524,"at":"2027-01-02T12:34:55.418Z","kind":"tests-started","tests":"P122","scope":"check","names":["shouldGiveBackATimelineWhereANodeComesBackOrMoves"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1525,"at":"2027-01-02T12:37:07.743Z","kind":"tests-ended","tests":"P122","duration_ms":130779,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldGiveBackATimelineWhereANodeComesBackOrMoves"],"problem":null}
+
+{"n":1526,"at":"2027-01-02T12:37:07.998Z","kind":"checked","check":"C17","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineWhereANodeComesBackOrMoves"}
+
+{"n":1527,"at":"2027-01-02T12:37:08.850Z","kind":"tests-started","tests":"P123","scope":"check","names":["shouldGiveBackTheUrlsOfATimeline"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1528,"at":"2027-01-02T12:40:19.458Z","kind":"tests-ended","tests":"P123","duration_ms":189186,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":203,"failed":0,"seen":["shouldGiveBackTheUrlsOfATimeline"],"problem":null}
+
+{"n":1529,"at":"2027-01-02T12:40:19.771Z","kind":"checked","check":"C18","answer":"yes","proof":"test: src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackTheUrlsOfATimeline"}
+
+{"n":1530,"at":"2027-01-02T12:40:20.869Z","kind":"tests-started","tests":"P124","scope":"command","names":["C13"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1531,"at":"2027-01-02T12:40:22.597Z","kind":"tests-ended","tests":"P124","command":true,"duration_ms":35,"exit":0,"passed":0,"failed":0,"seen":["C13"],"problem":null,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1532,"at":"2027-01-02T12:40:22.803Z","kind":"checked","check":"C13","answer":"yes","proof":"command: git diff --exit-code 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1 -- src/main/java/io/morin/archicode/manifest/ManifestKind.java src/main/resources/io/morin/archicode/resource/element/node-kinds.json"}
+
+{"n":1533,"at":"2027-01-02T12:40:24.293Z","kind":"launch-started","launch":"L150","activity":"observation","why":"first","attempt":1,"size_wanted":"medium","size":"medium","effort":"high","model_asked":"sonnet","knowledge":["operational/a-test-run-can-modify-the-tracked-file-jacoco-quarkus-exec","operational/integration-tests-fail-where-java-tool-options-is-set","operational/errors-of-the-calm-round-trip-test-finds-no-error-when-the","operational/the-calm-tool-fetches-from-calm-finos-org-the-patterns-that","operational/the-official-calm-tool-reads-a-relative-detail-file-from-the"],"knowledge_bytes":12454,"inputs_bytes":38408,"may_change":false,"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1534,"at":"2027-01-02T12:49:26.257Z","kind":"launch-ended","launch":"L150","ended":"answered","figures":{"duration_ms":541761,"tokens":{"claude-sonnet-5-6":{"input":58,"output":24070,"cache_read":2178455,"cache_write":118156}},"cost_usd":0.7540515},"tools_refused":[]}
+
+{"n":1535,"at":"2027-01-02T12:49:30.285Z","kind":"changed","launch":"L150","count":0,"files":[],"yours":[],"ignored":["node_modules/.bin/acorn","node_modules/.bin/calm","node_modules/.bin/csv2json","node_modules/.bin/csv2tsv","node_modules/.bin/dsv2dsv","node_modules/.bin/dsv2json","node_modules/.bin/esbuild","node_modules/.bin/eslint","node_modules/.bin/json2csv","node_modules/.bin/json2dsv","node_modules/.bin/json2tsv","node_modules/.bin/katex","node_modules/.bin/marked","node_modules/.bin/mkdirp","node_modules/.bin/node-which","node_modules/.bin/playwright","node_modules/.bin/playwright-core","node_modules/.bin/prettier","node_modules/.bin/tsv2csv","node_modules/.bin/tsv2json"],"ignored_count":14708,"after":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","undone":false,"saved":null,"moved":null}
+
+{"n":1536,"at":"2027-01-02T12:49:30.994Z","kind":"judged","launches":["L150"],"by":"script","passed":true,"errors":[]}
+
+{"n":1537,"at":"2027-01-02T12:49:31.029Z","kind":"accepted","launch":"L150","activity":"observation","result":{"outcome":"done","reason":"","statements":[],"fields":{"answers":[],"to_try":["Your own CALM documents, which no test covers. Build with `./mvnw package`; below, `archicode` is `java -jar target/quarkus-app/quarkus-run.jar`, and `calm` is `node node_modules/@finos/calm-cli/dist/index.js` (after `npm ci`), both run from the root of the project. Run `archicode import calm <your file> --output <empty folder>` (for a timeline that names URLs, add `--url-to-local-file-mapping <json>`), then `archicode -w <that folder>/.archicode.yaml export calm`. You should see `warning:` lines at the import for what is only kept in tags or written another way, no `warning:` at the export of a valid document, and in `<that folder>/views-calm/` your nodes, relationships, interfaces, controls and flows back in their places (the order of keys, nodes and relationships may differ, and `$schema` is the CALM 1.4 one). `calm validate -a <architecture>`, or `calm validate --timeline <timeline>`, should say of the export what it says of your file; if your file names detail files by a relative path, run it from the folder that holds them","In the editor: import `src/test/resources/calm/official/docs/docs/tutorials/intermediate/architectures/ecommerce-platform-flows.calm.json` into an empty folder, run `archicode editor serve -w <that folder>/.archicode.yaml` and open the address it prints. Choose Elements, then Admin, then Edit; at the end of the tags field of its relationship type `, reviewed=yes`, choose Save all changes, then Export as CALM. The report says `tags` kept only as metadata in CALM: 1, and in `views-calm/architecture.json` the relationship `admin-to-gateway` is still an `interacts`, with `reviewed` under `metadata.tags`. Judge also whether the `calm.` tags, shown as JSON text, are acceptable to read in the editor","Change, then export again: import `src/test/resources/calm/official/docs/static/calm-example/trading-system.architecture.json` into an empty folder and export it. In `manifests/application/trader.yaml` change the description and, under `relationships`, add `- destination: \"user-directory\"` with `label: \"Added by hand\"`. In `manifests/application/trading-system.web-gui.yaml` remove the whole relationship to `trading-system.security-master`. Export again: two `warning:` lines say that `web-gui-security-master` is left out of a transition of the flows `bootstrap-security-master-flow` and `submit-trade-flow`, and `views-calm/architecture.json` holds the new description and the new relationship. `calm validate -a` reports two errors about `example.com`, a host the tool does not allow, as it does on the original file","A timeline: import `src/test/resources/calm/official/calm/architecture/calm.timeline.json` into an empty folder. `archicode -w <that folder>/.archicode.yaml plateau list` shows baseline and calm-2 to calm-5 with the names of the moments; `archicode -w <that folder>/.archicode.yaml diff --plateau calm-4 --against calm-3` shows CalmStudio and its link removed. Export, then `calm validate --timeline <that folder>/views-calm/timeline.json` says `No issues found`","Mistakes, after the timeline above: `archicode import calm <that folder>/views-calm/timeline.json --output <second folder>`, then run the same command again: one `error:` line says the folder is not empty. `archicode import calm package.json --output <third folder>` says it has no `nodes` list and writes nothing. `archicode -w <second folder>/.archicode.yaml export calm -o <full path of <that folder>/views-calm>` refuses with one `error:` line for each file it would write over, and leaves them as they were"]},"question":null}}
+
+{"n":1538,"at":"2027-01-02T12:49:32.941Z","kind":"launch-started","launch":"L151","activity":"review-observation","why":"first","attempt":1,"size_wanted":"medium","size":"medium","effort":"high","model_asked":"sonnet","knowledge":["operational/a-test-run-can-modify-the-tracked-file-jacoco-quarkus-exec","operational/integration-tests-fail-where-java-tool-options-is-set","operational/errors-of-the-calm-round-trip-test-finds-no-error-when-the","operational/the-calm-tool-fetches-from-calm-finos-org-the-patterns-that","operational/the-official-calm-tool-reads-a-relative-detail-file-from-the"],"knowledge_bytes":12454,"inputs_bytes":49099,"may_change":false,"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1539,"at":"2027-01-02T13:06:54.275Z","kind":"launch-ended","launch":"L151","ended":"answered","figures":{"duration_ms":1041064,"tokens":{"claude-sonnet-5-6":{"input":82,"output":25117,"cache_read":2421967,"cache_write":204299}},"cost_usd":1.0042782000000001},"tools_refused":[]}
+
+{"n":1540,"at":"2027-01-02T13:06:56.154Z","kind":"changed","launch":"L151","count":0,"files":[],"yours":[],"ignored":["node_modules/.bin/acorn","node_modules/.bin/calm","node_modules/.bin/csv2json","node_modules/.bin/csv2tsv","node_modules/.bin/dsv2dsv","node_modules/.bin/dsv2json","node_modules/.bin/esbuild","node_modules/.bin/eslint","node_modules/.bin/json2csv","node_modules/.bin/json2dsv","node_modules/.bin/json2tsv","node_modules/.bin/katex","node_modules/.bin/marked","node_modules/.bin/mkdirp","node_modules/.bin/node-which","node_modules/.bin/playwright","node_modules/.bin/playwright-core","node_modules/.bin/prettier","node_modules/.bin/tsv2csv","node_modules/.bin/tsv2json"],"ignored_count":14708,"after":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","undone":false,"saved":null,"moved":null}
+
+{"n":1541,"at":"2027-01-02T13:06:56.672Z","kind":"judged","launches":["L151"],"by":"script","passed":true,"errors":[]}
+
+{"n":1542,"at":"2027-01-02T13:06:56.690Z","kind":"accepted","launch":"L151","activity":"review-observation","result":{"outcome":"pass","reason":"","statements":[{"type":"F","id":"F1","text":"The timeline step says that `calm validate --timeline <that folder>/views-calm/timeline.json` says `No issues found`. With `calm` as the list defines it, the default format is JSON: I ran that command on the export of the official timeline and got `\"hasErrors\": false` and `\"hasWarnings\": false`, with no such sentence. `No issues found.` appears only with `-f pretty`. If it stays, the human looks for a line that never comes. Right when the command ends with `-f pretty`, or the step says to expect `\"hasErrors\": false`","from":[],"place":"to_try, the item \"A timeline\"","severity":"noted","status":"open","on":"to_try"},{"type":"F","id":"F2","text":"The first item defines `calm` as `node node_modules/@finos/calm-cli/dist/index.js`, run from the root of the project, then says to run it from the folder that holds the detail files. From that folder the relative path to `index.js` does not resolve, so the command does not start. The same item builds with `./mvnw package`, which also runs the unit tests and, by the knowledge item on `jacoco-quarkus.exec`, can leave that tracked file modified. Right when the list gives the full path to `index.js` for that case, and builds with `-DskipTests`","from":[],"place":"to_try, the item \"Your own CALM documents\"","severity":"noted","status":"open","on":"to_try"}],"fields":{"run_at_fault":[]},"question":null}}
+
+{"n":1543,"at":"2027-01-02T13:06:57.523Z","kind":"tests-started","tests":"P125","scope":"complete","names":["shouldHoldAnArchitectureAsElementsLinksAndTags","shouldMakeAPlateauOfEachMomentOfATimeline","shouldGiveBackAnArchitectureThatSaysTheSame","shouldGiveBackATimelineThatSaysTheSame","shouldGiveBackEveryOfficialExample","shouldShowAnEditOfTheWorkspaceInTheNextExport","shouldSayEverySortOfThingItWeakensOrLoses","shouldWarnOfWhatItCannotPutBackAndOfNothingElse","shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder","shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport","shouldNeverWriteOverTheDocumentsThatWereImported","a tag added to an imported relationship keeps every kept value","shouldImportAndExportWithThePackagedApplication","shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange","the editor opens the workspace of every official CALM example","shouldGiveBackATimelineWhereANodeComesBackOrMoves","shouldGiveBackTheUrlsOfATimeline"],"restore":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b"}
+
+{"n":1544,"at":"2027-01-02T13:33:29.489Z","kind":"tests-ended","tests":"P125","duration_ms":1590595,"exit":0,"files":"c8b1321b5b3d8c72cd42db5e86419be67bf31d3b","passed":6110,"failed":0,"seen":["shouldHoldAnArchitectureAsElementsLinksAndTags","shouldMakeAPlateauOfEachMomentOfATimeline","shouldGiveBackAnArchitectureThatSaysTheSame","shouldGiveBackATimelineThatSaysTheSame","shouldGiveBackEveryOfficialExample","shouldShowAnEditOfTheWorkspaceInTheNextExport","shouldSayEverySortOfThingItWeakensOrLoses","shouldWarnOfWhatItCannotPutBackAndOfNothingElse","shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder","shouldKeepTagsNamedLikeCalmFieldsAsTagsWithoutAnImport","shouldNeverWriteOverTheDocumentsThatWereImported","a tag added to an imported relationship keeps every kept value","shouldImportAndExportWithThePackagedApplication","shouldNameAsChangedOnlyWhatTheTwoArchitecturesChange","the editor opens the workspace of every official CALM example","shouldGiveBackATimelineWhereANodeComesBackOrMoves","shouldGiveBackTheUrlsOfATimeline"],"fixed":[],"slowest":[{"name":"shouldGiveBackEveryOfficialExample","duration_ms":135231},{"name":"shouldEndEveryOneKeyMistakeInSuccessOrAnErrorLine","duration_ms":86292},{"name":"shouldWriteOnlyWhatTheOfficialToolAccepts","duration_ms":58683}],"samples":["abi_tests::an_input_that_is_not_utf8_is_refused_by_every_entry_point_but_states","the model has a workspace file","","shouldNameTheKeysOfAMappingFailureByTheirPath","shouldWriteCalmFromThePackagedProgram"],"problem":null}
+
+{"n":1545,"at":"2027-01-02T13:33:29.774Z","kind":"noted","what":"knowledge-dropped","text":"what remains under the limit of cost cannot pay it and its reader"}
+
+{"n":1546,"at":"2027-01-02T13:33:30.040Z","kind":"noted","what":"origin","text":"Origin `main`, as known on this machine: no commit that this work lacks."}
+
+{"n":1547,"at":"2027-01-02T13:33:30.207Z","kind":"state","of":"wave","from":"closing","to":"closed","why":"closed","result":"reached"}
