@@ -462,9 +462,11 @@ class CalmImportRoundTripTest {
         for (val manifest : Map.of("bank", replacing, "pay", unnamed, "shop", replacing).entrySet()) {
             write(
                 "itself/manifests/" + manifest.getKey() + ".yaml",
-                ("header: { kind: \"archicode.morin.io/system\", version: \"1\" }\ncontent: { id: %1$s, " +
+                (
+                    "header: { kind: \"archicode.morin.io/system\", version: \"1\" }\ncontent: { id: %1$s, " +
                     manifest.getValue() +
-                    " }\n").formatted(manifest.getKey())
+                    " }\n"
+                ).formatted(manifest.getKey())
             );
         }
         val own = run(
@@ -576,25 +578,83 @@ class CalmImportRoundTripTest {
     @Test
     @SneakyThrows
     void shouldShowAnEditOfTheWorkspaceInTheNextExport() {
+        val tool = new CalmExportTest.CalmTool();
         val earlier = roundTrip("edited", everyField());
         val workspace = dir.resolve("edited/workspace/.archicode.yaml");
-        val manifest = workspace.resolveSibling("manifests/application/shop.yaml");
 
-        // a description changed, and a relationship added at the end of the content of a manifest that had none
+        editShop(workspace);
+        export(workspace, earlier.file().getParent());
+        tool.accept(earlier.file());
+        assertShowsTheEditOfShop(earlier.text(), read(earlier.file()));
+
+        // the same edit in `baseline` of a timeline, whose later moments inherit `shop` and `customer`
+        val timeline = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "current-moment": "two",
+          "moments": [
+            {
+              "unique-id": "one", "node-type": "moment", "name": "One", "description": "First",
+              "adrs": ["docs/adr/0002.md"], "details": { "detailed-architecture": "one.json" }
+            },
+            {
+              "unique-id": "two", "node-type": "moment", "name": "Two", "description": "Second",
+              "adrs": ["docs/adr/0003.md"], "details": { "detailed-architecture": "two.json" }
+            },
+            {
+              "unique-id": "three", "node-type": "moment", "name": "Three", "description": "Third",
+              "adrs": ["docs/adr/0004.md"], "details": { "detailed-architecture": "three.json" }
+            }
+          ]
+        }
+        """;
+        val start = everyField();
+        val grown = (ObjectNode) json(start);
+        ((ArrayNode) grown.get("nodes")).add(
+            json("{ \"unique-id\": \"cache\", \"node-type\": \"database\", \"name\": \"C\", \"description\": \"C\" }")
+        );
+        write("edited-timeline/in/one.json", start);
+        write("edited-timeline/in/two.json", grown.toString());
+        write("edited-timeline/in/three.json", start);
+        val imported = imported(write("edited-timeline/in/timeline.json", timeline), "edited-timeline/workspace");
+        val out = dir.resolve("edited-timeline/out");
+        export(imported, out);
+        val first = files(out);
+
+        editShop(imported);
+        export(imported, out);
+
+        assertEquals(first.get("timeline.json"), read(out.resolve("timeline.json")));
+        tool.accept(out.resolve("timeline.json"));
+        val second = files(out);
+        assertEquals(first.keySet(), second.keySet());
+        for (val name : List.of("baseline", "two", "three")) {
+            val file = name + ".architecture.json";
+            tool.accept(out.resolve(file));
+            assertShowsTheEditOfShop(first.get(file), second.get(file));
+        }
+    }
+
+    /** Changes the description of `shop`, and adds a relationship from it to `customer`, in an imported workspace. */
+    @SneakyThrows
+    private static void editShop(Path workspace) {
+        val manifest = workspace.resolveSibling("manifests/application/shop.yaml");
+        // the relationship goes at the end of the content of a manifest that had none
         Files.writeString(
             manifest,
             read(manifest).replace("\"Sells\"", "\"Trades\"") +
                 "  relationships:\n    - destination: \"customer\"\n      label: \"bills\"\n"
         );
-        export(workspace, earlier.file().getParent());
-        new CalmExportTest.CalmTool().accept(earlier.file());
+    }
 
-        val written = read(earlier.file());
+    /** An architecture shows what {@link #editShop} changed, and says the rest as before. */
+    @SneakyThrows
+    private static void assertShowsTheEditOfShop(String earlier, String written) {
         val added = StreamSupport.stream(json(written).get("relationships").spliterator(), false)
             .filter(relationship -> "bills".equals(relationship.path("description").asText()))
             .findFirst()
             .orElseThrow();
-        val expected = (ObjectNode) json(earlier.text());
+        val expected = (ObjectNode) json(earlier);
         for (val node : expected.get("nodes")) {
             if ("shop".equals(node.get("unique-id").asText())) {
                 ((ObjectNode) node).put("description", "Trades");
@@ -609,7 +669,7 @@ class CalmImportRoundTripTest {
             """
         );
         ((ArrayNode) expected.get("relationships")).add(link.set("unique-id", added.get("unique-id")));
-        assertEquals(json(earlier.text()).get("$schema"), json(written).get("$schema"));
+        assertEquals(json(earlier).get("$schema"), json(written).get("$schema"));
         assertEquals(said(JSON.writeValueAsString(expected)), said(written));
     }
 
@@ -839,6 +899,97 @@ class CalmImportRoundTripTest {
         assertEquals("before", moment.get("name").asText(), moment.toString());
         assertEquals("Before", moment.get("description").asText(), moment.toString());
         assertEquals(json("{\"a\": 1, \"horizon\": \"2025-H1\"}"), moment.get("metadata"));
+
+        // the element that holds the moments takes them with it: even from a timeline that kept nothing, that is told
+        val gone =
+            "warning: what the moments, the timeline and the whole documents said is gone with the element that held it\n";
+        val plain = architecture("box shop web", new String[0], calls("shop", "web"));
+        write("lost/in/one.json", plain);
+        write("lost/in/two.json", plain);
+        val lost = imported(write("lost/in/timeline.json", timeline("one", "two")), "lost/workspace");
+        val ofLost = dir.resolve("lost/out");
+        export(lost, ofLost);
+        Files.delete(lost.resolveSibling("manifests/application/box.yaml"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `two`
+            """ + gone,
+            run("-w", lost.toString(), "export", "calm", "-o", ofLost.toString()).err()
+        );
+        for (val file : List.of("timeline.json", "baseline.architecture.json", "two.architecture.json")) {
+            tool.accept(ofLost.resolve(file));
+        }
+
+        // with no plateau left either, there is no timeline, and it is told all the same
+        Files.delete(lost.resolveSibling("manifests/plateaus/baseline.yaml"));
+        Files.delete(lost.resolveSibling("manifests/plateaus/two.yaml"));
+        assertEquals(gone, run("-w", lost.toString(), "export", "calm", "-o", ofLost.toString()).err());
+        tool.accept(ofLost.resolve("architecture.json"));
+
+        // a relationship that only tags kept is still named, and the values of the documents are not told a second time
+        val owned = (ObjectNode) json(plain);
+        owned.set("metadata", json("{\"owner\": \"me\"}"));
+        val hosted = owned.deepCopy();
+        ((ArrayNode) hosted.get("relationships")).add(json(holding("deployed-in", "box", "web")));
+        write("kept/in/one.json", hosted.toString());
+        write("kept/in/two.json", hosted.toString());
+        val kept = imported(write("kept/in/timeline.json", timeline("one", "two")), "kept/workspace");
+        val ofKept = dir.resolve("kept/out");
+        export(kept, ofKept);
+        Files.delete(kept.resolveSibling("manifests/application/box.yaml"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `two`
+            warning: the relationship `deployed-in-box` is gone with the element that held it in its tags
+            """ + gone,
+            run("-w", kept.toString(), "export", "calm", "-o", ofKept.toString()).err()
+        );
+        tool.accept(ofKept.resolve("timeline.json"));
+
+        // `baseline` may be left with no element of the import: what those of a later plateau keep still tells it
+        val first = (ObjectNode) json(architecture("box shop", new String[0], holding("deployed-in", "box", "shop")));
+        first.set("metadata", json("{\"owner\": \"me\"}"));
+        val second = first.deepCopy();
+        ((ArrayNode) second.get("nodes")).add(json(architecture("web", new String[0])).at("/nodes/0"));
+        write("later/in/one.json", first.toString());
+        write("later/in/two.json", second.toString());
+        val later = imported(write("later/in/timeline.json", timeline("one", "two")), "later/workspace");
+        val ofLater = dir.resolve("later/out");
+        export(later, ofLater);
+        Files.delete(later.resolveSibling("manifests/application/box.yaml"));
+        Files.delete(later.resolveSibling("manifests/application/shop.yaml"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `two`
+            warning: the relationship `deployed-in-box` is gone with the element that held it in its tags
+            """ + gone,
+            run("-w", later.toString(), "export", "calm", "-o", ofLater.toString()).err()
+        );
+        for (val file : List.of("timeline.json", "baseline.architecture.json", "two.architecture.json")) {
+            tool.accept(ofLater.resolve(file));
+        }
+
+        // an architecture with a plateau that loses the same element has no moment to tell about
+        val alone = imported(write("alone/in/architecture.json", owned.toString()), "alone/workspace");
+        addPlateau(alone, "next", "baseline");
+        val ofAlone = dir.resolve("alone/out");
+        export(alone, ofAlone);
+        Files.delete(alone.resolveSibling("manifests/application/box.yaml"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            warning: the values of the whole document are gone with the element that held them: `metadata`
+            """,
+            run("-w", alone.toString(), "export", "calm", "-o", ofAlone.toString()).err()
+        );
     }
 
     @Test
@@ -1712,7 +1863,7 @@ class CalmImportRoundTripTest {
             holding("composed-of", "env", "box"),
             holding("deployed-in", "box", "web"),
             holding("composed-of", "web", "page"),
-            calls("caller", "web"),
+            calls("caller", "web")
         };
         val underA = architecture(nodes + " b", always, holding("composed-of", "a", "web"));
         val underB = architecture(nodes + " b", always, holding("composed-of", "b", "web"));
@@ -1759,7 +1910,7 @@ class CalmImportRoundTripTest {
         val always = new String[] {
             holding("composed-of", "env", "box", "cell", "x"),
             holding("composed-of", "x", "part"),
-            holding("deployed-in", "rack", "job"),
+            holding("deployed-in", "rack", "job")
         };
         val team = holding("composed-of", "team", "tool");
         val inA = holding("composed-of", "a", "svc");
@@ -1810,10 +1961,7 @@ class CalmImportRoundTripTest {
                 // `tool` leaves `team` as `team` leaves
                 Map.entry("seven.json", architecture(left, always, inB, onBox, site)),
                 // two alternatives place `w` under two holders
-                Map.entry(
-                    "left.json",
-                    architecture(left, always, inB, onBox, site, holding("composed-of", "a", "w"))
-                ),
+                Map.entry("left.json", architecture(left, always, inB, onBox, site, holding("composed-of", "a", "w"))),
                 Map.entry(
                     "right.json",
                     architecture(left, always, onBox, site, holding("composed-of", "b", "svc", "w"))
@@ -1854,6 +2002,561 @@ class CalmImportRoundTripTest {
         assertEquals(1, read(out.resolve("two.architecture.json")).split("\"replaces\"", -1).length - 1);
     }
 
+    @Test
+    @SneakyThrows
+    void shouldGiveAnAddedPlateauTheValuesOfTheOneItOverrides() {
+        // `spare`, the first node of the first architecture, is what keeps the values of every moment
+        val nodes = "spare web:service db:database suite a:service b:service";
+        val always = new String[] { calls("web", "db") };
+        val first = (ObjectNode) json(architecture(nodes, always, holding("composed-of", "suite", "a", "b")));
+        first.set("metadata", json("{\"owner\": \"team/a\"}"));
+        first.set("adrs", json("[\"docs/adr/0001.md\"]"));
+
+        // `three` groups the members of `suite` in two relationships, and its flow names a relationship that is none
+        val third = (ObjectNode) json(
+            architecture(
+                nodes,
+                always,
+                holding("composed-of", "suite", "b").replace("composed-of-suite", "first-parts"),
+                holding("composed-of", "suite", "a").replace("composed-of-suite", "second-parts")
+            )
+        );
+        third.set("metadata", json("{\"owner\": \"team/b\"}"));
+        third.set("adrs", json("[\"docs/adr/0002.md\"]"));
+        third.set(
+            "flows",
+            json(
+                """
+                [
+                  {
+                    "unique-id": "order",
+                    "name": "Order",
+                    "description": "A customer orders",
+                    "transitions": [
+                      { "relationship-unique-id": "web-db", "sequence-number": 1, "description": "reads" },
+                      { "relationship-unique-id": "no-link", "sequence-number": 2, "description": "is lost" }
+                    ]
+                  }
+                ]
+                """
+            )
+        );
+
+        write("added/in/one.json", first.toString());
+        write("added/in/two.json", first.toString());
+        write("added/in/three.json", third.toString());
+        val workspace = imported(write("added/in/timeline.json", timeline("one", "two", "three")), "added/workspace");
+        addPlateau(workspace, "four", "three", "spare");
+        addPlateau(workspace, "five", "four");
+        val out = dir.resolve("added/out");
+        val result = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+
+        val expected = third.deepCopy();
+        without(expected.get("nodes"), "spare");
+        for (val plateau : List.of("four", "five")) {
+            assertSaysTheSame(expected.toString(), read(out.resolve(plateau + ".architecture.json")));
+        }
+        assertFalse(result.err().contains(" gone ") || result.err().contains("left out"), result.err());
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldKeepTheDocumentWhenAnArchitectureGetsItsFirstPlateau() {
+        val tool = new CalmExportTest.CalmTool();
+        // nothing names `spare`, the first node, which keeps the values of the whole document; `host` is held by `prod`,
+        // without which the workspace would not load with a plateau; `across`, between the layers, is in the tags of `part`
+        val start = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+          "metadata": [{ "owner": "team/a" }],
+          "adrs": ["docs/adr/0001.md"],
+          "nodes": [
+            { "unique-id": "spare", "node-type": "system", "name": "Spare", "description": "Not used" },
+            { "unique-id": "suite", "node-type": "system", "name": "Suite", "description": "Tools" },
+            { "unique-id": "part", "node-type": "service", "name": "Part", "description": "Part" },
+            { "unique-id": "prod", "node-type": "network", "name": "Production", "description": "Runs" },
+            { "unique-id": "host", "node-type": "system", "name": "Host", "description": "Machine" }
+          ],
+          "relationships": [
+            {
+              "unique-id": "parts",
+              "description": "made of",
+              "relationship-type": { "composed-of": { "container": "suite", "nodes": ["part"] } }
+            },
+            { "unique-id": "racks", "relationship-type": { "composed-of": { "container": "prod", "nodes": ["host"] } } },
+            {
+              "unique-id": "on-host",
+              "description": "runs on",
+              "relationship-type": { "deployed-in": { "container": "host", "nodes": ["part"] } }
+            },
+            {
+              "unique-id": "across",
+              "relationship-type": { "connects": { "source": { "node": "part" }, "destination": { "node": "host" } } }
+            }
+          ]
+        }
+        """;
+        val earlier = roundTrip("first-plateau", start);
+        assertEquals("", earlier.warnings());
+        val workspace = dir.resolve("first-plateau/workspace/.archicode.yaml");
+        val out = earlier.file().getParent();
+        val arguments = new String[] { "-w", workspace.toString(), "export", "calm", "-o", out.toString() };
+
+        addPlateau(workspace, "next", "baseline", "spare");
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 2
+            warning: no description: plateau `baseline`
+            warning: no description: plateau `next`
+            """,
+            run(arguments).err()
+        );
+        tool.accept(out.resolve("timeline.json"));
+        tool.accept(out.resolve("baseline.architecture.json"));
+        tool.accept(out.resolve("next.architecture.json"));
+        assertSaysTheSame(start, read(out.resolve("baseline.architecture.json")));
+        val expected = (ObjectNode) json(start);
+        without(expected.get("nodes"), "spare");
+        assertSaysTheSame(JSON.writeValueAsString(expected), read(out.resolve("next.architecture.json")));
+
+        // a relationship that tags kept and that goes with its element is still named
+        addPlateau(workspace, "later", "next", "suite");
+        val gone = run(arguments).err();
+        assertTrue(
+            gone.contains("warning: the relationship `across` is gone with the element that held it in its tags\n"),
+            gone
+        );
+
+        // with a written `baseline` alone, the timeline of an architecture is still that of its plateaus
+        Files.delete(workspace.resolveSibling("manifests/plateaus/next.yaml"));
+        Files.delete(workspace.resolveSibling("manifests/plateaus/later.yaml"));
+        write(
+            "first-plateau/workspace/manifests/plateaus/baseline.yaml",
+            "header:\n  kind: archicode.morin.io/plateau\n  version: \"1\"\ncontent:\n  id: baseline\n"
+        );
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 1
+            warning: no description: plateau `baseline`
+            """,
+            run(arguments).err()
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldKeepTheImportedMomentsWhenAPlateauIsAdded() {
+        val tool = new CalmExportTest.CalmTool();
+        // no predecessor; the successors of `TWO` and `THREE` must name them as written, not by their plateau ids
+        val timeline = """
+        {
+          "$schema": "https://calm.finos.org/release/1.4/meta/calm-timeline.json",
+          "current-moment": "TWO",
+          "metadata": { "owner": "team/a" },
+          "moments": [
+            {
+              "unique-id": "one", "node-type": "moment", "name": "One", "description": "First",
+              "adrs": ["docs/adr/0001.md"], "valid-from": "2026-01-01",
+              "details": { "detailed-architecture": "one.json" }
+            },
+            {
+              "unique-id": "TWO", "node-type": "moment", "name": "Two", "description": "Second",
+              "decision-status": "chosen", "decision-reason": "Cheaper", "valid-from": "2026-06-01",
+              "details": { "detailed-architecture": "two.json" }
+            },
+            {
+              "unique-id": "THREE", "node-type": "moment", "name": "Three", "description": "Third",
+              "metadata": [{ "a": 1 }], "details": { "detailed-architecture": "three.json" }
+            }
+          ]
+        }
+        """;
+        write("grown/in/one.json", SHOP);
+        write("grown/in/two.json", SHOP);
+        write("grown/in/three.json", SHOP);
+        val workspace = imported(write("grown/in/timeline.json", timeline), "grown/workspace");
+        val out = dir.resolve("grown/out");
+        export(workspace, out);
+        val expected = (ObjectNode) json(read(out.resolve("timeline.json")));
+
+        addPlateau(workspace, "four", "three");
+        val result = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 1
+            warning: no description: plateau `four`
+            warning: the moments now name their predecessors
+            """,
+            result.err()
+        );
+        ((ObjectNode) expected.at("/moments/1")).put("predecessor", "one");
+        ((ObjectNode) expected.at("/moments/2")).put("predecessor", "TWO");
+        ((ArrayNode) expected.get("moments")).add(
+            json(
+                """
+                {
+                  "unique-id": "four", "node-type": "moment", "name": "four", "description": "four",
+                  "predecessor": "THREE", "details": { "detailed-architecture": "four.architecture.json" }
+                }
+                """
+            )
+        );
+        assertEquals(expected, json(read(out.resolve("timeline.json"))));
+        tool.accept(out.resolve("timeline.json"));
+        for (val plateau : List.of("baseline", "two", "three", "four")) {
+            tool.accept(out.resolve(plateau + ".architecture.json"));
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveTheAddedMomentAUniqueIdOfItsOwn() {
+        val tool = new CalmExportTest.CalmTool();
+        // the root moment is `one`, and its plateau `baseline`: the id `one` is free for a plateau
+        write("twin/in/one.json", SHOP);
+        write("twin/in/two.json", SHOP);
+        val workspace = imported(write("twin/in/timeline.json", timeline("one", "two")), "twin/workspace");
+        addPlateau(workspace, "one", "baseline");
+        addPlateau(workspace, "after", "one");
+        val out = dir.resolve("twin/out");
+        val arguments = new String[] { "-w", workspace.toString(), "export", "calm", "-o", out.toString() };
+        val told = """
+        warning: plateaus with no description, the name is written in its place: 2
+        warning: no description: plateau `one`
+        warning: no description: plateau `after`
+        warning: the added plateau `one` is written as the moment `one-2`: an imported moment has that `unique-id`
+        warning: the moments now name their predecessors
+        """;
+
+        assertEquals(told, run(arguments).err());
+        // the imported ones, then the added ones in the order of `plateau list`
+        assertEquals(
+            List.of("one<", "two<one", "one-2<one", "after<one-2"),
+            momentsAndPredecessors(out.resolve("timeline.json"))
+        );
+        tool.accept(out.resolve("timeline.json"));
+        tool.accept(out.resolve("one.architecture.json"));
+
+        // a plateau that has `one-2` of its own keeps it
+        addPlateau(workspace, "one-2", "after");
+        val again = run(arguments).err();
+        assertTrue(again.contains("the added plateau `one` is written as the moment `one-3`"), again);
+        assertFalse(again.contains("the added plateau `one-2`"), again);
+        assertEquals(
+            List.of("one<", "two<one", "one-3<one", "after<one-3", "one-2<after"),
+            momentsAndPredecessors(out.resolve("timeline.json"))
+        );
+        tool.accept(out.resolve("timeline.json"));
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldNameThePredecessorsOnceAPlateauIsReparented() {
+        val tool = new CalmExportTest.CalmTool();
+        for (val named : List.of(false, true)) {
+            val name = named ? "named" : "unnamed";
+            val moments = named ? timeline("one", "two<one", "three<two") : timeline("one", "two", "three");
+            for (val moment : List.of("one", "two", "three")) {
+                write(name + "/in/" + moment + ".json", SHOP);
+            }
+            val workspace = imported(write(name + "/in/timeline.json", moments), name + "/workspace");
+            val manifest = workspace.resolveSibling("manifests/plateaus/three.yaml");
+            val yaml = new YAMLMapper();
+            val tree = yaml.readTree(read(manifest));
+            ((ObjectNode) tree.get("content")).put("override", "baseline");
+            Files.writeString(manifest, yaml.writeValueAsString(tree));
+
+            val out = dir.resolve(name + "/out");
+            val result = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+
+            assertEquals(named ? "" : "warning: the moments now name their predecessors\n", result.err(), name);
+            assertEquals(
+                List.of("one<", "two<one", "three<one"),
+                momentsAndPredecessors(out.resolve("timeline.json")),
+                name
+            );
+            tool.accept(out.resolve("timeline.json"));
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldPutTheDatedMomentsBackInDateOrder() {
+        val tool = new CalmExportTest.CalmTool();
+        for (val moment : List.of("one", "two", "three")) {
+            write("redated/in/" + moment + ".json", SHOP);
+        }
+        val inOrder = dated(timeline("one", "two", "three"), "2026-01-01", "2026-06-01", "2027-01-01");
+        val workspace = imported(write("redated/in/timeline.json", inOrder), "redated/workspace");
+        val out = dir.resolve("redated/out");
+        export(workspace, out);
+
+        date(workspace, "three", "2026-03-01");
+        val result = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+
+        // the first line is that of the load
+        assertEquals(
+            """
+            warning: the horizon `2026-03-01` of the plateau `three` is earlier than the horizon `2026-06-01` of the plateau it overrides, `two`
+            warning: the dated moments are written in the order of their dates
+            warning: the moments now name their predecessors
+            """,
+            result.err()
+        );
+        assertEquals(List.of("one<", "three<two", "two<one"), momentsAndPredecessors(out.resolve("timeline.json")));
+        tool.accept(out.resolve("timeline.json"));
+
+        // an added plateau with an early date is listed by its date: no imported moment changes place with another
+        for (val moment : List.of("one", "two", "three")) {
+            write("early/in/" + moment + ".json", SHOP);
+        }
+        val grown = imported(write("early/in/timeline.json", inOrder), "early/workspace");
+        addPlateau(grown, "early", "baseline");
+        date(grown, "early", "2026-03-01");
+        val ofGrown = dir.resolve("early/out");
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 1
+            warning: no description: plateau `early`
+            warning: the moments now name their predecessors
+            """,
+            run("-w", grown.toString(), "export", "calm", "-o", ofGrown.toString()).err()
+        );
+        assertEquals(
+            List.of("one<", "early<one", "two<one", "three<two"),
+            momentsAndPredecessors(ofGrown.resolve("timeline.json"))
+        );
+        tool.accept(ofGrown.resolve("timeline.json"));
+
+        // the official tool refuses this start, so it is compared and not validated
+        for (val moment : List.of("one", "two", "three")) {
+            write("unsorted/in/" + moment + ".json", SHOP);
+        }
+        val input = write(
+            "unsorted/in/timeline.json",
+            dated(timeline("one", "two", "three"), "2027-01-01", "2026-01-01")
+        );
+        val start = saidOfTimeline(input, Map.of());
+        val unsorted = imported(input, "unsorted/workspace");
+        val ofUnsorted = dir.resolve("unsorted/out");
+        assertExportsWithNoWarning(unsorted.getParent(), ofUnsorted);
+        assertEquals(start, saidOfTimeline(ofUnsorted.resolve("timeline.json"), Map.of()));
+
+        // any change of the plateaus puts the dates in order, even one that changes no date
+        addPlateau(unsorted, "four", "three");
+        val again = run("-w", unsorted.toString(), "export", "calm", "-o", ofUnsorted.toString()).err();
+        assertTrue(again.contains("warning: the dated moments are written in the order of their dates\n"), again);
+        assertEquals(
+            List.of("two<one", "one<", "three<two", "four<three"),
+            momentsAndPredecessors(ofUnsorted.resolve("timeline.json"))
+        );
+        tool.accept(ofUnsorted.resolve("timeline.json"));
+
+        // the dates that the record keeps are texts, by plateau
+        val element = unsorted.resolveSibling("manifests/application/shop.yaml");
+        val kept = read(element);
+        val refused = dir.resolve("unsorted/refused");
+        for (val broken : List.of("\"unsorted\":\"2027-01-01\"", "\"unsorted\":{\"baseline\":1}")) {
+            val changed = kept.replaceFirst("\\\\\"unsorted\\\\\":\\{[^}]*}", broken.replace("\"", "\\\\\""));
+            assertNotEquals(kept, changed, kept);
+            Files.writeString(element, changed);
+            val refusal = CliHarness.run(
+                factory,
+                errorOutput,
+                "-w",
+                unsorted.toString(),
+                "export",
+                "calm",
+                "-o",
+                refused.toString()
+            );
+            assertEquals(1, refusal.exit(), refusal.err());
+            assertTrue(refusal.err().contains("the tag `calm.moment.baseline` of "), refusal.err());
+            assertTrue(refusal.err().contains("cannot be read back"), refusal.err());
+            assertFalse(Files.exists(refused), "nothing is written");
+        }
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldLeaveOutTheMomentOfAPlateauThatIsGone() {
+        val tool = new CalmExportTest.CalmTool();
+        // the moment `TWO`, the current one, is on the plateau `two`; the successors name their predecessors
+        for (val moment : List.of("one", "TWO", "three")) {
+            write("removed/in/" + moment + ".json", SHOP);
+        }
+        val named = (ObjectNode) json(timeline("one", "TWO<one", "three<TWO"));
+        named.put("current-moment", "TWO");
+        val workspace = imported(write("removed/in/timeline.json", named.toString()), "removed/workspace");
+        export(workspace, dir.resolve("removed/before"));
+        val expected = (ObjectNode) json(read(dir.resolve("removed/before/timeline.json")));
+
+        Files.delete(workspace.resolveSibling("manifests/plateaus/two.yaml"));
+        editContent(workspace.resolveSibling("manifests/plateaus/three.yaml"), content ->
+            content.put("override", "baseline")
+        );
+        val out = dir.resolve("removed/out");
+        assertEquals(
+            """
+            warning: `current-moment` is left out of CALM: the moment `TWO` is not written
+            warning: the moment `TWO` is left out of CALM: there is no plateau `two`
+            """,
+            run("-w", workspace.toString(), "export", "calm", "-o", out.toString()).err()
+        );
+
+        expected.remove("current-moment");
+        without(expected.get("moments"), "TWO");
+        ((ObjectNode) expected.at("/moments/1")).put("predecessor", "one");
+        assertEquals(expected, json(read(out.resolve("timeline.json"))));
+        assertEquals(
+            List.of(RECORD, "baseline.architecture.json", "three.architecture.json", "timeline.json"),
+            files(out).keySet().stream().sorted().toList()
+        );
+        files(out).forEach((name, text) -> assertFalse(text.contains("TWO") || text.contains("calm.moment"), name));
+        for (val file : List.of("timeline.json", "baseline.architecture.json", "three.architecture.json")) {
+            tool.accept(out.resolve(file));
+        }
+
+        // the record that no plateau has is still refused when it is broken, or cannot be read at all
+        val element = workspace.resolveSibling("manifests/application/shop.yaml");
+        val refused = dir.resolve("removed/refused");
+        for (val broken : List.of("{\"moment\":{\"position\":\"second\"}}", "{\"moment\"")) {
+            editContent(element, content -> ((ObjectNode) content.get("tags")).put("calm.moment.two", broken));
+            val refusal = CliHarness.run(
+                factory,
+                errorOutput,
+                "-w",
+                workspace.toString(),
+                "export",
+                "calm",
+                "-o",
+                refused.toString()
+            );
+            assertEquals(1, refusal.exit(), refusal.err());
+            assertTrue(
+                refusal.err().startsWith("error: the tag `calm.moment.two` of application `shop` cannot be read back"),
+                refusal.err()
+            );
+            assertFalse(Files.exists(refused), "nothing is written");
+        }
+
+        // given another id, a plateau is an added one; `current-moment`, which names another moment, stays
+        for (val moment : List.of("one", "two", "three")) {
+            write("renamed/in/" + moment + ".json", SHOP);
+        }
+        val chain = (ObjectNode) json(timeline("one", "two", "three"));
+        chain.put("current-moment", "one");
+        val renamed = imported(write("renamed/in/timeline.json", chain.toString()), "renamed/workspace");
+        editContent(renamed.resolveSibling("manifests/plateaus/two.yaml"), content -> content.put("id", "next"));
+        editContent(renamed.resolveSibling("manifests/plateaus/three.yaml"), content ->
+            content.put("override", "next")
+        );
+        val ofRenamed = dir.resolve("renamed/out");
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 1
+            warning: no description: plateau `next`
+            warning: the moment `two` is left out of CALM: there is no plateau `two`
+            warning: the moments now name their predecessors
+            """,
+            run("-w", renamed.toString(), "export", "calm", "-o", ofRenamed.toString()).err()
+        );
+        assertEquals(
+            List.of("one<", "three<next", "next<one"),
+            momentsAndPredecessors(ofRenamed.resolve("timeline.json"))
+        );
+        assertEquals(
+            "one",
+            json(read(ofRenamed.resolve("timeline.json")))
+                .path("current-moment")
+                .asText()
+        );
+        files(ofRenamed).forEach((name, text) -> assertFalse(text.contains("calm.moment"), name));
+        tool.accept(ofRenamed.resolve("timeline.json"));
+
+        // without `three`, the dates that the import found out of order are put in order
+        for (val moment : List.of("one", "two", "three")) {
+            write("fewer/in/" + moment + ".json", SHOP);
+        }
+        val unsorted = dated(timeline("one", "two", "three"), "2027-01-01", "2026-01-01");
+        val fewer = imported(write("fewer/in/timeline.json", unsorted), "fewer/workspace");
+        Files.delete(fewer.resolveSibling("manifests/plateaus/three.yaml"));
+        val ofFewer = dir.resolve("fewer/out");
+        assertEquals(
+            """
+            warning: the dated moments are written in the order of their dates
+            warning: the moment `three` is left out of CALM: there is no plateau `three`
+            warning: the moments now name their predecessors
+            """,
+            run("-w", fewer.toString(), "export", "calm", "-o", ofFewer.toString()).err()
+        );
+        assertEquals(List.of("two<one", "one<"), momentsAndPredecessors(ofFewer.resolve("timeline.json")));
+        tool.accept(ofFewer.resolve("timeline.json"));
+
+        // no plateau is left: no timeline, and the architecture is that of `baseline`, with what named nothing in it
+        val first = (ObjectNode) json(SHOP);
+        first.set("adrs", json("[\"docs/adr/0001.md\"]"));
+        first.set(
+            "flows",
+            json("[{\"unique-id\": \"order\", \"transitions\": [{\"relationship-unique-id\": \"x\"}]}]")
+        );
+        for (val moment : List.of("one", "two", "three")) {
+            write("flat/in/" + moment + ".json", first.toString());
+        }
+        val road = (ObjectNode) json(timeline("one", "two", "three"));
+        road.put("current-moment", "two").put("title", "Road").set("metadata", json("{\"owner\": \"team/a\"}"));
+        val flat = imported(write("flat/in/timeline.json", road.toString()), "flat/workspace");
+        for (val plateau : List.of("baseline", "two", "three")) {
+            Files.delete(flat.resolveSibling("manifests/plateaus/" + plateau + ".yaml"));
+        }
+        val ofFlat = dir.resolve("flat/out");
+        assertEquals(
+            """
+            warning: `current-moment` is left out of CALM: the moment `two` is not written
+            warning: the moment `one` is left out of CALM: there is no plateau `baseline`
+            warning: the moment `three` is left out of CALM: there is no plateau `three`
+            warning: the moment `two` is left out of CALM: there is no plateau `two`
+            warning: the values of the timeline are left out of CALM, as there is no plateau: `metadata`, `title`
+            """,
+            run("-w", flat.toString(), "export", "calm", "-o", ofFlat.toString()).err()
+        );
+        assertEquals(List.of(RECORD, "architecture.json"), files(ofFlat).keySet().stream().sorted().toList());
+        assertSaysTheSame(first.toString(), read(ofFlat.resolve("architecture.json")));
+    }
+
+    /** Changes the content of a manifest. */
+    @SneakyThrows
+    private static void editContent(Path manifest, Consumer<ObjectNode> change) {
+        val yaml = new YAMLMapper();
+        val tree = yaml.readTree(read(manifest));
+        change.accept((ObjectNode) tree.get("content"));
+        Files.writeString(manifest, yaml.writeValueAsString(tree));
+    }
+
+    /** A timeline of {@link #timeline} whose first moments have these dates, in turn. */
+    private static String dated(String timeline, String... dates) {
+        val document = (ObjectNode) json(timeline);
+        for (var i = 0; i < dates.length; i++) {
+            ((ObjectNode) document.get("moments").get(i)).put("valid-from", dates[i]);
+        }
+        return document.toString();
+    }
+
+    /** Gives a plateau of an imported workspace this horizon. */
+    private static void date(Path workspace, String plateau, String horizon) {
+        editContent(workspace.resolveSibling("manifests/plateaus/" + plateau + ".yaml"), content ->
+            content.put("horizon", horizon)
+        );
+    }
+
+    /** Each moment of a timeline as its {@code unique-id}, a {@code <} and its predecessor, if it names one. */
+    private static List<String> momentsAndPredecessors(Path timeline) {
+        return StreamSupport.stream(json(read(timeline)).get("moments").spliterator(), false)
+            .map(moment -> moment.get("unique-id").asText() + "<" + moment.path("predecessor").asText())
+            .toList();
+    }
+
     /** No architecture of an export holds a {@code replaces}. */
     private static void assertWritesNoReplaces(Path out) {
         files(out).forEach((name, text) -> assertFalse(text.contains("\"replaces\""), name));
@@ -1874,11 +2577,7 @@ class CalmImportRoundTripTest {
                 ).formatted(parts[0], predecessor);
             })
             .collect(
-                Collectors.joining(
-                    ", ",
-                    "{\"$schema\": \"" + CalmMapper.TIMELINE_SCHEMA + "\", \"moments\": [",
-                    "]}"
-                )
+                Collectors.joining(", ", "{\"$schema\": \"" + CalmMapper.TIMELINE_SCHEMA + "\", \"moments\": [", "]}")
             );
     }
 
@@ -1891,8 +2590,10 @@ class CalmImportRoundTripTest {
             .map(node -> {
                 val parts = node.split(":");
                 val type = parts.length > 1 ? parts[1] : "system";
-                return "{\"unique-id\": \"%1$s\", \"node-type\": \"%2$s\", \"name\": \"%1$s\", \"description\": \"%1$s\"}"
-                    .formatted(parts[0], type);
+                return "{\"unique-id\": \"%1$s\", \"node-type\": \"%2$s\", \"name\": \"%1$s\", \"description\": \"%1$s\"}".formatted(
+                    parts[0],
+                    type
+                );
             })
             .collect(Collectors.joining(", "));
         return "{\"$schema\": \"%s\", \"nodes\": [%s], \"relationships\": [%s]}".formatted(
@@ -1996,6 +2697,23 @@ class CalmImportRoundTripTest {
 
     private void export(Path workspace, Path folder) {
         run("-w", workspace.toString(), "export", "calm", "-o", folder.toString());
+    }
+
+    /**
+     * Adds to an imported workspace a plateau that overrides another and removes these elements of the application layer.
+     */
+    private void addPlateau(Path workspace, String id, String override, String... removed) {
+        val patches = Stream.of(removed)
+            .map(reference -> "    - operator: REMOVE\n      target: " + reference + "\n")
+            .collect(Collectors.joining());
+        write(
+            dir.relativize(workspace.resolveSibling("manifests/plateaus/" + id + ".yaml")).toString(),
+            "header:\n  kind: archicode.morin.io/plateau\n  version: \"1\"\ncontent:\n  id: %s\n  override: %s\n%s".formatted(
+                id,
+                override,
+                patches.isEmpty() ? "" : "  patches:\n" + patches
+            )
+        );
     }
 
     /** Removes elements of an imported workspace, each as its layer and reference, and exports into the same folder. */

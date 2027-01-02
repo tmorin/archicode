@@ -1,8 +1,10 @@
 package io.morin.archicode.export;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.Utilities;
 import io.morin.archicode.Warnings;
+import io.morin.archicode.resource.plateau.Plateau;
 import io.morin.archicode.workspace.DanglingReferences;
 import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.Removal;
@@ -36,7 +38,10 @@ import lombok.val;
  * file of any. It writes over the files of an earlier export and over no other: for an imported workspace, over those
  * that an export of this same workspace recorded ({@link CalmExportRecord}). A workspace with plateaus gets an
  * architecture for each and, written after them, their timeline: for a workspace imported from a timeline, with what its
- * tags keep of each moment ({@link CalmMoments}). No file is deleted.
+ * tags keep of each moment, and a moment whose plateau is gone is told. Once the element that keeps the moments is gone,
+ * that is told, and the timeline is that of a workspace that no import wrote. In an imported workspace, each architecture
+ * takes what was kept for the whole architecture of its plateau or of one under it ({@link CalmMoments}). No file is
+ * deleted.
  */
 @ApplicationScoped
 @RequiredArgsConstructor
@@ -81,9 +86,12 @@ public class CalmExportService {
         // a workspace with `calm.` tags is an imported one, and its tags hold the id the import drew
         var isImported = false;
         val workspaceIds = new HashSet<String>();
-        // imported from a timeline: the tags of moments to read, and what `baseline`, loaded first, keeps of each
+        // imported from a timeline: the tags of moments to read
         Set<String> momentTags = Set.of();
-        CalmMoments moments = null;
+        // every plateau is loaded before any is overlaid: once `baseline` has lost what is kept for them, a later one alone
+        // may still say that it was there
+        val architectures = new ArrayList<ObjectNode>();
+        val loads = new ArrayList<CalmOverlay.Kept>();
         for (val plateau : plateaus) {
             // the folder of --output is not handed to the load: a manifest below it must not be left out of the documents
             val workspace = workspaceFactory.create(workspacePath, null, plateau);
@@ -94,19 +102,32 @@ public class CalmExportService {
             // a plateau reads the views folder as views-<plateau>: the path of the settings is what is before that
             val path = workspace.getSettings().getViews().getPath();
             views = plateau == null ? path : path.substring(0, path.length() - plateau.length() - 1);
-            val isFirst = texts.isEmpty();
-            if (isFirst) {
+            // `baseline` is loaded first
+            if (loads.isEmpty()) {
                 momentTags = CalmMoments.tags(workspace, tree);
             }
             val kept = new CalmOverlay.Kept(momentTags);
-            var architecture = calmMapper.toTree(workspace, findings, kept);
-            if (isFirst && !momentTags.isEmpty()) {
-                moments = CalmMoments.read(kept, tree.ids());
+            architectures.add(calmMapper.toTree(workspace, findings, kept));
+            loads.add(kept);
+        }
+        // imported with plateaus, or from a timeline: what is kept for them, or has been lost
+        CalmMoments moments = null;
+        if (loads.stream().anyMatch(kept -> !kept.isEmpty())) {
+            val read = CalmMoments.read(loads, tree);
+            // with no plateau, only a timeline has something to say of its moments: what was kept, or that it is gone
+            if (tree.isLayered() || !momentTags.isEmpty() || read.isGone()) {
+                moments = read;
             }
-            // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it. One imported from a
-            // timeline is, even for a plateau with no element
-            if (moments != null || !kept.isEmpty()) {
-                val moment = moments == null ? null : moments.moment(plateau);
+        }
+        for (var i = 0; i < plateaus.size(); i++) {
+            val plateau = plateaus.get(i);
+            val kept = loads.get(i);
+            var architecture = architectures.get(i);
+            // with no plateau, the one load is that of `baseline`
+            val moment = moments == null ? null : moments.moment(plateau == null ? Plateau.BASELINE : plateau);
+            // only a workspace with `calm.` tags is overlaid: any other is written as the model gives it. A plateau for which
+            // a record is kept is, even with no element that has such a tag
+            if (moment != null || !kept.isEmpty()) {
                 architecture = CalmOverlay.apply(architecture, kept, moment, findings.notPutBack());
                 isImported = true;
                 workspaceIds.addAll(kept.workspaces());
@@ -116,14 +137,17 @@ public class CalmExportService {
         // last, so that it is written after every architecture it names
         if (tree.isLayered()) {
             val timeline =
-                moments != null && moments.covers(tree.nodes())
-                    ? moments.timeline(tree.nodes(), findings)
+                moments != null && moments.isOfATimeline()
+                    ? moments.timeline(tree.nodes(), calmMapper, findings)
                     : calmMapper.toTimeline(tree.nodes(), findings);
             texts.put(CalmMapper.TIMELINE_FILE, calmMapper.toText(timeline));
+        } else if (moments != null) {
+            moments.tellNoTimeline(findings.notPutBack());
         }
         if (moments != null) {
+            moments.tellGone(findings.notPutBack());
             // the loads told these horizons, which say what the imported timeline said
-            moments.horizonsAsImported(tree).forEach(warnings::withdraw);
+            moments.horizonsAsImported().forEach(warnings::withdraw);
         }
         findings.leftOut().put("views", viewIds.size());
         findings.leftOut().put("stories", storyIds.size());

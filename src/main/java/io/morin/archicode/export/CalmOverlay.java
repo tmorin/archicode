@@ -42,8 +42,10 @@ import lombok.val;
  * written, is told: the values of the whole document, and each relationship that tags kept. What names a removed thing is
  * then taken out and told ({@link CalmNames}).
  * <p>
- * In a workspace imported from a timeline, each plateau is overlaid with the record of its moment ({@link CalmMoments}),
- * whether or not the elements that hold the record are in it.
+ * In an imported workspace with plateaus, or one imported from a timeline that has none left, each is overlaid with its
+ * record, or with that of the nearest plateau under it ({@link CalmMoments}), whether or not the elements that hold the
+ * record are in it. Once the records of a timeline are gone, each is overlaid with the parts of {@code calm.imported}
+ * alone, and the export tells the loss of the values of the whole document with that of the moments.
  * <p>
  * No two nodes, and no two relationships, are written with one {@code unique-id}: when the tags of several give the same one,
  * as after a copy, one keeps it, the same on every run, and the others are written under another, which is told.
@@ -106,10 +108,12 @@ final class CalmOverlay {
     );
 
     /**
-     * What the workspace keeps for the moment of a plateau of a timeline, wherever the elements that hold it are.
+     * What an imported workspace keeps for a plateau, wherever the elements that hold it are: that of the nearest plateau at
+     * or under it that has a record.
      *
-     * @param record   what its tag {@code calm.moment.<plateau>} holds
-     * @param imported the parts of the {@code calm.imported} tags that are of this plateau
+     * @param record   what the tag {@code calm.moment.<plateau>} of that plateau holds; null for a timeline whose records
+     *                 are gone
+     * @param imported the parts of the {@code calm.imported} tags that are of that plateau
      */
     record Moment(JsonNode record, List<JsonNode> imported) {}
 
@@ -229,8 +233,8 @@ final class CalmOverlay {
     /**
      * @param architecture the architecture built from the model, which is not changed
      * @param kept         the tags that the mapper collected with it
-     * @param moment       what is kept for the moment of this architecture, in place of what the elements that are in it
-     *                     say of the whole document and of the import; null for a workspace or a plateau with none
+     * @param moment       what is kept for the plateau of this architecture, in place of what the elements that are in it
+     *                     say of the whole document and of the import; null when no record is kept, or for an architecture with no plateau
      * @param notPutBack   receives a sentence for each thing that the import kept and that cannot be put back
      * @return the architecture with what the tags keep
      * @throws ArchiCodeException when a tag cannot be read back, with its name and what holds it
@@ -283,7 +287,7 @@ final class CalmOverlay {
         }
         if (moment != null) {
             imports.addAll(moment.imported());
-            documents.add(moment.record());
+            Optional.ofNullable(moment.record()).ifPresent(documents::add);
         }
         imports.forEach(imported -> {
             documentNames.addAll(texts(imported.path("document")));
@@ -337,7 +341,7 @@ final class CalmOverlay {
             node.put(UNIQUE_ID, id(id));
         }
         // those of an architecture with no node, which no element of it can keep
-        if (moment != null) {
+        if (moment != null && moment.record() != null) {
             entries(moment.record().path("unheld")).forEach(unheld ->
                 keptByTags(unheld.<ObjectNode>deepCopy(), "moment")
             );
@@ -362,7 +366,8 @@ final class CalmOverlay {
             if (neverThere.contains(RELATIONSHIPS)) {
                 absentKeys.add(RELATIONSHIPS);
             }
-            if (!documentNames.isEmpty()) {
+            // a moment with no record is of a timeline whose records are gone: one line of the export tells them all
+            if (moment == null && !documentNames.isEmpty()) {
                 notPutBack.add(
                     "the values of the whole document are gone with the element that held them: " + told(documentNames)
                 );
@@ -644,7 +649,7 @@ final class CalmOverlay {
     }
 
     /** The identifier, or the first of its numbered ones that is not taken; it is then taken. */
-    private static String free(String identifier, Set<String> taken) {
+    static String free(String identifier, Set<String> taken) {
         var free = identifier;
         for (var number = 2; !taken.add(free); number++) {
             free = identifier + "-" + number;
@@ -865,8 +870,10 @@ final class CalmOverlay {
     private static boolean isRecord(JsonNode value) {
         val timeline = value.path("timeline");
         val moment = value.path("moment");
+        val unsorted = value.path("unsorted");
         return (
             isBaseline(value) &&
+            (unsorted.isMissingNode() || (unsorted.isObject() && entries(unsorted).allMatch(JsonNode::isTextual))) &&
             (!value.has("unheld") || isRelationships(value.get("unheld"))) &&
             (timeline.isMissingNode() || (timeline.isObject() && !timeline.has("moments"))) &&
             (moment.isMissingNode() || isOfMoment(moment))

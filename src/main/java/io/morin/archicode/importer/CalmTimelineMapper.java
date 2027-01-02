@@ -153,16 +153,16 @@ final class CalmTimelineMapper {
             )
             .toList();
 
+        val unsorted = unsorted(moments, plateaus);
         val records = new LinkedHashMap<String, String>();
         val imported = JSON.objectNode();
         val ofMoments = JSON.objectNode();
         for (var i = 0; i < placed.size(); i++) {
             val moment = placed.get(i).moment();
             val plateau = plateaus.get(moment.position());
-            val own = CalmImportMapper.imported(placed.get(i).model(), drafted.get(i));
-            if (!own.isEmpty()) {
-                ofMoments.set(plateau, own);
-            }
+            // an entry for every plateau, even with nothing to keep: once the records are gone, it is what says that
+            // there were moments
+            ofMoments.set(plateau, CalmImportMapper.imported(placed.get(i).model(), drafted.get(i)));
             val kept = drafted.get(i).baseline();
             if (kept.path("document").isEmpty()) {
                 kept.remove("document");
@@ -179,12 +179,13 @@ final class CalmTimelineMapper {
                 if (!rest.isEmpty()) {
                     kept.set("timeline", rest);
                 }
+                if (!unsorted.isEmpty()) {
+                    kept.set("unsorted", unsorted);
+                }
             }
             records.put(CalmTags.moment(plateau), CalmTags.value(kept));
         }
-        if (!ofMoments.isEmpty()) {
-            imported.set("moments", ofMoments);
-        }
+        imported.set("moments", ofMoments);
 
         val keeper = placed.get(0).model().nodes().keySet().iterator().next();
         val manifests = new ArrayList<Planned>();
@@ -470,6 +471,28 @@ final class CalmTimelineMapper {
             plateaus.put(inArray.get(i).position(), ids.get(i));
         }
         return plateaus;
+    }
+
+    /**
+     * By plateau, the date of each dated moment when the array does not list them in the order of their dates, so that an
+     * export can give that order back; else nothing.
+     */
+    private static ObjectNode unsorted(List<Moment> moments, Map<Integer, String> plateaus) {
+        val dated = moments
+            .stream()
+            .sorted(Comparator.comparingInt(Moment::position))
+            .filter(moment -> CalmMapper.isDate(moment.value().path(VALID_FROM).textValue()))
+            .toList();
+        val dates = dated
+            .stream()
+            .map(moment -> moment.value().path(VALID_FROM).textValue())
+            .toList();
+        val unsorted = JSON.objectNode();
+        // `yyyy-mm-dd` sorts as the date does
+        if (!dates.equals(dates.stream().sorted().toList())) {
+            dated.forEach(moment -> unsorted.set(plateaus.get(moment.position()), moment.value().get(VALID_FROM)));
+        }
+        return unsorted;
     }
 
     /**

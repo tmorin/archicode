@@ -931,6 +931,7 @@ class CalmImportTest {
             json(
                 """
                 { "moments": {
+                    "baseline": {},
                     "second_step": { "document": ["members"], "tagged": ["also"] },
                     "baseline_2": { "document": ["members"] },
                     "plateau_4": { "document": ["members"], "tagged": ["also"] } } }

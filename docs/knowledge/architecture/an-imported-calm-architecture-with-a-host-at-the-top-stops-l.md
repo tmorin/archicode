@@ -6,8 +6,8 @@ generated:
   by: runizer/0.6.0
   at: 2027-01-01T23:49:14.619Z
 verified:
-  - by: process:20270101-an-architect-opens-in-2a2e-L102
-    at: 2027-01-02T03:39:47.785Z
+  - by: process:20270101-an-architect-opens-in-2a2e-L124
+    at: 2027-01-02T08:31:20.844Z
 sources:
   - resource: repo:src/main/java/io/morin/archicode/importer/CalmPlacement.java
     x-runizer-quote: 'return place.holder == null && !place.host ? "environment" : "node";'

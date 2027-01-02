@@ -515,57 +515,75 @@ public class CalmMapper {
     }
 
     /**
-     * The moments are in the order of the plateaus received, except that the official tool refuses a {@code valid-from}
-     * earlier than one listed before it, whatever the predecessors say: the dated plateaus, in the order of their dates,
-     * take in turn the places that dated plateaus hold. The tree is in the predecessors, so a moment may come before its
-     * predecessor.
+     * The moments are in the order of the plateaus received, with the dated ones {@link #inDateOrder}. The tree is in the
+     * predecessors, so a moment may come before its predecessor.
      *
      * @param plateaus the plateaus of the workspace, in the order of {@code plateau list}
      * @param findings receives what there is to tell about the plateaus, in the order received
      * @return the timeline, whose details are beside it under the names of {@link #architectureFile}
      */
     ObjectNode toTimeline(@NonNull List<PlateauTree.Node> plateaus, @NonNull Findings findings) {
-        for (val plateau : plateaus) {
-            findings.undescribedPlateaus().add(plateau.id());
-            findings.noteIfEmpty(plateau.name(), plateau.id(), "name");
-            findings.noteIfEmpty(plateau.horizon(), plateau.id(), "horizon");
-            if (written(plateau.horizon()).isPresent() && !isDate(plateau.horizon())) {
-                findings.undatedPlateaus().add(plateau.id());
-            }
-        }
+        // all of them first, so that what there is to tell is in the order received
+        val built = new HashMap<String, ObjectNode>();
+        plateaus.forEach(plateau -> built.put(plateau.id(), toMoment(plateau, findings)));
 
+        val timeline = json.createObjectNode();
+        timeline.put("$schema", TIMELINE_SCHEMA);
+        val moments = timeline.putArray("moments");
+        inDateOrder(plateaus).forEach(plateau -> moments.add(built.get(plateau.id())));
+        return timeline;
+    }
+
+    /**
+     * The official tool refuses a {@code valid-from} earlier than one listed before it, whatever the predecessors say.
+     *
+     * @param plateaus plateaus, in the order their moments would have with no date
+     * @return the same, where the dated plateaus, in the order of their dates, take in turn the places that dated plateaus
+     *     hold
+     */
+    static List<PlateauTree.Node> inDateOrder(@NonNull List<PlateauTree.Node> plateaus) {
         // the sort is stable: equal dates stay in the order received; `yyyy-mm-dd` sorts as the date does
         val dated = plateaus
             .stream()
             .filter(plateau -> isDate(plateau.horizon()))
             .sorted(Comparator.comparing(PlateauTree.Node::horizon))
             .iterator();
+        return plateaus
+            .stream()
+            .map(place -> isDate(place.horizon()) ? dated.next() : place)
+            .toList();
+    }
 
-        val timeline = json.createObjectNode();
-        timeline.put("$schema", TIMELINE_SCHEMA);
-        val moments = timeline.putArray("moments");
-        for (val place : plateaus) {
-            val plateau = isDate(place.horizon()) ? dated.next() : place;
-            val name = written(plateau.name()).orElseGet(plateau::id);
-            val moment = moments
-                .addObject()
-                .put("unique-id", plateau.id())
-                .put("node-type", "moment")
-                .put("name", name)
-                .put("description", name);
-            moment.putObject("details").put("detailed-architecture", architectureFile(plateau.id()));
-            if (plateau.parent() != null) {
-                moment.put("predecessor", plateau.parent());
-            }
-            written(plateau.horizon()).ifPresent(horizon -> {
-                if (isDate(horizon)) {
-                    moment.put("valid-from", horizon);
-                } else {
-                    moment.putObject("metadata").put("horizon", horizon);
-                }
-            });
+    /**
+     * @param plateau  a plateau of the workspace
+     * @param findings receives what there is to tell about it
+     * @return the moment that the plateau gives on its own: nothing of an import is in it
+     */
+    ObjectNode toMoment(@NonNull PlateauTree.Node plateau, @NonNull Findings findings) {
+        findings.undescribedPlateaus().add(plateau.id());
+        findings.noteIfEmpty(plateau.name(), plateau.id(), "name");
+        findings.noteIfEmpty(plateau.horizon(), plateau.id(), "horizon");
+
+        val name = written(plateau.name()).orElseGet(plateau::id);
+        val moment = json
+            .createObjectNode()
+            .put("unique-id", plateau.id())
+            .put("node-type", "moment")
+            .put("name", name)
+            .put("description", name);
+        moment.putObject("details").put("detailed-architecture", architectureFile(plateau.id()));
+        if (plateau.parent() != null) {
+            moment.put("predecessor", plateau.parent());
         }
-        return timeline;
+        written(plateau.horizon()).ifPresent(horizon -> {
+            if (isDate(horizon)) {
+                moment.put("valid-from", horizon);
+            } else {
+                findings.undatedPlateaus().add(plateau.id());
+                moment.putObject("metadata").put("horizon", horizon);
+            }
+        });
+        return moment;
     }
 
     /** A day that exists, written {@code yyyy-mm-dd}: a year, a month, a quarter or a half is not a date. */
