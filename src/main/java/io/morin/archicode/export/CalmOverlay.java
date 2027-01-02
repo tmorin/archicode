@@ -299,7 +299,7 @@ final class CalmOverlay {
             document
                 .path("document")
                 .properties()
-                .forEach(key -> architecture.set(key.getKey(), key.getValue()));
+                .forEach(key -> architecture.set(key.getKey(), key.getValue().deepCopy()));
             entries(document.path("absent")).forEach(key -> absentKeys.add(key.textValue()));
             document
                 .path("members")

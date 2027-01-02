@@ -918,6 +918,21 @@ class CalmImportRoundTripTest {
         val earlier = roundTrip("flow", start);
         assertEquals("", earlier.warnings());
 
+        // what a plateau leaves out of a flow stays in the one beside it
+        val beside = imported(write("beside.architecture.json", start), "beside");
+        addPlateau(beside, "a-without-web", "baseline", "web");
+        addPlateau(beside, "b-same", "baseline");
+        export(beside, dir.resolve("beside/out"));
+        val flows = new ArrayList<Integer>();
+        for (val plateau : List.of("baseline", "a-without-web", "b-same")) {
+            flows.add(
+                json(read(dir.resolve("beside/out/" + plateau + ".architecture.json")))
+                    .at("/flows/0/transitions")
+                    .size()
+            );
+        }
+        assertEquals(List.of(2, 1, 2), flows);
+
         edit(earlier, "application/web", content -> content.remove("relationships"));
         assertEquals(
             "warning: the relationship `web-to-api` is left out of a transition of the flow `order`: " +
