@@ -3,6 +3,7 @@ package io.morin.archicode.cli;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -377,7 +378,8 @@ class CalmExportTest {
             if (mapping != null) {
                 arguments.addAll(List.of("-u", mapping.toString()));
             }
-            run(arguments.toArray(String[]::new));
+            val said = judge(Path.of(""), arguments);
+            assertEquals(0, said.required("exit").asInt(), said.required("output").asText());
         }
 
         /**
@@ -393,23 +395,18 @@ class CalmExportTest {
             assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
             Files.deleteIfExists(report);
             val kind = document.getFileName().toString().endsWith("timeline.json") ? "--timeline" : "-a";
-            val process = new ProcessBuilder(
-                "node",
-                index.toAbsolutePath().toString(),
-                "validate",
-                kind,
-                document.toAbsolutePath().toString(),
-                "-f",
-                "json",
-                "-o",
-                report.toAbsolutePath().toString()
-            )
-                .directory(folder.toFile())
-                .redirectErrorStream(true)
-                .start();
-            // the output is read so that the tool is not held by a full pipe
-            process.getInputStream().readAllBytes();
-            process.waitFor();
+            judge(
+                folder,
+                List.of(
+                    "validate",
+                    kind,
+                    document.toAbsolutePath().toString(),
+                    "-f",
+                    "json",
+                    "-o",
+                    report.toAbsolutePath().toString()
+                )
+            );
             if (!Files.exists(report)) {
                 return Optional.empty();
             }
@@ -437,6 +434,30 @@ class CalmExportTest {
         /** Writes the documentation site of an architecture in a folder; fails, with the output of the tool, if it cannot. */
         void docify(Path architecture, Path site) {
             run("docify", "-a", architecture.toString(), "-o", site.toString());
+        }
+
+        /** The process that judges for all the tests: it ends with them, when what it reads is closed. */
+        private static Process judge;
+
+        @SneakyThrows
+        private JsonNode judge(Path folder, List<String> arguments) {
+            val mapper = new ObjectMapper();
+            synchronized (CalmTool.class) {
+                if (judge == null) {
+                    judge = new ProcessBuilder("node", "src/test/resources/calm/judge.mjs", index.toString())
+                        .redirectError(ProcessBuilder.Redirect.INHERIT)
+                        .start();
+                }
+                val question = judge.outputWriter(StandardCharsets.UTF_8);
+                question.write(
+                    mapper.writeValueAsString(Map.of("cwd", folder.toAbsolutePath().toString(), "args", arguments))
+                );
+                question.newLine();
+                question.flush();
+                val answer = judge.inputReader(StandardCharsets.UTF_8).readLine();
+                assertNotNull(answer, "the official CALM tool stopped while it judged: " + arguments);
+                return mapper.readTree(answer);
+            }
         }
 
         @SneakyThrows
