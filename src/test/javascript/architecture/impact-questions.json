@@ -75,7 +75,8 @@
         "archicode.contracts.couplings.manifest_schema",
         "archicode.commandline.commands",
         "archicode.commandline.importer",
-        "archicode.commandline.workspace"
+        "archicode.commandline.workspace",
+        "archicode.commandline.export"
       ]
     },
     {

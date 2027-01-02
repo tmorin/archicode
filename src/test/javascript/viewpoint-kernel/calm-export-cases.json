@@ -1,0 +1,38 @@
+{
+  "comment": "The export of the workspace as CALM that the served editor asks of `editor serve`: the request the page sends, then cases that each hold the files of a small workspace, written in an empty served folder, and the exact status and body of the answer. `folder` is where the files went, relative to the served folder, with `/`; the sentences are those of the command line without `warning: ` or `error: `, in its order. EditorHttpServerTest.java (the server) and calm-export-button.test.js (the page) read this file.",
+  "request": {
+    "method": "POST",
+    "path": "/api/fs/export-calm"
+  },
+  "cases": [
+    {
+      "id": "C01",
+      "what": "written, with what CALM leaves out or weakens",
+      "files": {
+        ".archicode.yaml": "application:\n  elements:\n    - { kind: system, id: shop, name: Shop, qualifiers: [https], relationships: [{ destination: bank }] }\n    - { kind: system, id: bank, name: Bank, description: Pays }\n"
+      },
+      "status": 200,
+      "body": {
+        "folder": "views-calm",
+        "warnings": [
+          "elements with no description, the name is written in its place: 1",
+          "no description: application `shop`",
+          "`qualifiers` kept only as metadata in CALM: 1"
+        ]
+      }
+    },
+    {
+      "id": "C02",
+      "what": "refused: with no plateau, a `uses` that leads nowhere stops the export and nothing is written",
+      "files": {
+        ".archicode.yaml": "settings: {}\n",
+        "manifests/prod.yaml": "header: { kind: \"archicode.morin.io/environment\", version: \"1\" }\ncontent: { id: prod, uses: [gone] }\n"
+      },
+      "status": 422,
+      "body": {
+        "warnings": [],
+        "errors": ["`prod` uses `gone`, which does not exist, in `manifests/prod.yaml` at `uses[0]`"]
+      }
+    }
+  ]
+}

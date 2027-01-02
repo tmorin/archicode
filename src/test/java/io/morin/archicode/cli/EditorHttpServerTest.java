@@ -5,7 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.EditorFiles;
+import io.morin.archicode.TestFolders;
+import io.morin.archicode.Warnings;
+import io.morin.archicode.export.CalmExportService;
+import io.quarkus.test.junit.QuarkusMock;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
 import java.io.ByteArrayInputStream;
@@ -19,9 +25,12 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import lombok.SneakyThrows;
 import lombok.val;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
@@ -29,6 +38,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import picocli.CommandLine;
 
 /**
  * Exercises {@link EditorHttpServer} over real HTTP against a temporary workspace: it serves the editor with its
@@ -42,6 +53,15 @@ class EditorHttpServerTest {
 
     @ConfigProperty(name = "quarkus.application.version", defaultValue = "dev")
     String version;
+
+    @Inject
+    CommandLine.IFactory factory;
+
+    @Inject
+    ErrorOutput errorOutput;
+
+    @Inject
+    Warnings warnings;
 
     EditorHttpServer.Running running;
     Path folder;
@@ -445,6 +465,337 @@ class EditorHttpServerTest {
             assertFalse(response.body().contains(folder.toString()), "no absolute path");
         } finally {
             locked.toFile().setReadable(true, false);
+        }
+    }
+
+    /** The request of the page and the answers to it, shared with the tests of the page. */
+    private static final Path CALM_CASES = Path.of("src/test/javascript/viewpoint-kernel/calm-export-cases.json");
+
+    /** One system with no description, which the export tells: the smallest workspace that loses something. */
+    private static final Map<String, String> WITH_A_LOSS = Map.of(
+        ".archicode.yaml",
+        "application:\n  elements:\n    - { kind: system, id: shop }\n"
+    );
+
+    /** Two plateaus whose dates run against their tree: the load says it, before the export says anything. */
+    private static final String PLATEAU_A = """
+    header: { kind: "archicode.morin.io/plateau", version: "1" }
+    content: { id: a, horizon: "2028-01-01" }
+    """;
+
+    private static final String PLATEAU_C = """
+    header: { kind: "archicode.morin.io/plateau", version: "1" }
+    content: { id: c, horizon: "2027-01-01", override: a }
+    """;
+
+    /** The served folder holds these files and nothing else: the export reads the disk when it is asked. */
+    @SneakyThrows
+    private void holds(Map<String, String> files) {
+        try (val paths = Files.walk(folder)) {
+            for (val path : paths.sorted(Comparator.reverseOrder()).toList()) {
+                if (!path.equals(folder)) Files.delete(path);
+            }
+        }
+        for (val file : files.entrySet()) {
+            val path = folder.resolve(file.getKey());
+            Files.createDirectories(path.getParent());
+            Files.writeString(path, file.getValue());
+        }
+    }
+
+    /** The export as the page of this server asks for it. */
+    private HttpResponse<String> exportCalm() {
+        return call("POST", "/api/fs/export-calm", null, running.token(), base());
+    }
+
+    @SneakyThrows
+    private static JsonNode json(String text) {
+        return new ObjectMapper().readTree(text);
+    }
+
+    /** Every file below a folder, by its path from there, with its bytes as text. */
+    @SneakyThrows
+    private static Map<String, String> files(Path root) {
+        try (val paths = Files.walk(root)) {
+            val files = new TreeMap<String, String>();
+            for (val path : paths.filter(Files::isRegularFile).toList()) {
+                files.put(root.relativize(path).toString(), Files.readString(path, StandardCharsets.ISO_8859_1));
+            }
+            return files;
+        }
+    }
+
+    private CliHarness.Result exportCalmByTheCommand(Path workspaceFolder) {
+        return CliHarness.run(
+            factory,
+            errorOutput,
+            "-w",
+            workspaceFolder.resolve(".archicode.yaml").toString(),
+            "export",
+            "calm"
+        );
+    }
+
+    @Test
+    void exportsCalmWithTheFilesAndWarningsOfTheCommand() {
+        holds(
+            Map.of(
+                ".archicode.yaml",
+                """
+                settings:
+                  views:
+                    path: drawings
+                application:
+                  elements:
+                    - { kind: system, id: shop, name: Shop, qualifiers: [https], relationships: [{ destination: bank }] }
+                    - { kind: system, id: bank, name: Bank, description: Pays }
+                views:
+                  - { id: all, viewpoint: overview, properties: { element: shop } }
+                """,
+                "manifests/a.yaml",
+                PLATEAU_A,
+                "manifests/c.yaml",
+                PLATEAU_C
+            )
+        );
+        val copy = folder.resolveSibling("copy");
+        TestFolders.copyTree(folder, copy);
+        val command = exportCalmByTheCommand(copy);
+        assertEquals(0, command.exit(), command.err());
+
+        val response = exportCalm();
+
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("drawings-calm", json(response.body()).get("folder").asText());
+        val sentences = new ArrayList<String>();
+        json(response.body())
+            .get("warnings")
+            .forEach(sentence -> sentences.add("warning: " + sentence.asText()));
+        assertEquals(command.err().lines().toList(), sentences);
+        assertTrue(sentences.get(0).startsWith("warning: the horizon "), "said by the load: " + sentences);
+        assertTrue(sentences.contains("warning: views left out of CALM: 1"), "said by the export: " + sentences);
+        assertEquals(files(copy), files(folder), "the same files, byte for byte");
+        assertTrue(Files.exists(folder.resolve("drawings-calm/c.architecture.json")));
+        assertTrue(Files.exists(folder.resolve("drawings-calm/timeline.json")));
+    }
+
+    @Test
+    void answersEachCalmExportWithItsOwnSentencesOnly() {
+        holds(WITH_A_LOSS);
+        warnings.warn("said before the request");
+        assertEquals(
+            json(
+                """
+                { "folder": "views-calm", "warnings": [
+                  "elements with no description, the name is written in its place: 1",
+                  "no description: application `shop`"
+                ] }
+                """
+            ),
+            json(exportCalm().body())
+        );
+
+        holds(
+            Map.of(
+                ".archicode.yaml",
+                "application:\n  elements:\n    - { kind: system, id: \"\" }\n",
+                "manifests/a.yaml",
+                PLATEAU_A,
+                "manifests/c.yaml",
+                PLATEAU_C
+            )
+        );
+        assertEquals(
+            json(
+                """
+                {
+                  "warnings": [
+                    "the horizon `2027-01-01` of the plateau `c` is earlier than the horizon `2028-01-01` of the plateau it overrides, `a`"
+                  ],
+                  "errors": ["an element of the application layer has an empty `id`: write one"]
+                }
+                """
+            ),
+            json(exportCalm().body())
+        );
+
+        holds(
+            Map.of(
+                ".archicode.yaml",
+                "application:\n  elements:\n    - { kind: system, id: shop, description: Sells }\n"
+            )
+        );
+        assertEquals(json("{ \"folder\": \"views-calm\", \"warnings\": [] }"), json(exportCalm().body()));
+    }
+
+    @Test
+    void refusesACalmExportWithTheErrorOfTheCommand() {
+        holds(
+            Map.of(
+                ".archicode.yaml",
+                "",
+                "manifests/prod.yaml",
+                """
+                header: { kind: "archicode.morin.io/environment", version: "1" }
+                content: { id: prod, uses: [gone], elements: [{ kind: node, id: vm, applications: [lost] }] }
+                """
+            )
+        );
+        val command = exportCalmByTheCommand(folder);
+        assertEquals(1, command.exit(), command.err());
+
+        val response = exportCalm();
+
+        assertEquals(422, response.statusCode(), response.body());
+        val errors = new ArrayList<String>();
+        json(response.body())
+            .get("errors")
+            .forEach(sentence -> errors.add("error: " + sentence.asText()));
+        assertEquals(2, errors.size(), "one for each line: " + errors);
+        assertEquals(command.err().lines().toList(), errors);
+        assertFalse(json(response.body()).has("folder"), response.body());
+        assertFalse(Files.exists(folder.resolve("views-calm")));
+    }
+
+    @Test
+    void namesAFailureOfTheCalmExportThatNobodyExpected() {
+        val broken = Mockito.mock(CalmExportService.class);
+        Mockito.when(broken.export(Mockito.any(), Mockito.isNull(), Mockito.any())).thenThrow(
+            new IllegalStateException("broken")
+        );
+        QuarkusMock.installMockForType(broken, CalmExportService.class);
+
+        val response = exportCalm();
+
+        assertEquals(422, response.statusCode(), response.body());
+        assertEquals(
+            json("{ \"warnings\": [], \"errors\": [\"unexpected java.lang.IllegalStateException: broken\"] }"),
+            json(response.body())
+        );
+    }
+
+    @Test
+    void refusesACalmExportNotAskedByThePageOfTheServer() {
+        holds(WITH_A_LOSS);
+        val route = "/api/fs/export-calm";
+        assertEquals(401, call("POST", route, null, null, base()).statusCode(), "no token");
+        assertEquals(401, call("POST", route, null, "wrong", base()).statusCode());
+        assertEquals(403, call("POST", route, null, running.token(), "https://evil.example").statusCode());
+        val read = call("GET", route, null, running.token(), base());
+        assertEquals(405, read.statusCode());
+        assertEquals("method not allowed", read.body());
+        assertFalse(Files.exists(folder.resolve("views-calm")), "nothing was written");
+        assertEquals(200, exportCalm().statusCode(), "the request of the page does export this workspace");
+    }
+
+    @Test
+    void writesNoCalmFileOutsideTheServedFolder() throws Exception {
+        holds(
+            Map.of(
+                ".archicode.yaml",
+                "settings:\n  views:\n    path: ../drawings\napplication:\n  elements:\n    - { kind: system, id: shop }\n"
+            )
+        );
+        // named from the folder of the workspace, so that the answer shows the way out
+        assertRefusedAsLeavingTheFolder("../drawings-calm/architecture.json");
+        assertFalse(Files.exists(folder.resolveSibling("drawings-calm")), "not even the folder");
+
+        holds(WITH_A_LOSS);
+        val link = folder.resolve("views-calm");
+        // the folder of the export is a link out, then a dangling one, out or in; then one of its files is a link out
+        Files.createSymbolicLink(link, outside);
+        assertRefusedAsLeavingTheFolder("views-calm/architecture.json");
+        Files.delete(link);
+        for (val target : new Path[] { outside.resolve("nowhere"), folder.resolve("nowhere") }) {
+            Files.createSymbolicLink(link, target);
+            assertCalmExportRefused("`views-calm/architecture.json` goes through a link that leads nowhere");
+            Files.delete(link);
+        }
+        Files.createDirectory(link);
+        Files.createSymbolicLink(link.resolve("architecture.json"), outside.resolve("secret.yaml"));
+        assertRefusedAsLeavingTheFolder("views-calm/architecture.json");
+
+        assertEquals(Map.of("secret.yaml", "secret: true\n"), files(outside));
+        assertFalse(Files.exists(outside.resolve("nowhere")));
+        assertFalse(Files.exists(folder.resolve("nowhere")));
+
+        // a link that stays inside the folder is written through, as the command does
+        holds(WITH_A_LOSS);
+        Files.createSymbolicLink(link, Files.createDirectory(folder.resolve("kept")));
+        val response = exportCalm();
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals("kept", json(response.body()).get("folder").asText());
+        assertTrue(Files.exists(folder.resolve("kept/architecture.json")));
+    }
+
+    @Test
+    @SneakyThrows
+    void writesACalmExportOverNoFileOfTheWorkspace() {
+        holds(WITH_A_LOSS);
+        val workspace = folder.resolve(".archicode.yaml");
+        val before = Files.readString(workspace);
+        Files.createSymbolicLink(
+            Files.createDirectory(folder.resolve("views-calm")).resolve("architecture.json"),
+            Path.of("../.archicode.yaml")
+        );
+
+        val response = exportCalm();
+
+        assertEquals(422, response.statusCode(), response.body());
+        assertEquals(
+            json(
+                """
+                { "warnings": [], "errors": [
+                  "`views-calm/architecture.json` is not a file of an earlier export, and would be written over: move it, or write in another folder"
+                ] }
+                """
+            ),
+            json(response.body())
+        );
+        assertEquals(before, Files.readString(workspace));
+    }
+
+    private void assertRefusedAsLeavingTheFolder(String file) {
+        assertCalmExportRefused("`" + file + "` would be written outside the served folder");
+    }
+
+    private void assertCalmExportRefused(String reason) {
+        val response = exportCalm();
+        assertEquals(422, response.statusCode(), response.body());
+        assertEquals(
+            json(
+                "{ \"warnings\": [], \"errors\": [\"" +
+                    reason +
+                    ": change `settings.views.path` or remove the link\"] }"
+            ),
+            json(response.body())
+        );
+    }
+
+    @Test
+    void answersACalmExportAsTheSharedCaseSays() throws Exception {
+        val shared = json(Files.readString(CALM_CASES));
+        val request = shared.get("request");
+        assertFalse(shared.get("cases").isEmpty());
+        for (val testCase : shared.get("cases")) {
+            val id = testCase.get("id").asText();
+            val files = new TreeMap<String, String>();
+            testCase
+                .get("files")
+                .properties()
+                .forEach(file -> files.put(file.getKey(), file.getValue().asText()));
+            holds(files);
+
+            val response = call(
+                request.get("method").asText(),
+                request.get("path").asText(),
+                null,
+                running.token(),
+                base()
+            );
+
+            assertEquals(testCase.get("status").asInt(), response.statusCode(), id + ": " + response.body());
+            assertEquals(testCase.get("body"), json(response.body()), id);
         }
     }
 

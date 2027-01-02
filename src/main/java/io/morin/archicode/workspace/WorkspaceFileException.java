@@ -80,7 +80,7 @@ public final class WorkspaceFileException extends ArchiCodeException {
     }
 
     /** What the file system said, without the path (which the sentence already has), in lower case: "permission denied". */
-    private static String reasonOf(IOException e) {
+    public static String reasonOf(IOException e) {
         var reason = e instanceof FileSystemException file && file.getReason() != null ? file.getReason() : null;
         // an AccessDeniedException built from a path alone has no reason, and its message is that path
         if (reason == null && e instanceof AccessDeniedException) {

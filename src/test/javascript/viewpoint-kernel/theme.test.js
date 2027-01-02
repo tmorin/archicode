@@ -165,6 +165,7 @@ test('the open code editors are rebuilt with the text they hold when the theme c
     destroy() {
       this.destroyed = true;
     }
+    static updateListener = { of: (listen) => ({ listen }) };
     static theme() {
       return { theme: true };
     }
@@ -193,6 +194,12 @@ test('the open code editors are rebuilt with the text they hold when the theme c
   sandbox.setThemeChoice('light');
   assert.equal(created.length, 2);
   assert.ok(!created[1].extensions.includes('dark-highlight'));
+
+  const { listen } = created[1].extensions.find((extension) => extension.listen);
+  listen({ docChanged: false }); // the cursor moves
+  assert.equal(run(sandbox, 'draftTyped'), false);
+  listen({ docChanged: true });
+  assert.equal(run(sandbox, 'draftTyped'), true, 'the editor made again still says that its text changed');
 });
 
 test('the Settings screen offers the choice in a section of its own, apart from the workspace settings', async () => {

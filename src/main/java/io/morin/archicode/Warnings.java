@@ -22,7 +22,8 @@ import lombok.val;
 @ApplicationScoped
 public class Warnings {
 
-    static final String PREFIX = "warning: ";
+    /** What each line of {@link #drain()} starts with: who shows the sentences in a place of its own takes it off. */
+    public static final String PREFIX = "warning: ";
 
     private final Set<String> pending = new LinkedHashSet<>();
 
@@ -52,6 +53,15 @@ public class Warnings {
      */
     public synchronized void warnAll(@NonNull List<String> sentences) {
         sentences.forEach(this::warn);
+    }
+
+    /**
+     * Forget a warning kept so far, for a command that knows that what it says is as it should be.
+     *
+     * @param sentence the sentence as it was given
+     */
+    public synchronized void withdraw(@NonNull String sentence) {
+        pending.remove(PREFIX + sentence);
     }
 
     /**

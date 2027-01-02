@@ -229,6 +229,9 @@ function handleAppClick(e) {
     case 'open-mistakes': // wave 015 (run 0097): the band's button; the lists of the band are `chooseOnBand`
       openAppDialog({ kind: 'mistakes' });
       break;
+    case 'export-calm':
+      exportCalmFromBar();
+      break;
     case 'set-changes-only': {
       // run 0040: the diagrams draw the changes with their context, or everything
       const only = target.getAttribute('data-value') === '1';

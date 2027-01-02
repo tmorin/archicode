@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
  * fails.
  */
 @QuarkusTest
-class ShippedFilesTest {
+public class ShippedFilesTest {
 
     private static final List<String> ROOTS = List.of("src/doc/examples", "src/test/resources");
     private static final Path EXCEPTIONS = Path.of("src/test/resources/shipped-files/exceptions.json");
@@ -59,7 +59,7 @@ class ShippedFilesTest {
      * plateau folder.
      */
     @SneakyThrows
-    static List<String> workspaceFilesUnderAnotherName() {
+    public static List<String> workspaceFilesUnderAnotherName() {
         val found = new ArrayList<String>();
         try (val files = Files.walk(Path.of("src/doc/examples"))) {
             files

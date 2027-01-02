@@ -646,7 +646,7 @@ public class KernelViewpointFactory implements ViewpointFactory {
             candidate.getDestination().equals(destination) &&
             RelationshipLabel.same(candidate.getLabel(), label) &&
             new HashSet<>(Optional.ofNullable(candidate.getQualifiers()).orElseGet(Set::of)).equals(qualifiers) &&
-            new HashMap<>(Optional.ofNullable(candidate.getTags()).orElseGet(Map::of)).equals(tags)
+            KernelGraph.texts(candidate.getTags()).equals(tags)
         );
     }
 

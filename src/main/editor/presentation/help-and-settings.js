@@ -220,6 +220,11 @@ function renderViewsLabelsEditorHtml(labels) {
   return html;
 }
 
+/** The text the JSON editor of a viewpoint opens with. */
+function viewPropertiesText(props) {
+  return JSON.stringify(props || {}, null, 2);
+}
+
 /**
  * One `views.properties[viewpoint]` JSON editor (form UX review follow-up):
  * the viewpoint's whole property object, edited as JSON — nested values
@@ -228,7 +233,7 @@ function renderViewsLabelsEditorHtml(labels) {
  * by "Save all changes", with everything else.
  */
 function renderPropertyRowsHtml(viewpoint, props) {
-  const text = JSON.stringify(props || {}, null, 2);
+  const text = viewPropertiesText(props);
   const vp = escapeHtml(viewpoint);
   let html = '<div class="property-group"><h4>' + vp + '</h4>';
   if (window.CM) {

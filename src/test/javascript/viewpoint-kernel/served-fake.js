@@ -10,7 +10,10 @@ const { FIXTURE } = require('./harness');
 
 const TOKEN = 'a-token';
 
-/** `options.sample`: the text served at `samples/brightcart.yaml` (none: 404). */
+/**
+ * `options.sample`: the text served at `samples/brightcart.yaml` (none: 404).
+ * `options.exportCalm`: gives, or resolves to, the `[status, body]` of the answer to `export-calm`; a text body is sent as it is, and a throw is a server that does not answer.
+ */
 function fakeServer(options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'served-sample-'));
   fs.cpSync(FIXTURE, root, { recursive: true });
@@ -28,7 +31,7 @@ function fakeServer(options = {}) {
       return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     },
     async json() {
-      return body;
+      return typeof body === 'string' ? JSON.parse(body) : body;
     }
   });
   const fetch = async (url, init = {}) => {
@@ -44,6 +47,10 @@ function fakeServer(options = {}) {
     const params = new URLSearchParams(query || '');
     const target = path.join(root, params.get('path') || '');
     if (route === 'info') return answer(200, { folder: 'architecture' });
+    if (route === 'export-calm') {
+      if (method !== 'POST') return answer(405, 'method not allowed');
+      return answer(...(await options.exportCalm()));
+    }
     if (route === 'list') {
       if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) return answer(404, 'not a directory');
       return answer(

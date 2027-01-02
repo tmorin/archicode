@@ -697,6 +697,18 @@ body {
   width: 100%;
   box-sizing: border-box;
 }
+.calm-export-report {
+  max-height: 60vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.calm-export-report ul {
+  margin: 0.5rem 0 0 1.2rem;
+  list-style: disc;
+}
+.calm-export-errors {
+  color: var(--danger);
+}
 .band-errors {
   font-size: 0.85rem;
   margin-bottom: 0.6rem;

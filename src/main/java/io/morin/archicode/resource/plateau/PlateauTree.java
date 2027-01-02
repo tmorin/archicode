@@ -306,12 +306,7 @@ public final class PlateauTree {
      * the period above begins ({@code 2026} under {@code 2026-Q4} is not earlier, {@code 2026-Q1} is).
      */
     private static Optional<String> horizonWarning(Node node, Node parent) {
-        if (parent == null) {
-            return Optional.empty();
-        }
-        val own = horizonPeriod(node.horizon());
-        val above = horizonPeriod(parent.horizon());
-        if (own.length == 0 || above.length == 0 || own[1] >= above[0]) {
+        if (parent == null || !isEarlier(node.horizon(), parent.horizon())) {
             return Optional.empty();
         }
         return Optional.of(
@@ -325,6 +320,28 @@ public final class PlateauTree {
                 parent.id() +
                 "`"
         );
+    }
+
+    /**
+     * @param horizon the horizon of a plateau, or null
+     * @param above   the horizon of the plateau it overrides, or null
+     * @return whether both read as periods and that of the first ends before that of the second begins
+     */
+    public static boolean isEarlier(String horizon, String above) {
+        val own = horizonPeriod(horizon);
+        val over = horizonPeriod(above);
+        return own.length > 0 && over.length > 0 && own[1] < over[0];
+    }
+
+    /**
+     * @param id the id of a plateau
+     * @return the warning of {@link #warnings()} about its horizon being earlier than that of the plateau it overrides, if
+     *     it has that one
+     * @throws ArchiCodeException when there is no such plateau
+     */
+    public Optional<String> horizonWarning(String id) {
+        val node = node(id);
+        return horizonWarning(node, nodes.get(node.parent()));
     }
 
     /** What a horizon label that reads as no period gives: no first day and no last day. */

@@ -1,7 +1,7 @@
 'use strict';
 // The shape of .github/workflows/ci-build.yaml and of the composite action it uses: which jobs call the action, the E2E
-// matrix and its Firefox shards, the artifact names, and the Rust cache key that Build keeps a copy of. Text-based, as
-// changes-map.test.js is: no YAML library.
+// matrix and its Firefox shards, the artifact names, the Rust cache key that Build keeps a copy of, and the job that runs
+// the official CALM tool. Text-based, as changes-map.test.js is: no YAML library.
 
 const { execFileSync } = require('node:child_process');
 const { test } = require('node:test');
@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 
 const REPO = path.resolve(__dirname, '../../..');
 const read = (file) => fs.readFileSync(path.join(REPO, file), 'utf8');
@@ -99,4 +100,46 @@ test('the Maven wrapper is in git, the jar of the version the properties name', 
 test('the Rust cache key of Build is that of the action', () => {
   assert.equal(rustKey(ACTION).length, 1);
   assert.deepEqual(rustKey(job('Build')), rustKey(ACTION));
+});
+
+test('the official CALM tool checks every change that can alter what ArchiCode writes', async () => {
+  // one version, exact, so that a pull request and the push that follows it are judged by the same tool
+  const lock = JSON.parse(read('package-lock.json')).packages;
+  assert.equal(JSON.parse(read('package.json')).devDependencies['@finos/calm-cli'], '1.78.1');
+  assert.equal(lock[''].devDependencies['@finos/calm-cli'], '1.78.1');
+  assert.equal(lock['node_modules/@finos/calm-cli'].version, '1.78.1');
+
+  // the Java tests run it, in the job Java, whose Maven build installs it
+  assert.ok(
+    read('src/test/java/io/morin/archicode/cli/CalmExportTest.java').includes(
+      '"node_modules/@finos/calm-cli/dist/index.js"'
+    )
+  );
+  const block = job('Java');
+  assert.match(block, /^ {10}\.\/mvnw verify \\$/m);
+  assert.doesNotMatch(block, /maven\.test\.skip|skipTests|-Dtest=/);
+  assert.match(block, /needs\.Changes\.outputs\.java == 'true'/);
+  assert.match(read('pom.xml'), /<exec executable="npm"[^>]*>\s*<arg value="ci" \/>/);
+
+  // the workflow runs on a push to main, where the filter below leaves no job out
+  assert.match(WORKFLOW, /^on:\n {2}push:\n {4}branches: \[main\]$/m);
+
+  const { decide } = await import(pathToFileURL(path.join(REPO, 'scripts/changes.mjs')).href);
+  for (const file of [
+    'src/main/java/io/morin/archicode/cli/ArchiCode.java',
+    'src/main/resources/guide/guide.md',
+    'src/main/rust/viewpoint-kernel/src/lib.rs',
+    'pom.xml',
+    'package.json',
+    'package-lock.json',
+    'src/doc/examples/domain_plateaus/.archicode.yaml',
+    'src/test/resources/brightcart/layered/.archicode.yaml',
+    'src/test/workspaces/case_a.yaml',
+    'docs/architecture/.archicode.yaml',
+    'src/test/java/io/morin/archicode/cli/CalmExportTest.java',
+    '.github/workflows/ci-build.yaml'
+  ]) {
+    assert.equal((await decide({ event: 'pull_request', files: [file] })).java, true, file);
+  }
+  assert.equal((await decide({ event: 'push', files: ['README.md'] })).java, true);
 });

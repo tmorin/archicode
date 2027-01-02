@@ -1,0 +1,20 @@
+header:
+  kind: "archicode.morin.io/system"
+  version: "1"
+content:
+  id: "web"
+  name: "Web site"
+  description: "Where the customer orders"
+  type: "webclient"
+  tags:
+    calm.moment.baseline: "{\"document\":{}}"
+    calm.workspace: "\"26616fdf-fe7a-41d3-ac3f-e61718d21508\""
+    calm.unique-id: "\"web\""
+  relationships:
+    - destination: "api"
+      label: "calls"
+      tags:
+        calm.unique-id: "\"web-to-api\""
+        calm.protocol: "\"HTTPS%2C TLS=1.3\""
+        calm.metadata: "{\"sla\":\"99.9%25 up%2C p95=200ms\"%2C\"encoded\":\"a%252Cb=c%2525\"\
+          }"

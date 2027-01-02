@@ -2504,7 +2504,8 @@ ArchiCode runs as `archicode <command>`; the usage of every command, with all it
 - `diff`: Compare a plateau with another one: the elements and the relationships that are new, changed or removed, and what changed in each, as a table (see <<diff>>).
 - `guide`: Print the guide to ArchiCode for an agent that has only this program (see <<guide>>).
 - `init`: Write a small workspace (.archicode.yaml, a person, a system with a container, a relationship and a view) that loads and is drawn (see <<init>>).
-- `import`: Import a model written for another tool into an ArchiCode workspace (see <<import-structurizr>> and <<import-likec4>>).
+- `import`: Import a model written for another tool into an ArchiCode workspace (see <<import-structurizr>>, <<import-likec4>> and <<import-calm>>).
+- `export`: Write the workspace in the form of another tool (see <<export-calm>>).
 
 [[version]]
 === Print the version
@@ -2528,7 +2529,7 @@ archicode guide
 
 Prints a guide, in Markdown, on the standard output, and exits with the code 0. The first line is `archicode guide <version>`, so that whoever reads it knows which version of the tool it describes. It is written for an agent (a program that reads text and writes files) that has nothing else: it is self-sufficient, and the tool does not need anything outside itself to print it. It loads no workspace, so it works in any folder, reads no file and uses no network, and it is the same in the JAR, the OCI Image and the native program.
 
-What is in it, in the order of the text: how to start from nothing (`archicode init`, see <<init>>); the loop of writing a manifest, checking that it loads with `archicode query graph` and drawing with `archicode views generate`, with the form of an `error:` line, a warning and the exit codes; the workspace file and its settings; every kind of manifest (the keys, the required ones, the enums, the nesting, the id rule and the reference form); the commands and their options; and a small workspace of eleven files (elements, a plateau that changes them, a story, a saved view and two maps) that shows the shape of each kind of file. The kinds, the nesting, the commands and the options are generated from the code that reads the files, so they cannot disagree with the tool that prints them; the conventions (the loop, what a plateau is, the defaults of `--plateau` and `--against`, what the schema cannot say) are text. The tests keep it true: the files of the small workspace are loaded by the command line and by the editor, the commands it shows are run, and the generated parts are compared with the classes. The guide is about 24 KB; the tests keep it under 30 KB, so that an agent can read it whole.
+What is in it, in the order of the text: how to start from nothing (`archicode init`, see <<init>>); the loop of writing a manifest, checking that it loads with `archicode query graph` and drawing with `archicode views generate`, with the form of an `error:` line, a warning and the exit codes; the workspace file and its settings; every kind of manifest (the keys, the required ones, the enums, the nesting, the id rule and the reference form); the commands and their options; and a small workspace of eleven files (elements, a plateau that changes them, a story, a saved view and two maps) that shows the shape of each kind of file. The kinds, the nesting, the commands and the options are generated from the code that reads the files, so they cannot disagree with the tool that prints them; the conventions (the loop, what a plateau is, the defaults of `--plateau` and `--against`, what the schema cannot say) are text. The tests keep it true: the files of the small workspace are loaded by the command line and by the editor, the commands it shows are run, and the generated parts are compared with the classes. The guide is a little under 30 KB, which the tests hold it to, so that an agent can read it whole.
 
 An agent that works on a workspace reads the guide once, then `archicode query schemas manifest` when it needs the exact content of a kind (see <<manifest-schema>>). There is no `archicode validate` command yet: a problem is reported one `error:` line at a time, the first one found, and the guide says so.
 
@@ -2593,6 +2594,285 @@ archicode import likec4 cloud-system.json --output my-architecture --map app=con
 
 *The refusals.* Each is one line on the error output, starts with `error: `, exits with the code 1 and writes nothing: an input that does not exist, that is a folder or that is not JSON; a file that ends in `.c4` or `.likec4` (export it to JSON first); a JSON that is not an export of a model, with no elements, or whose element has no kind or has no parent in the file; a file of several projects when `--project` is not given or names none of them; a kind to map, as above; an output folder that is not empty, or that is a file. The files are written in a folder next to the output and moved into place at the end, so that a failed write leaves no half of a workspace.
 
+[[import-calm]]
+=== Import a CALM architecture or timeline
+
+.Import a CALM architecture - The command line
+[source,shell]
+----
+archicode import calm shop.architecture.json --output my-architecture
+----
+
+.Import a CALM timeline that names architectures by URL - The command line
+[source,shell]
+----
+archicode import calm timeline.json --url-to-local-file-mapping mapping.json --output my-architecture
+----
+
+`archicode import calm <file> --output <folder>` reads a https://calm.finos.org[CALM] 1.4 architecture, or a timeline with the architectures of its moments, and writes a new ArchiCode workspace, from which `archicode export calm` (see <<export-calm>>) gives them back without the files you imported. It loads no workspace (`-w` is not read). `--output` is required, and the folder must be absent or empty; an absent folder, and its absent parents, are created.
+
+*What it reads.* JSON files. An object with a `nodes` list and, when it has some, a `relationships` list is an architecture; an object with `moments` and no `nodes` list is a timeline; whatever their `$schema` says or lacks. The documents are not validated against CALM (`calm validate` does that), and no URL is fetched.
+
+*The architectures of a timeline.* Each moment names one in `details.detailed-architecture`. A name without `://` is a path, read from the folder of the timeline when it is relative. A name with `://` is a URL: it is read from the local file that `--url-to-local-file-mapping <json>` gives for it. That mapping is a JSON object of URL to path, as the official tool takes it, and a relative path in it is read from the folder of the mapping file:
+
+[source,json]
+----
+{
+  "https://calm.example.com/first.architecture.json": "architectures/first.architecture.json"
+}
+----
+
+The option is not read when the file is an architecture.
+
+*What it writes.* `.archicode.yaml` (no name, and `manifests.paths` set to `manifests/**`) and one manifest for each node, `manifests/application/<reference>.yaml` or `manifests/technology/<reference>.yaml` after the layer of the element. The id of an element is its `unique-id`, in lower case, with each run of characters other than letters, digits, `_` and `-` turned into one `_`, and no `_` at either end; a `unique-id` with no letter or digit gives `node_<n>`, `n` being the place of the node in `nodes`; elements that share a parent and an id get the suffix `_2`, `_3`, and so on. The `name` and the `description` of a node are those of the element, and its `node-type` is the `type` of the element when it is not its kind.
+
+* *Layers and kinds.* A node that a `deployed-in` names as its container, and whose `node-type` is not `actor`, is a host. A tree that holds a host is in the technology layer: its elements are `node`, but a root that is no host is an `environment`. Any other tree is in the application layer: a root that holds others is a `system`, a root that holds none is a `person` when its `node-type` is `actor` and a `system` otherwise, and what is below a root is a `container`.
+* *Nesting and hosting.* A `composed-of` nests its members under its container, and a `deployed-in` lists them in the `applications` of the host. A hosting wins over a nesting: a member is not nested when that would put a host and a hosted application in one tree. An element is nested under one holder only, and no cycle is made.
+* *Links.* A `connects` is a relationship of its source, with its `description` as the label, and an `interacts` is one relationship from the actor to each node, when all the ends are in one layer.
+* *What the model cannot hold* is kept in tags: an `options` relationship, a link between the two layers or to a `unique-id` that no node has, and a `composed-of` or a `deployed-in` with no member that can be held. When only some of its members cannot be held, those alone are kept in tags.
+
+*Before a first plateau.* An architecture imported alone writes a host that nothing holds as a `node` with no parent. A workspace with plateaus holds only environments at the top of its technology layer, so once you add a first plateau to such an import, the workspace no longer loads (``unknown kind `node` with no `header.parent` ``) and `export calm` writes nothing. Put each such host under an environment first: write the manifest of an environment, and name it in `header.parent` of the manifest of the host. The references of the host, and of what it holds, then begin with that of the environment, so correct what names them. The export writes the environment as one more node, with a `composed-of`. A timeline is imported with no such host, as said below.
+
+*What a timeline becomes.* Each moment becomes a plateau, `manifests/plateaus/<plateau>.yaml`, with the `name` of the moment as its name, its `valid-from` as its horizon and, as its `override`, the plateau of the moment it follows: its `predecessor`, or, when no moment has one, the moment before it in `moments`. The moment that follows none is `baseline`. Every other plateau takes its id from the `unique-id` of its moment, by the rule of the ids of elements; one with no letter or digit gives `plateau_<n>`, `n` being the place of the moment in `moments`, and an id already taken gets `_2`, `_3`, and so on.
+
+The elements of `baseline` are written as above. Every other plateau holds what differs from the one it overrides: the manifests of the elements it adds, in `manifests/plateaus/<plateau>/`, and `patches` that remove what is gone and set or remove what changed (`name`, `description`, `type`, `tags`, `relationships`, `applications`, `replaces`). A node stays one element, with one reference, while its layer and its holder stay (see below for one that moves or comes back), and another order of the `nodes` or `relationships` lists is no change, so that `archicode diff` between a plateau and one it stands on (see <<diff>>) names what differs between the nodes and relationships of the two architectures, with the limits told below. The kinds, the nesting and the hosting are those above, with these differences:
+
+* a node has one layer over the whole timeline, so that a hosting added or removed changes no layer: a node that some moment has in a tree with a host is in the technology layer in every moment, and a node that some moment has hosted is in the application layer in every moment. What a moment cannot then hold in the model, such as a nesting or a link across the two layers, is kept in tags and told. Only a node that one moment hosts and another makes a host has two layers: a moment where it is neither takes the layer of the nearest moment before it in its chain that makes it one, else of the first from `baseline` down that does;
+* a root is a `person` only when it is an `actor` that holds nothing, and no moment has it as a root that is a `system`;
+* a node that a moment makes a host while nothing holds it is a host in no moment, since a layer with plateaus has no `node` at its top: its `deployed-in` is kept in tags in every moment, and told, and the layer of its tree is the one it has without that hosting;
+* relationships are taken in the order of their `unique-id`, and a node stays, when it can, under the holder it had in the nearest earlier moment of its chain in which the same `composed-of` containers named it, and else under the one it last had;
+* the ids are first given over all the moments: `_2`, `_3` tell apart the elements that share an id and the parent under which each first appears, and `n` in `node_<n>` is the place of the node in the first moment that has it, from `baseline` down.
+
+*A node that moves or comes back.* A node *moves* when a moment holds it under another holder, or in another layer, than the moment it follows; what a moved node holds moves with it. It *comes back* when a moment has it again after an earlier one of its chain removed it. Its plateau then adds it again, as another element with the same `calm.unique-id`, and removes the old one when there is one. The new element takes the id the node first had, unless a plateau it stands on has already declared that reference in that layer, or an element beside it has that id: it then takes that id with `-2`, `-3`. The node can so be held under another reference than before. The `replaces` of the new element (see <<plateau-replaces>>) names the one the node had in that layer in the plateau it overrides, and those it had there before a removal, which the plateaus after a return say again.
+
+*What `diff` shows of it.* When a moment is compared with one that it stands on and that has the node too, a node that is now under another reference in the same layer is a `moved` row, even when it is back under its first holder, with the `kind` nature when its new holder gives it another kind; `diff` can also warn that an entry of `replaces` is ignored. Against a moment that is not stood on (a later one, or one of an alternative future), `diff` can show changes that the architectures do not have. A `replaces` does not cross layers, so a node that is hosted in one moment and a host in another shows as removed and new between two plateaus that hold it in different layers. Its links can then show as removed or new too, and what holds it or links to it as changed in its tags, even when the architectures of the two moments are the same. `archicode plateau fold` (see <<plateau-fold>>) can refuse to fold a plateau of a timeline in which a node moves or comes back, since the plateaus that remain would compare differently: it then writes no file.
+
+When it is done the command prints `imported <n> elements and <m> relationships into <folder>` (an `interacts` counts once for each node, and a nesting or a hosting does not count); the result loads with `archicode query graph` and opens in the editor. For a timeline, each node and relationship counts once over all the plateaus, also when a node moves or comes back; a `connects` whose destination changes counts once for each destination.
+
+*The plateau the other commands read.* An import writes no `settings.current`, so a command that reads one plateau, run without `--plateau` (see <<plateau-choose>>), reads the last moment of a timeline whose moments make one line, even when `current-moment` names an earlier one, as before a proposed or rejected future. A forked timeline has no last moment: the command stops and asks you to choose. To read the moment of `current-moment`, give `--plateau <id>`, or write `current: <id>` under `settings` in `.archicode.yaml`, `<id>` being the plateau of that moment (`archicode plateau list` shows them, see <<plateau-list>>). `archicode export calm` still writes every plateau, and the `current-moment` that was imported; it says `warning: settings left out of CALM: 1` of the setting.
+
+*What is kept in `calm.` tags.* Every element, and every relationship of the model that the import writes, has its `unique-id` in `calm.unique-id`. Every other key of a node or of a relationship that ArchiCode has no field for is the tag `calm.<key>`, such as `calm.interfaces`, `calm.controls`, `calm.protocol` or `calm.metadata`, and so is a `name`, a `description` or a `node-type` that is empty or is no text (in `<key>`, `%`, `,`, `=`, spaces and control characters are percent-encoded). The other tags are:
+
+* `calm.absent`: which of `name`, `description` and `node-type` the node did not have.
+* `calm.relationship-type`: what the type of a link holds beside the ids of its ends, such as the interfaces it names.
+* `calm.composed-of` and `calm.deployed-in`, on the container: its relationships, each with the members that are not held.
+* `calm.unheld`: the relationships kept whole, on the first element they name, or on the first node of the document when they name none.
+* `calm.moment.baseline`, on the first node of the document: what belongs to the whole document, such as its `flows`, `controls`, `adrs` and `metadata`, and the order and grouping of members where the model does not give them.
+* `calm.workspace`, on every element: the id that each import draws for its workspace (see <<export-calm>>).
+* `calm.imported`, the same on at most ten elements, the first node of the document and others spread over it (for a timeline, ten of the first moment and ten of all the moments): the names of what is kept for the whole document, the `unique-id` of each relationship that tags keep, whole or for some members, the names that named nothing in the document, and what the document did not have and the export is not to write. An architecture imported alone has it only when there is something to note. A timeline always has it, with an entry for each plateau, empty when there is nothing to note, so that the export can tell that there were moments once the element that holds them is gone.
+
+A timeline has a `calm.moment.<plateau>` for each of its moments, `calm.moment.baseline` included, all on the first node of the architecture of `baseline`, with the same values in every plateau that has it. Each keeps what belongs to the whole architecture of its moment, as said above, the relationships of an architecture with no node, and what the moment says that its plateau does not, such as its place in `moments`, its `description`, `adrs`, decisions and `metadata`; that of `baseline` also keeps what the timeline says of itself, such as `current-moment`, and, when the dated moments are not listed in the order of their dates, these dates (`unsorted`), so that the export of an unchanged import keeps that order.
+
+The value of a tag is JSON text in which `%` is written `%25` and `,` is written `%2C`, so that the editor, which splits the tags of a relationship at every comma, keeps it. A tag goes with the element or the relationship that holds it: removing that removes what its tags keep. `calm.workspace` stays as long as one element of the import does, and `calm.imported` as long as one of those that hold it does, so that the export can still tell what is gone (see <<export-calm>>).
+
+*What it tells.* What is kept only in tags, or written another way, is told by `warning:` lines, only for what there is to tell, in this order; the exit code is 0:
+
+----
+warning: `interfaces` kept only in tags: <n>
+warning: `controls` kept only in tags: <n>
+warning: `flows` kept only in tags: <n>
+warning: `adrs` kept only in tags: <n>
+warning: `details` kept only in tags: <n>
+warning: `protocol` kept only in tags: <n>
+warning: `metadata` kept only in tags: <n>
+warning: keys that CALM does not name, kept only in tags: <n>
+warning: relationships written only in tags: <n>
+warning: `interacts` relationships written as one relationship for each node: <n>
+warning: descriptions of `composed-of` and `deployed-in` relationships kept only in tags: <n>
+warning: empty or non-text values kept only in tags: <n>
+warning: `$schema` that the export replaces with the CALM 1.4 one: <n>
+warning: members of `composed-of` relationships written only in tags, their other members being nested: <n>
+warning: members of `deployed-in` relationships written only in tags, their other members being hosted: <n>
+warning: the id of the CALM node `<unique-id>` is written as <id>
+----
+
+The lines on keys, down to the keys that CALM does not name, count how many of the document, its nodes and its relationships hold such a key. The two lines on members count the members left out of a nesting or of a hosting. There is one line of the last sort for each id that differs from its `unique-id` by more than the case of letters.
+
+For a timeline, these lines count each node, relationship and member left out once by its `unique-id`, whatever the number of moments, and each architecture file once; the timeline and each moment count among the holders of a key (a moment that names its architecture by URL holds `details`), a moment with an empty or non-text `name`, `node-type` or `valid-from` among the empty or non-text values, and the `$schema` of the timeline among those replaced. The lines below are for a timeline only. Those down to `nodes change layer` come before the ids of the nodes, and the last two after them:
+
+----
+warning: descriptions of moments kept only in tags: <n>
+warning: `current-moment` kept only in tags: 1
+warning: `decision-status` kept only in tags: <n>
+warning: `decision-reason` kept only in tags: <n>
+warning: `deployed-in` relationships written only in tags, their host being held by nothing: <n>
+warning: `diff` shows no change of the flows, controls, adrs and metadata of a whole architecture: they differ between the moments
+warning: the node `<unique-id>` changes place: in the plateau <plateau> it is `<reference>` of the <layer> layer
+warning: nodes change reference or layer: `diff` against a moment that is not stood on can show changes the architectures do not have
+warning: nodes change layer: `diff` shows them as removed and new
+warning: the architecture `<path>` of the moment `<unique-id>` is written as `<plateau>.architecture.json` by an export
+warning: the id of the CALM moment `<unique-id>` is written as <plateau>
+----
+
+The line on hosts counts the `deployed-in` of every node that is a host in no moment because a moment has it held by nothing, also in the moments where something holds it; a `deployed-in` told by this line is not counted among the relationships written only in tags. The `diff` line on the whole architecture is there when two architectures differ in what they hold for the whole document. There is one `changes place` line for each node and each plateau that holds it under another reference, or in another layer, than the last plateau under it that had it; a plateau that only inherits it adds none. The line on reference or layer is there once when a node has more than one of either over the timeline, alternative moments included, and the line on layers once when a node has two layers. The line on an architecture is for a path, not a URL, that is not already the name the export writes.
+
+*What comes back.* The export of an unchanged import of a valid document prints no warning and gives a document that says the same: the same keys and values, whatever the order of the keys and of the `nodes` and `relationships` lists, with the `$schema` of CALM 1.4. The exception comes from the official tool: the version that the tests of ArchiCode run stops with an error of its own on an architecture that has an `options` relationship and names a schema of CALM. So for a document with such a relationship whose `$schema` is not on `https://calm.finos.org/`, the export writes the `$schema` of the document, such as the path of its pattern, or none when it had none; a relative path is written as it was, and is so read from the folder of the export. A document with `options` that names a schema of CALM is refused by that version of the tool before the import and after the export. The architecture that a node names in `details.detailed-architecture` is not read, and not written: its name comes back as it was, so when it is a relative path, put the file beside the export before you run the official tool there. What a timeline gives back is said in <<export-calm>>.
+
+*The refusals.* Each is a line that starts with `error: `; the command exits with the code 1 and writes nothing:
+
+* an input that does not exist, that is a folder or that cannot be read;
+* a file that cannot be read as JSON (a key written twice, text after the document or a number too large to hold included), or that is not a JSON object;
+* a file with neither a `nodes` list nor `moments`, such as a CALM pattern, or an architecture whose `relationships` is no list;
+* an entry of `nodes`, `relationships` or `moments` that is not an object or has no `unique-id` text, and two entries of one list with the same `unique-id`;
+* an architecture imported alone with no node, even one that has `flows`, `controls` or `metadata`: what an import writes is held by elements;
+* a document with so much to keep on one element that its manifest would be too long to be loaded;
+* an id that gives a file name longer than the file system takes;
+* an output folder that is not empty, or that is a file.
+
+A timeline is also refused for:
+
+* `moments` that is no list, or an empty one;
+* a `predecessor` that names no moment, several moments without one while others have one, and moments whose predecessors make a cycle;
+* a moment with no `detailed-architecture`, or an empty one, and an architecture that is not there or cannot be read as one;
+* a URL for which the mapping gives no file, or an empty text, and a mapping that is not a JSON object of texts;
+* a first moment (`baseline`) whose architecture has no node, since what the timeline says is kept on an element of it; a later moment may have none.
+
+The files are written in a folder next to the output and moved into place at the end, so that a failed write leaves no half of a workspace.
+
+[[export-calm]]
+=== Write the workspace as CALM architectures
+
+.Write the CALM architectures of a workspace - The command line
+[source,shell]
+----
+archicode export calm              # in the folder views-calm
+archicode export calm -o reports   # in another folder
+----
+
+`archicode export calm` writes the workspace as https://calm.finos.org[CALM] architectures, for the tools of CALM to check: the model stays written in ArchiCode, and the rules stay in CALM. CALM 1.4 is the version aimed at, and every file names it in its `$schema` (but for some imported architectures with `options`, see <<import-calm>>). A workspace with plateaus also gets the CALM timeline of its plateaus, `timeline.json`. The command prints `wrote <folder>`.
+
+*What an architecture holds.* Every element of both layers is a node, and every link is a relationship: a nesting is a `composed-of`, a hosted application is a `deployed-in`, a relationship and a `uses` are a `connects`. A node has the name of the element, else its id, and its description, else that name. A relationship with a label has that text as its `description`; with no label, or an empty one, it has none. The `unique-id` of a node is its layer and its reference (`application:shop.web`); the one of a relationship is made of what the link is (its sort, its two ends and, for a relationship, its label, qualifiers and tags), so editing one of these gives another identifier: it is the sort, a colon and a hash of the rest (`uses:607aed35...`), with no character that the tools of CALM refuse. The `node-type` of a node is the `type` of the element, else its kind (an `actor` that holds or hosts is the exception, told below). What CALM has no field for is in the `metadata` of the node or of the relationship, as below.
+
+*A workspace that `import calm` wrote* (see <<import-calm>>) is told by its `calm.` tags, and what they keep is written in its place in CALM, not under `metadata.tags`. Each element and relationship has its `unique-id` again, at the ends of the links too; the kept keys, the `composed-of`, `deployed-in` and `interacts` relationships, the relationships kept whole and what belongs to the whole document are written where they were; and no `metadata.kind` is added to an imported node. What a change of the workspace leaves out, or has written otherwise, is said below. What the model holds wins: the names, descriptions, types, nestings, hostings, and the ends and labels of links, are written as the workspace has them now, and a kept `name`, `description` or `node-type` is written only while the element has none of its own. The qualifiers, tags and `replaces` added since join the kept `metadata`. An entry of `replaces` that names an element of the same layer with the same `calm.unique-id`, in the plateau written or in one it stands on, names the node itself, as an import of a timeline writes it for a node that moved or came back: it is not written in `metadata.replaces`, and no `warning:` line says so, even when you wrote the entry by hand. What you add by hand is written as said above, but a member added to a container whose `composed-of` or `deployed-in` was imported joins the first one. A `calm.` tag written by hand is read in the same way; one that the export does not read where it is, such as `calm.unheld` on a relationship, is a tag like another.
+
+*What a changed imported workspace leaves out.* A new export shows the change, and leaves out what can no longer be written, each with a `warning:` line (listed below):
+
+* *Names of removed things*: a node in a relationship, a relationship in a transition of a flow or in a decision of an `options` relationship, and an interface at the end of a link whose node does not have it.
+* *What is then left with nothing CALM accepts*: a `connects` that lost an end, an `interacts`, a `composed-of` or a `deployed-in` that lost its actor, its container or all its members, and a flow that lost all its transitions. A decision stays, even with empty lists.
+* *What only the tags of a removed element held*: a relationship kept whole, or for some of its members.
+* *The values of the whole document*, such as its `flows`, `controls`, `adrs` and `metadata`, when you remove the element that held them, the first node of the document. In a workspace with plateaus, this is its removal from `baseline`: a plateau over it that removes the element keeps these values. The order and grouping of the members go with them: the members of a `composed-of`, `deployed-in` or `interacts` are then written in the order of their `unique-id`, and the first `composed-of` (or `deployed-in`) of a node takes every member the model holds, so that a later one keeps only its members written in tags, or is left out. A document with `options` whose `$schema` was kept is then written with none. A workspace imported from a timeline differs here, as said below.
+
+What else a removed element or relationship held (its interfaces, `controls`, `protocol`, `metadata`, and the links and nestings that the model shows) is gone with no line: that is the change you made. What was already empty in the imported document, or named nothing there, is written as it was.
+
+*What is written apart, or under another identifier.*
+
+* The links of one `interacts` stay one relationship while they have the same label and no tag with two values. Else each set of links that agree is written as a relationship of its own: the set with the first member keeps the `unique-id`, and each other takes the identifier that the export gives a link.
+* No two nodes and no two relationships are written with one `unique-id`. When the tags of several give the same one, as after a copy of a link or of a manifest, one keeps it, the same at every export: among nodes, the first by layer and reference; among relationships, a link of the model before one that tags keep, and the links by their source, then their place there. A copy can so be the one that keeps it. Each other takes the identifier that the export gives it, with `-2`, `-3` while that one is taken. A thing added since, whose identifier is taken, gets such a number too, with no line.
+* On a node that does not keep its `unique-id`, an interface that the node that keeps it also has is written `<interface>:<identifier of the node>`, at the ends of the links too. Only such a node has its interfaces renamed: two nodes with two `unique-id`s and one interface of the same `unique-id` are written as they are, and the official tool refuses them.
+
+*An imported architecture that gets its first plateau* is exported into the same folder as `timeline.json`, made from the plateaus alone (see below), and one `<plateau>.architecture.json` for each plateau. Each architecture takes from `baseline` what was kept for the whole document (its values, the order and grouping of members, the names that named nothing), even when its plateau removes the element that holds them. A relationship that the tags of a removed element kept goes with it, and is told. The plateaus have no description, which the lines say. The `architecture.json` of the earlier export stays. A host that nothing holds has to be put under an environment first (see <<import-calm>>).
+
+*A workspace imported from a timeline* (see <<import-calm>>) gets its timeline back: `timeline.json` and a `<plateau>.architecture.json` for each plateau. The export of an unchanged import of a valid timeline prints no `warning:` line, and its files say what the imported ones said:
+
+* the moments are in the order they had, dated or not, each with its `unique-id`, its dates, `description`, decisions, `adrs` and `metadata`, and with a `predecessor` only if it had one;
+* the timeline has its `current-moment` and its other keys, and the `$schema` of the CALM 1.4 timeline;
+* each architecture holds what that of its moment held;
+* a URL that named an architecture is written as it was, and the architecture is written beside `timeline.json` under its own name: what is at the URL is not changed. A path is replaced by the name of the file written.
+
+The name and the horizon of a plateau are written as it has them now, as the `name` and the `valid-from` of its moment. No line says that an imported plateau has no description. The warning that a horizon is earlier than the one of the plateau it overrides is not printed by the export while both are the imported dates; the other commands print it.
+
+*A changed imported timeline.* You can add, re-parent and remove plateaus: the moments of the plateaus that are still there keep what they said, and the timeline keeps its `current-moment` and its other keys.
+
+* *An added plateau* gets a moment made from the plateau, as for any other workspace (see below). It is listed after the imported moments, the added ones in the order of `plateau list`, unless its date places it earlier. The lines on plateaus with no description name the added plateaus only. When the id of the plateau is the `unique-id` of an imported moment, that moment keeps it, and the added one is written with `-2`, `-3`, and told.
+* *The architecture of an added plateau* takes what was kept for the whole architecture (its `flows`, `controls`, `adrs`, `metadata`, the order and grouping of members, the names that named nothing) of the plateau it overrides or, when that one was added too, of the nearest imported plateau under it, even when it removes the element that holds this. A relationship that the tags of a removed element kept goes with it, and is told.
+* *Predecessors.* An imported timeline that named them still does, after the plateaus as they are now, with no line. One that named none gets them once a plateau is added or re-parented, or a change of dates changes the order: each moment but that of `baseline` then names the moment of the plateau it overrides, and a line says so.
+* *Dates.* CALM refuses a date earlier than one listed before it. Once you have changed a date, or added or removed a plateau, the dated moments take, among the places of dated moments, the order of their dates, and a line says so when two imported moments change places.
+* *A plateau that you remove, or whose id you change.* Its imported moment is not written, which a line says, and neither is a `current-moment` that named it, which another line says. A plateau with a new id is an added plateau: its moment says nothing of what the imported one said, and its architecture takes the values of the whole document from the plateau under it, not those it had under its former id. So the file under the new name can differ from the former one in its `flows`, `controls`, `adrs` or `metadata`, with no line of its own.
+* *No plateau left.* The workspace is written as `architecture.json`, with no timeline. A line names each imported moment, `baseline` included, and, when the timeline had keys of its own, another names those that are so written nowhere.
+
+*The element that holds the moments.* What the moments say, and what belongs to each whole architecture, are on one element, the first node of the architecture of `baseline`. Keep that element. When you remove it from `baseline`, and an element of the import is left in some plateau, the timeline is written from the plateaus alone, as below, the architectures have none of the values of the whole documents, and one line says that all this is gone. The lines on plateaus with no description then name every plateau, and the warnings on horizons are printed again. A relationship that tags kept and that is gone is still named. Once no element of the import is left in any plateau, nothing says that there was one, and none of this is told. A plateau over `baseline` that removes the element keeps all these values: only a relationship that its tags kept goes with it, and is told.
+
+*What the timeline holds.* For any other workspace with plateaus, and for an imported timeline once the element that holds its moments is gone, `timeline.json` has one moment for each plateau, those that only headers name included. A moment has the `id` of the plateau as `unique-id`, `moment` as `node-type`, the name of the plateau, else its `id`, as `name` and as `description`, and the file name of the architecture of the plateau as its details (`details.detailed-architecture`), so the folder can be moved as a whole. The plateau it overrides is its `predecessor`; `baseline` has none, and two moments with the same predecessor are alternative futures. A workspace whose only plateau is a written `baseline` has a timeline of one moment; a workspace with no plateau has no timeline. No `current-moment` and no `decision-status` is written, since the workspace says neither: the official tool warns that no current moment is set, which is not an error.
+
+The moments are in the order of `plateau list` (a plateau, then what overrides it, siblings by `id`), except that the dated ones take, among the places they hold in that order, the order of their dates, equal dates staying as they were. CALM refuses a date earlier than one listed before it; the tree is in the predecessors, so a moment may come before its predecessor.
+
+*What a horizon becomes.* A `horizon` written `yyyy-mm-dd`, for a day that exists, is the `valid-from` of its moment. Any other one, such as `2027`, `2027-Q1` or a few words, is not a date: it is kept as written in `metadata.horizon`, and no date is made up from it. A plateau with no horizon, or with an empty one, has neither. A timeline given back from an import also keeps a `valid-from` that was not a date, as it was, while the horizon of the plateau is still that text.
+
+*Checking the files.* The official tool checks the timeline with `calm validate --timeline views-calm/timeline.json`. `validate --timeline` does not check the architectures the moments point to, so each architecture is checked on its own, for instance with `calm validate -a views-calm/baseline.architecture.json`. An architecture can also be given to `calm docify -a`, which writes a documentation site from it, unless an `id` holds a quote, a backslash, a bracket or a brace: the export writes it as it is, and `docify` refuses it.
+
+*What is carried, weakened, left out or only read.* Each key that ArchiCode reads from the workspace file and the manifests has one of these four fates (the `calm.` tags of an imported workspace apart, as above).
+
+* *Carried* into a field of CALM: the elements of the two layers (`application`, `technology`, `elements`, the `content` of a manifest of an element), their `id`, `type`, `name` and `description`, their `relationships` (`destination`, and `label` as the `description` of the relationship), the two ends of a `uses`, `applications` and nesting, and the `id`, `name` and `override` of a plateau, with its `horizon` when it is a date, in the timeline.
+* *Weakened*, kept only as `metadata`, to which CALM gives no meaning, and told. On a node: `kind`, the kind of the element when its `node-type` is another word; `qualifiers`, sorted; `tags`, in the order of their names, a tag with no value, or with an empty one, being there with the value `null`; `replaces`, as written, without what is empty in it. On a relationship: `qualifiers` (the singular `qualifier` included) and `tags`; and, on the `connects` of a `uses`, `uses` with the value `true`, since CALM has no word that tells it from a relationship. A node or a relationship with nothing of this has no `metadata`. On a moment: `metadata.horizon`, a `horizon` that is not a date.
+* *Left out*, and told: the views and the stories, whether the workspace file (`views`, `view`, `stories`, `story`) or a manifest declares them, with all they hold; `styles`; `formatters`; the facets (`settings.facets.customs`); and the settings `name`, `current`, `relationships.default-synthetic-label`, `facets.global-enabled`, `facets.directory-name-template`, `node-types`, `views.labels` and `views.properties`.
+* *Only shaping the loading*, with no line, since all they do is found in the files: the `kind`, `version`, `parent` and `plateau` of a manifest header (but see below for a `parent` under which nothing holds the element), the `patches` of a plateau with all their keys, `settings.manifests.paths` and `settings.views.path`.
+
+*Empty values.* No empty text of the model is written as a value (an imported workspace also writes back the empty values that its `calm.` tags keep, with no line): a name is then the `id`, a type the kind, a label gives no `description`, a qualifier and an entry of `replaces` leave their lists, a tag keeps its name with the value `null`, the name of a plateau is its `id` and its horizon is not there. An empty description counts as a missing one. An empty qualifier or tag value that the workspace writes still counts in the `unique-id` of a relationship.
+
+*What it says.* Each is a `warning:` line on the error output, and the exit code stays 0. There is a line only for what there is to tell. These are the lines, in their order:
+
+----
+warning: elements with no description, the name is written in its place: <n>
+warning: no description: <layer> `<reference>`
+warning: the type `actor` of <layer> `<reference>` is written `<kind>`: CALM lets no actor hold or host
+warning: plateaus with no description, the name is written in its place: <n>
+warning: no description: plateau `<id>`
+warning: horizons that are not dates, kept as text in the metadata of their moment: <n>
+warning: views left out of CALM: <n>
+warning: stories left out of CALM: <n>
+warning: styles left out of CALM: <n>
+warning: formatters left out of CALM: <n>
+warning: facets left out of CALM: <n>
+warning: settings left out of CALM: <n>
+warning: `kind` kept only as metadata in CALM: <n>
+warning: `qualifiers` kept only as metadata in CALM: <n>
+warning: `tags` kept only as metadata in CALM: <n>
+warning: `replaces` kept only as metadata in CALM: <n>
+warning: `uses` kept only as metadata in CALM: <n>
+warning: empty values not written in CALM: <n>
+warning: not every declaration of <layer> `<reference>` is written in CALM
+warning: <layer> `<reference>` is declared under `<parent>`, and a CALM document writes it with nothing that holds it
+----
+
+A workspace that `import calm` wrote can get the lines below too, for what a change of it leaves out or writes otherwise (see above). They come after the others, in the order of their text, each once:
+
+----
+warning: `current-moment` is left out of CALM: the moment `<unique-id>` is not written
+warning: more than one node has the `unique-id` `<unique-id>` in its tags: one keeps it
+warning: more than one relationship has the `unique-id` `<unique-id>` in its tags: one keeps it
+warning: the added plateau `<plateau>` is written as the moment `<unique-id>`: an imported moment has that `unique-id`
+warning: the dated moments are written in the order of their dates
+warning: the flow `<flow>` is left out of CALM: no transition of it names a relationship that is left
+warning: the interface `<interface>` is left out of the relationship `<unique-id>`: the node `<node>` has no such interface
+warning: the interface `<interface>` of the node `<node>` is written as `<identifier>`: another node has that `unique-id`
+warning: the links of the relationship `<unique-id>` differ: it is written as <n> relationships
+warning: the moment `<unique-id>` is left out of CALM: there is no plateau `<plateau>`
+warning: the moments now name their predecessors
+warning: the node `<node>` is left out of the relationship `<unique-id>`: there is no such node
+warning: the relationship `<unique-id>` is gone with the element that held it in its tags
+warning: the relationship `<unique-id>` is left out of CALM: it names `<node>`, and there is no such node
+warning: the relationship `<unique-id>` is left out of CALM: no member of it is left
+warning: the relationship `<unique-id>` is left out of CALM: the record of the grouping is gone, and every member of the node `<node>` is written in another relationship
+warning: the relationship `<unique-id>` is left out of a transition of the flow `<flow>`: there is no such relationship
+warning: the relationship `<other>` is left out of the relationship `<unique-id>`: there is no such relationship
+warning: the values of the timeline are left out of CALM, as there is no plateau: <keys>
+warning: the values of the whole document are gone with the element that held them: <names>
+warning: what the moments, the timeline and the whole documents said is gone with the element that held it
+----
+
+`<keys>` lists the keys of the imported timeline, such as `` `metadata`, `title` ``. `<names>` lists the keys of the document, such as `` `adrs`, `flows` ``, then `the order and grouping of the members` when these were recorded. A relationship or a flow left out whole has its own line only, not one for each name it lost.
+
+An element is named by its layer and reference, once whatever the number of plateaus, the application layer first.
+
+* *Missing descriptions.* One line gives the number of elements with no description, then one line names each of them; an element that only lacks a name is not listed, and neither is a relationship with no label, nor an element whose `calm.` tags say what is written for its description. A plateau has no description, so one line gives the number of plateaus, then one line names each of them, in the order of `plateau list` (in a timeline given back from an import, a plateau with its imported moment has no such line, see above).
+* *Actors.* CALM lets no actor hold or host: an element of type `actor` that holds another one, or hosts an application, is written with its kind as `node-type` in the plateaus where it does, unless its `calm.node-type` tag keeps `actor`, as an imported document had it.
+* *Horizons.* The number of plateaus whose horizon is not a date (in a timeline given back from an import, a horizon that is the imported `valid-from` is not counted).
+* *Left out.* Views and stories are counted by their distinct `id`, wherever they are declared, over all plateaus. `styles` counts one for `atomic`, one for `composite` and one for each entry of `by-qualifiers` and of `by-tags`; `formatters` one for each of `atomic`, `composite` and `link`; `facets` one for each custom facet. `settings` counts one for each of `name`, `current`, `relationships.default-synthetic-label`, `facets.global-enabled` and `facets.directory-name-template`, and one for each entry of `node-types`, `views.labels` and `views.properties`. A key written with its default value counts; a key with nothing after it, an empty list and an empty map do not.
+* *Kept only as metadata.* For each of `kind`, `qualifiers`, `tags`, `replaces` and `uses`, the number of nodes and relationships that hold it in their `metadata`, each `unique-id` once whatever the number of plateaus.
+* *Empty values.* The number of places where an empty text is written as a name, a type, a label, a qualifier, the value of a tag or an entry of `replaces`, or as the name or the horizon of a plateau, each place once whatever the number of plateaus. A key with nothing after it, an empty list, an empty map and a tag with no value are not counted, and an empty description is told by the lines on descriptions.
+* *A declaration that no document holds.* Something declared under the reference is in no file: for instance, two declarations give one reference and differ, so that only one of them is written (they may differ by `type` or `replaces` only), or an element that a manifest declares has no node. Declarations that do not differ get no line, nor does an element that the patches of a plateau remove, nor a declaration that the architecture of another plateau holds.
+* *Nothing that holds it.* A file writes the element under the reference of a holder, with no `composed-of` from that holder: for instance, its `header.parent` names nothing, or a later plateau declares the holder again without it.
+
+*What is refused.* `export calm` writes nothing from a workspace that it cannot write whole: it prints `error: ` lines, exits with the code 1 and writes no file, of any plateau. A relationship, a `uses` or a hosted application that leads to no element is told as the other commands tell it (see <<errors-and-warnings>>), with or without plateaus. An element with an empty `id` has no identifier to be written under, so it is refused too, with its file when the workspace has no plateau and a manifest declares it. A `calm.` tag that cannot be read back, as after a change by hand that cut its value, is refused too, with one line that names the tag and the element, or the two ends of the relationship, such as ``error: the tag `calm.interfaces` of application `shop.api` cannot be read back: restore the value it had, or remove the tag``. The export writes over the files of an earlier export only: when a file it would write is there and is anything else, such as a manifest or the workspace file at the end of a link, it is refused too, with one line for each such file. A workspace that `import calm` wrote knows its files by a record, told below. For a workspace that no import wrote, a CALM document written by hand is refused as well, unless it cannot be told from an export and is written over: an architecture whose `nodes` are empty or all have a `unique-id` that starts with `application:` or `technology:`, a timeline whose `moments` are empty or all name `<unique-id>.architecture.json` as their details.
+
+*The files.* They are written beside the workspace file, in a folder named after the views folder, `views-calm` for the default `views` (when `views.path` names the folder of the workspace file itself, as `.`, `./` or an empty text do, it is the hidden folder `.-calm`): one `architecture.json` for a workspace with no plateau, or one `<plateau>.architecture.json` for each plateau and `timeline.json`. Every plateau is written, the branches of a fork included: the command has no `--plateau`, `settings.current` chooses none and no facet is applied. An element or a link that two plateaus hold unchanged has the same `unique-id` in both. A file of the same name that an earlier export wrote (for an imported workspace, an export of this same workspace) is written over, through a link too; any other is refused, as above. No file is deleted, so the file of a plateau that was renamed or removed stays, and so do a `timeline.json` when the workspace no longer has plateaus and an `architecture.json` once it has some.
+
+*The record of an imported workspace.* The export of a workspace that `import calm` wrote also keeps the hidden file `.archicode-calm.json` in the folder: for each file it wrote, the id of the workspace and a digest of what it wrote. It writes over a file only when the file is as an export of this same workspace recorded it, whatever it looks like, so neither the document you imported nor an exported file that you edited is written over. A folder that another workspace exported is refused, even with its record, and another import of the same document is another workspace; a copy or a clone of a workspace counts as the same one. The id is in the tag `calm.workspace` of every element, so that removing one keeps it. When the record is lost, or no element holds that tag any more, or two elements hold different ids, as after an element is copied from another imported workspace, the files that are there are refused: move them or use another `-o`. A file named `.archicode-calm.json` that is no such record is refused like any other.
+
+*Another folder.* `-o` (`--output`) names the folder that receives the files, relative to the folder of the workspace file or absolute. A folder listed in `settings.manifests.paths`, or below a `+/**+` manifests path and not a views folder, is read as manifests: the files written there are read on the next load, which fails. Choose a folder that begins with the views folder, or a folder outside `manifests.paths`.
+
+*From the editor.* The editor served by `archicode editor serve` writes the same files with its button *Export as CALM* (see <<serve-the-editor>>).
+
 [[errors-and-warnings]]
 === Errors, warnings and exit codes
 
@@ -2630,7 +2910,9 @@ An option that does not exist or a missing argument is a usage error: the comman
 * a view that cannot be drawn in the plateau, because it names an element that the plateau does not have and another plateau has: skipped by `views generate --view`, or, for the entries of the lists of a map, left out (see <<plateau-views-lacking>>);
 * a viewpoint that the command line has no service for, skipped by `views generate --view`;
 * what a comparison ignored in the `replaces` of a plateau, with `archicode diff` and `archicode views generate` (see <<plateau-replaces-warnings>>);
-* a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>).
+* a state word you wrote by hand on an element, where it disagrees with the comparison (see <<plateau-state-tags>>);
+* what `archicode export calm` writes another way (an element or a plateau with no description, an element of type `actor` while it holds or hosts, horizons that are not dates), keeps only as metadata, leaves out, or does not write (an empty value, a declaration), an element that it writes with nothing that holds it, and what a changed imported workspace leaves out or writes otherwise (see <<export-calm>>);
+* what `archicode import calm` keeps only in tags or writes another way, each id that it rewrites and, for a timeline, each node that changes reference or layer, each architecture file that an export writes under another name and what `diff` does not show (see <<import-calm>>).
 
 A command that has nothing to warn of prints nothing on its error output. Nothing here makes a warning fail a command: the exit code tells whether the command did its work.
 
@@ -2650,6 +2932,8 @@ Serves the editor (see <<editor>>) and opens in it the folder of the workspace f
 - `--allowed-host`: a host name, besides `localhost`, `127.0.0.1` and `[::1]`, that a request may be addressed to. Repeat it for several.
 
 The server writes to the folder, so it does not trust the network: the page and every call carry a token that only the printed URL gives, a request must be addressed to one of the allowed host names, a page of another origin is refused, and only the `.yaml`, `.yml` and `.json` files below the folder of the workspace can be reached. With Docker, keep the host side of the port mapping on `127.0.0.1` (`-p 127.0.0.1:48080:48080`).
+
+*Export as CALM.* The top bar of the served folder has the button *Export as CALM*, which does what `archicode export calm` does with no option (see <<export-calm>>). The files are written in the served folder, on the machine of the server, in a folder named after the views folder, `views-calm` for the default `views`; the browser downloads nothing. Save first: while a change is not saved, or text typed in a form is not applied, the button only says so and exports nothing. After an export, the page shows the folder written and what was left out or weakened, in the sentences the command prints after `warning:`, or says that nothing was. When the command would refuse the export, the page shows why, with the sentences of its `error:` lines. Unlike the command, the button writes nothing outside the served folder: an export that `settings.views.path` (with `..`, or an absolute path) or a link would take out of it is refused, and so is one through a link that leads nowhere. While a workspace kept in the browser is open (see <<editor-browser-workspace>>), there is no such button.
 
 [[generate-views]]
 === Generate views
@@ -3181,6 +3465,7 @@ Commands:
   plateau  Manage the plateaus of the workspace.
   stories  Manage the stories of the workspace.
   import   Import a model written for another tool into an ArchiCode workspace.
+  export   Write the workspace in the form of another tool.
   diff     Compare a plateau with another one: the elements and the
              relationships that are new, changed or removed, and what changed
              in each, as a table.
@@ -3528,6 +3813,8 @@ Commands:
                  relationships) into a new ArchiCode workspace.
   likec4       Import the JSON export of a LikeC4 model (elements, their kinds
                  and their relationships) into a new ArchiCode workspace.
+  calm         Import a CALM 1.4 architecture or timeline into a new ArchiCode
+                 workspace.
 ----
 
 .archicode import structurizr
@@ -3568,6 +3855,64 @@ written.
       --project=<id>        The project to read when the file holds several.
   -w, --workspace=<workspace file>
                             The workspace file.
+----
+
+.archicode import calm
+----
+Usage: archicode import calm [-h] -o=<folder>
+                             [--url-to-local-file-mapping=<json>]
+                             [-w=<workspace file>] <file>
+Import a CALM 1.4 architecture or timeline into a new ArchiCode workspace.
+What CALM holds and ArchiCode has no place for is kept in the tags of the
+elements and of the relationships, under names that start with `calm.`. Each
+moment of a timeline becomes a plateau: its architecture is read from its path,
+from the folder of the timeline, or for a URL from the local file that
+--url-to-local-file-mapping gives; nothing is fetched. What is kept only in
+tags or written another way is told in `warning:` lines. The folder must be
+absent or empty; a file that cannot be read, a folder that is not empty, an
+architecture or a first moment with no node, is one error line and nothing is
+written.
+      <file>              The CALM architecture or timeline to read.
+  -h, --help              Display this help message.
+  -o, --output=<folder>   The folder to write the workspace in: absent or empty.
+      --url-to-local-file-mapping=<json>
+                          For a timeline: a JSON object of URL to file, read
+                            from its own folder.
+  -w, --workspace=<workspace file>
+                          The workspace file.
+----
+
+.archicode export
+----
+Usage: archicode export [-h] [-w=<workspace file>] [COMMAND]
+Write the workspace in the form of another tool.
+  -h, --help   Display this help message.
+  -w, --workspace=<workspace file>
+               The workspace file.
+Commands:
+  calm  Write the workspace as CALM architectures.
+----
+
+.archicode export calm
+----
+Usage: archicode export calm [-h] [-o=PATH] [-w=<workspace file>]
+Write the workspace as CALM architectures.
+A workspace with plateaus also gets timeline.json, the CALM timeline of its
+plateaus.
+The tools of CALM check them, and CALM 1.4 is the version aimed at. The files
+go to the folder named after the views folder with `-calm` (views-calm), beside
+the workspace file: one architecture.json for a workspace with no plateau, or
+<plateau>.architecture.json for each plateau. No file is deleted, so the file
+of a plateau that was renamed or removed stays.
+  -h, --help          Display this help message.
+  -o, --output=PATH   The folder to write in (default: views-calm).
+                      A folder listed in `settings.manifests.paths`, or below a
+                        `/**` manifests path and not a views folder, is read as
+                        manifests.
+                      A relative PATH starts at the folder of the workspace
+                        file.
+  -w, --workspace=<workspace file>
+                      The workspace file.
 ----
 
 .archicode diff
@@ -4090,7 +4435,7 @@ ArchiCode looks at what a view or a story names without a plateau, once the laye
 |===
 | `id` | Required. What `plateau:` in a header, `override`, `--plateau` and `--against` name. Lowercase letters, digits, `_` and `-` (no dot, no capital): the identifier is also used in folder names. `baseline` is the id of the root.
 | `name` | Optional. The name shown to people; the `id` when absent.
-| `horizon` | Optional. A free-text label for when the plateau is meant to hold, such as `2027-Q1`. ArchiCode does not interpret it, except to order sibling plateaus in the lists of the editor and to warn when it is earlier than the horizon of the parent, when both read as a period (see below).
+| `horizon` | Optional. A free-text label for when the plateau is meant to hold, such as `2027-Q1`. ArchiCode does not interpret it, except to order sibling plateaus in the lists of the editor, to warn when it is earlier than the horizon of the parent, when both read as a period (see below), and to give a day written `yyyy-mm-dd` as a date in a CALM timeline (see <<export-calm>>).
 | `override` | Optional. The one plateau this one is a layer over: `baseline` when absent. The plateaus form a tree whose root is `baseline`; two plateaus that override the same one are alternatives. The root overrides nothing.
 | `patches` | Optional. What the plateau changes in what it inherits, applied in order (see <<plateau-patches>>).
 |===
@@ -4224,7 +4569,7 @@ The editor shows the same rows in the _Cascade of the removals_ section of its C
 === Choosing a plateau
 
 [[plateau-choose]]
-*Choosing a plateau on the command line.* The commands that load a workspace (`views generate`, `diff`, `query views`, `query graph`) take `--plateau <id>`. Without it, the command reads:
+*Choosing a plateau on the command line.* The commands that load a workspace (`views generate`, `diff`, `query views`, `query graph`) take `--plateau <id>`; `export calm` has none, since it writes every plateau (see <<export-calm>>). Without it, the command reads:
 
 . the plateau that `settings.current` names;
 . else the last plateau, when the plateaus form one line (each overrides the one before it);

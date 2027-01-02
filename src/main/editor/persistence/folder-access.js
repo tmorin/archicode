@@ -99,6 +99,35 @@ async function serverFailure(response, what) {
   return new Error((await response.text()) || 'the server answered ' + response.status + ' for ' + what);
 }
 
+/** How long the page waits for the answer of an export as CALM. */
+const CALM_EXPORT_WAIT_MS = 120000;
+
+/**
+ * Asks the server to export the served folder as CALM. Never rejects: `{ folder, warnings }` when the files are written, `{ warnings, errors }` when the export failed
+ * or could not be asked (the cases are `calm-export-cases.json`).
+ */
+async function serverCalmExport() {
+  const ask = async () => {
+    const response = await serverFetch('POST', 'export-calm');
+    if (response.status === 200 || response.status === 422) return await response.json();
+    return { warnings: [], errors: [(await response.text()) || 'the server answered ' + response.status] };
+  };
+  let timer;
+  const silence = new Promise((resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('nothing after 2 minutes; the files may still be written')),
+      CALM_EXPORT_WAIT_MS
+    );
+  });
+  try {
+    return await Promise.race([ask(), silence]);
+  } catch (e) {
+    return { warnings: [], errors: ['the server did not answer (' + (e && e.message ? e.message : String(e)) + ')'] };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** A directory of the served folder, as a File System Access directory handle (what the editor uses of it). */
 function serverDirectoryHandle(path, name) {
   const child = (entry) => (path ? path + '/' : '') + entry;

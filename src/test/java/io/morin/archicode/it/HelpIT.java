@@ -49,9 +49,21 @@ class HelpIT {
     }
 
     @Test
+    void helpOfTheCalmImportCommandStartsWithItsPath(QuarkusMainLauncher launcher) {
+        val result = succeeded(launcher.launch("import", "calm", "--help"));
+        assertTrue(firstLine(payload(result)).startsWith("Usage: archicode import calm"), () -> said(result));
+    }
+
+    @Test
     void helpOfThePlateauMatrixCommandStartsWithItsPath(QuarkusMainLauncher launcher) {
         val result = succeeded(launcher.launch("plateau", "matrix", "--help"));
         assertTrue(firstLine(payload(result)).startsWith("Usage: archicode plateau matrix"), () -> said(result));
+    }
+
+    @Test
+    void helpOfTheExportCalmCommandStartsWithItsPath(QuarkusMainLauncher launcher) {
+        val result = succeeded(launcher.launch("export", "calm", "--help"));
+        assertTrue(firstLine(payload(result)).startsWith("Usage: archicode export calm"), () -> said(result));
     }
 
     @Test

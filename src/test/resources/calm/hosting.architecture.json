@@ -1,0 +1,23 @@
+{
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+  "nodes": [
+    { "unique-id": "platform", "node-type": "system", "name": "Platform", "description": "Platform" },
+    { "unique-id": "shop", "node-type": "system", "name": "Shop", "description": "Shop" },
+    { "unique-id": "web", "node-type": "service", "name": "Web", "description": "Web" },
+    { "unique-id": "cluster", "node-type": "system", "name": "Cluster", "description": "Cluster" }
+  ],
+  "relationships": [
+    {
+      "unique-id": "platform-parts",
+      "relationship-type": { "composed-of": { "container": "platform", "nodes": ["shop", "cluster"] } }
+    },
+    {
+      "unique-id": "shop-parts",
+      "relationship-type": { "composed-of": { "container": "shop", "nodes": ["web"] } }
+    },
+    {
+      "unique-id": "web-on-cluster",
+      "relationship-type": { "deployed-in": { "container": "cluster", "nodes": ["web"] } }
+    }
+  ]
+}

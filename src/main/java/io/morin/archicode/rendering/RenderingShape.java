@@ -32,12 +32,9 @@ public enum RenderingShape {
      */
     public static RenderingShape of(Item item) {
         val declared = item.getLook().shape();
-        return valueOf(
-            item
-                .getElement()
-                .getTags()
-                .getOrDefault(ViewRenderer.TAG_RENDERING_SHAPE, declared == null ? getDefault(item).name() : declared)
-                .toUpperCase(Locale.ROOT)
-        );
+        // a tag with no value (`rendering-shape:`) chooses no shape
+        val tagged = item.getElement().getTags().get(ViewRenderer.TAG_RENDERING_SHAPE);
+        val byType = declared == null ? getDefault(item).name() : declared;
+        return valueOf((tagged == null ? byType : tagged).toUpperCase(Locale.ROOT));
     }
 }

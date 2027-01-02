@@ -490,6 +490,7 @@ function createApp(options = {}) {
     // the remembered folders: an in-memory IndexedDB of its own per page, unless the test gives one (to share it, or seed it)
     indexedDB: options.indexedDB === undefined ? fakeIndexedDB() : options.indexedDB,
     setTimeout,
+    clearTimeout,
     atob,
     TextEncoder,
     TextDecoder,

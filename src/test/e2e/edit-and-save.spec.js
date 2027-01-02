@@ -5,7 +5,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { test, expect, openPage } = require('./fixtures');
+const { test, expect, openPerspective, openPage } = require('./fixtures');
 const { CORNER_SHOP, changedLines } = require('./workspace');
 
 async function openElementForm(page, name) {
@@ -77,6 +77,25 @@ test('Cancel asks before it drops what was typed, and the folder is read again f
   await expect(page).toHaveURL(/ref=shop\.web/);
   expect(questions).toHaveLength(2);
   expect(server.read('manifests/shop.yaml')).toBe(CORNER_SHOP['manifests/shop.yaml']);
+});
+
+test('a cut in the code editor of a file, which gives no input event, lights Save and is written', async ({
+  page,
+  serve
+}) => {
+  const server = await serve(null, CORNER_SHOP);
+  await page.goto(server.url);
+  await openPerspective(page, 'Files');
+  await page.locator('[data-action="select-file"]', { hasText: 'manifests/shop.yaml' }).first().click();
+  await page.locator('#file-edit-codemirror-host .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+Home');
+  const save = page.locator('[data-action="save-all-changes"]');
+  await expect(save).toBeDisabled();
+  await page.keyboard.press('ControlOrMeta+x'); // with nothing selected, CodeMirror cuts the line
+  await expect(save).toBeEnabled();
+  await save.click();
+  const before = CORNER_SHOP['manifests/shop.yaml'];
+  await expect.poll(() => server.read('manifests/shop.yaml')).toBe(before.slice(before.indexOf('\n') + 1));
 });
 
 test('leaving a form with typed text asks first, and the answer decides whether the text is kept', async ({

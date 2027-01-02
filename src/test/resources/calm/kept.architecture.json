@@ -1,0 +1,26 @@
+{
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
+  "nodes": [
+    {
+      "unique-id": "web",
+      "node-type": "webclient",
+      "name": "Web site",
+      "description": "Where the customer orders"
+    },
+    {
+      "unique-id": "api",
+      "node-type": "service",
+      "name": "API",
+      "description": "Serves the orders"
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "web-to-api",
+      "description": "calls",
+      "protocol": "HTTPS, TLS=1.3",
+      "metadata": { "sla": "99.9% up, p95=200ms", "encoded": "a%2Cb=c%25" },
+      "relationship-type": { "connects": { "source": { "node": "web" }, "destination": { "node": "api" } } }
+    }
+  ]
+}

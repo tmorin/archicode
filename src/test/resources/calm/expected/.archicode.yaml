@@ -1,0 +1,4 @@
+settings:
+  manifests:
+    paths:
+      - "manifests/**"

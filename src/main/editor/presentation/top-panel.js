@@ -377,6 +377,9 @@ function renderTopPanelHtml() {
     renderSaveStatusHtml() +
     renderBundleNoticeHtml() +
     saveAll +
+    (workspaceIsServedFolder()
+      ? '<button type="button" data-action="export-calm" title="Writes the served folder as CALM into a folder inside it, and says what is left out or weakened.">Export as CALM</button>'
+      : '') +
     renderWorkspaceButtonHtml() +
     renderHelpButtonHtml() +
     (workspaceIsServedFolder()
