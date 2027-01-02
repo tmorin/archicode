@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -377,6 +378,56 @@ class CalmExportTest {
                 arguments.addAll(List.of("-u", mapping.toString()));
             }
             run(arguments.toArray(String[]::new));
+        }
+
+        /**
+         * The errors the tool reports on an architecture, each as its code, its place and its message; its warnings are left
+         * out. Empty when it writes no report, as when it cannot load the schema that the document names.
+         *
+         * @param report the file the tool writes its report in, replaced if it is there
+         */
+        @SneakyThrows
+        Optional<List<String>> errors(Path document, Path report) {
+            assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
+            Files.deleteIfExists(report);
+            val process = new ProcessBuilder(
+                "node",
+                index.toString(),
+                "validate",
+                "-a",
+                document.toString(),
+                "-f",
+                "json",
+                "-o",
+                report.toString()
+            )
+                .redirectErrorStream(true)
+                .start();
+            // the output is read so that the tool is not held by a full pipe
+            process.getInputStream().readAllBytes();
+            process.waitFor();
+            if (!Files.exists(report)) {
+                return Optional.empty();
+            }
+            val read = new ObjectMapper().readTree(report.toFile());
+            val errors = new ArrayList<String>();
+            for (val list : read) {
+                for (val entry : list) {
+                    if ("error".equals(entry.path("severity").asText())) {
+                        errors.add(
+                            String.join(
+                                " | ",
+                                entry.path("code").asText(),
+                                entry.path("path").asText(),
+                                entry.path("message").asText()
+                            )
+                        );
+                    }
+                }
+            }
+            // a report of another shape would show no error
+            assertEquals(read.required("hasErrors").asBoolean(), !errors.isEmpty(), read.toString());
+            return Optional.of(errors);
         }
 
         /** Writes the documentation site of an architecture in a folder; fails, with the output of the tool, if it cannot. */

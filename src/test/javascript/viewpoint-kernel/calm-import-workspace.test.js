@@ -2,6 +2,8 @@
 // The workspace `archicode import calm` writes from the sample src/test/resources/calm/kept.architecture.json: the folder expected/ beside it, which CalmImportTest holds
 // to what the command writes. The `calm.` tags keep what CALM holds and ArchiCode has no place for, and the editor shows the tags of a relationship as one
 // comma-separated field: a tag added there leaves every kept value as it was.
+// And the workspace of every official CALM example, src/test/resources/calm/official/, opens with no mistake: official-workspaces.json beside it holds
+// what the command writes for each, by path of the document then path of the file, and CalmImportTest holds it to that.
 // Run with: node --test "src/test/javascript/**/*.test.js"
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,6 +12,7 @@ const path = require('node:path');
 const { createApp } = require('./harness');
 const { openLayered } = require('./layered-folders');
 const { memFolder, filesOf, lineDiff } = require('./mem-folder');
+const { problemsOf } = require('./problems-of');
 
 const CALM = path.resolve(__dirname, '../../resources/calm');
 /** The manifest of `web`, which holds the relationship to `api`. */
@@ -87,4 +90,19 @@ test('a tag added to an imported relationship keeps every kept value', async () 
   // the saved folder, read afresh, holds every value as the import wrote it
   const reread = await openLayered(createApp, memFolder, { ...files, [HOLDER]: saved }, { check: true });
   assert.deepEqual(tagsOf(reread.sandbox), { ...imported, note: 'added' });
+});
+
+test('the editor opens the workspace of every official CALM example', async () => {
+  const workspaces = Object.entries(JSON.parse(fs.readFileSync(path.join(CALM, 'official-workspaces.json'), 'utf8')));
+  assert.equal(workspaces.length, 36);
+  // every workspace is opened before the test fails, so that it names all those that do not
+  const failures = [];
+  for (const [document, files] of workspaces) {
+    const problems = await openLayered(createApp, memFolder, files).then(
+      ({ state }) => problemsOf(state),
+      (error) => [String(error)]
+    );
+    for (const problem of problems) failures.push(document + ': ' + problem);
+  }
+  assert.deepEqual(failures, []);
 });

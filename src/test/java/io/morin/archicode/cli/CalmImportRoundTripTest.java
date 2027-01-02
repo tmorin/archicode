@@ -1,5 +1,7 @@
 package io.morin.archicode.cli;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -19,6 +21,7 @@ import io.morin.archicode.export.CalmMapper;
 import io.morin.archicode.importer.ImportFiles;
 import io.quarkus.test.junit.QuarkusTest;
 import jakarta.inject.Inject;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -28,6 +31,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -71,6 +75,9 @@ class CalmImportRoundTripTest {
     /** A schema that the official tool carries, and that asks nothing of the configuration of a control. */
     private static final String REQUIREMENT = "https://calm.finos.org/release/1.4/meta/core.json";
 
+    /** The official examples of CALM, copied unchanged, each at the path it has in their repository. */
+    private static final Path OFFICIAL = Path.of("src/test/resources/calm/official");
+
     @Inject
     CommandLine.IFactory factory;
 
@@ -82,6 +89,66 @@ class CalmImportRoundTripTest {
 
     @TempDir
     Path dir;
+
+    @Test
+    @SneakyThrows
+    void shouldHoldTheOfficialExamplesAsTheProvenanceListsThem() {
+        // the git blob id of each file of the copy, by its path
+        val copied = new TreeMap<String, String>();
+        try (val files = Files.walk(OFFICIAL)) {
+            files
+                .filter(Files::isRegularFile)
+                .forEach(file -> copied.put(OFFICIAL.relativize(file).toString().replace('\\', '/'), blobId(file)));
+        }
+        copied.remove("PROVENANCE.md");
+        val parts = read(OFFICIAL.resolve("PROVENANCE.md")).split("(?m)^```.*$");
+        assertEquals(3, parts.length, "one fenced block lists the files");
+        assertEquals(
+            parts[1].strip().lines().sorted().toList(),
+            copied
+                .entrySet()
+                .stream()
+                .map(file -> file.getValue() + " " + file.getKey())
+                .sorted()
+                .toList()
+        );
+
+        // the files of the commit that the provenance names: a change of the copy changes these figures
+        assertEquals("f24de98ce747e0ad8264491113b12444772b0f6b", copied.remove("LICENSE"));
+        assertEquals("87d9b875cd71e821a51c9cfd6b3bbc97e78d92de", copied.remove("NOTICE"));
+        assertEquals(36, copied.size());
+        val lines = copied
+            .entrySet()
+            .stream()
+            .map(file -> file.getValue() + " " + file.getKey() + "\n")
+            .collect(Collectors.joining());
+        assertEquals(
+            "121e503da8052418ecb9e074a497d3ecbfb8bf7f7884f148bcc9c70fcc858e06",
+            HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(lines.getBytes(StandardCharsets.UTF_8))
+            )
+        );
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldGiveBackEveryOfficialExample() {
+        final List<Path> examples;
+        try (val files = Files.walk(OFFICIAL)) {
+            examples = files
+                .filter(file -> file.toString().endsWith(".json"))
+                .sorted()
+                .toList();
+        }
+        assertEquals(36, examples.size());
+        // every document is judged before the test fails, so that it names all those that do
+        assertAll(
+            examples.stream().map(example -> () -> {
+                val name = OFFICIAL.relativize(example).toString().replace('\\', '/');
+                assertDoesNotThrow(() -> assertGivesBackTheExample(name, example), name);
+            })
+        );
+    }
 
     @Test
     void shouldGiveBackAnArchitectureThatSaysTheSame() {
@@ -2688,6 +2755,34 @@ class CalmImportRoundTripTest {
         return document;
     }
 
+    /**
+     * An official example says the same thing once imported and exported, and the official tool accepts the export. Where it
+     * does not accept the example as it stands, the export has no error that the example lacks once it names the schema the
+     * export writes.
+     */
+    private void assertGivesBackTheExample(String name, Path example) {
+        val tool = new CalmExportTest.CalmTool();
+        val report = dir.resolve("report.json");
+        val start = read(example);
+        val back = roundTrip(name, start);
+        assertSaysTheSame(start, back.text());
+
+        val asItStands = tool.errors(example, report);
+        val exported = tool
+            .errors(back.file(), report)
+            .orElseThrow(() -> new AssertionError("no report on the export"));
+        if (asItStands.filter(List::isEmpty).isPresent()) {
+            assertEquals(List.of(), exported);
+            return;
+        }
+        val judged = write(name + "/judged/architecture.json", withSchema(start, CalmMapper.SCHEMA));
+        val beyond = new ArrayList<>(exported);
+        tool.errors(judged, report)
+            .orElseThrow(() -> new AssertionError("no report on the start"))
+            .forEach(beyond::remove);
+        assertEquals(List.of(), beyond);
+    }
+
     /** The workspace file that the import of a document writes in a folder. */
     private Path imported(Path document, String folder) {
         val workspace = dir.resolve(folder);
@@ -3035,6 +3130,15 @@ class CalmImportRoundTripTest {
         val result = CliHarness.run(factory, errorOutput, arguments);
         assertEquals(0, result.exit(), result.err());
         return result;
+    }
+
+    /** The id git gives the content of a file. */
+    @SneakyThrows
+    private static String blobId(Path file) {
+        val bytes = Files.readAllBytes(file);
+        val sha1 = MessageDigest.getInstance("SHA-1");
+        sha1.update(("blob " + bytes.length + "\0").getBytes(StandardCharsets.UTF_8));
+        return HexFormat.of().formatHex(sha1.digest(bytes));
     }
 
     @SneakyThrows

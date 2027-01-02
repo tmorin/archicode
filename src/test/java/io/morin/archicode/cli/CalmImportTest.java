@@ -1,11 +1,13 @@
 package io.morin.archicode.cli;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.TestFolders;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -2094,6 +2097,72 @@ class CalmImportTest {
 
     private static String workspaceId(String manifest) {
         return WORKSPACE_ID.matcher(manifest).results().findFirst().orElseThrow().group();
+    }
+
+    /**
+     * The editor test {@code calm-import-workspace.test.js} opens the workspace of each official example from one stored
+     * file, which holds what the command writes. To regenerate it after a change of the importer or of the copy that is
+     * meant, run {@code ./mvnw test
+     * -Dtest=CalmImportTest#shouldWriteTheWorkspacesOfTheOfficialExamplesThatTheEditorOpens
+     * -Darchicode.golden.regenerate=true}, read the diff, and commit it.
+     */
+    @Test
+    @SneakyThrows
+    void shouldWriteTheWorkspacesOfTheOfficialExamplesThatTheEditorOpens() {
+        val stored = SAMPLES.resolve("official-workspaces.json");
+        val documents = files(SAMPLES.resolve("official"))
+            .stream()
+            .filter(name -> name.endsWith(".json"))
+            .toList();
+        assertEquals(36, documents.size());
+
+        // by document, then by file of its workspace, the text of the file
+        val written = new TreeMap<String, Map<String, String>>();
+        assertAll(documents.stream().map(document -> () -> written.put(document, workspaceOfTheExample(document))));
+        if (Boolean.getBoolean("archicode.golden.regenerate")) {
+            Files.writeString(
+                stored,
+                new ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsString(written) + "\n"
+            );
+        }
+
+        val expected = new ObjectMapper().readValue(
+            read(stored),
+            new TypeReference<Map<String, Map<String, String>>>() {}
+        );
+        val differing = Stream.concat(expected.keySet().stream(), written.keySet().stream())
+            .distinct()
+            .filter(document -> !Objects.equals(expected.get(document), written.get(document)))
+            .sorted()
+            .toList();
+        assertEquals(List.of(), differing, "the documents whose stored workspace is not what the import writes");
+    }
+
+    /**
+     * The files that the import of an official example writes, which the command line loads, with an id of zeros in place
+     * of the one drawn for the workspace.
+     */
+    private Map<String, String> workspaceOfTheExample(String document) {
+        val folder = dir.resolve("official").resolve(document);
+        val result = importCalm(SAMPLES.resolve("official").resolve(document), folder);
+        assertEquals(0, result.exit(), document + ": " + result.err());
+
+        val workspace = load(folder);
+        val drawn = Stream.of(workspace.appIndex, workspace.techIndex)
+            .flatMap(index ->
+                index
+                    .listAllElementReferences(element -> true)
+                    .stream()
+                    .map(reference -> (Node) index.getElementByReference(reference))
+            )
+            .map(element -> kept(element.getTags().get("calm.workspace")).asText())
+            .findFirst()
+            .orElseThrow();
+        val texts = new TreeMap<String, String>();
+        for (val name : files(folder)) {
+            texts.put(name, read(folder.resolve(name)).replace(drawn, "00000000-0000-0000-0000-000000000000"));
+        }
+        return texts;
     }
 
     private CliHarness.Result run(String... arguments) {
