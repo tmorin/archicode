@@ -4,8 +4,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.morin.archicode.ArchiCodeException;
+import io.morin.archicode.workspace.WorkspaceFileException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,12 +47,16 @@ public final class ImportSupport {
     }
 
     /**
-     * The first line of the message of an exception, or its class name.
+     * What the file system said, without the path, which the sentence already has; else the first line of the message of an
+     * exception, or its class name.
      *
      * @param e the exception
      * @return the reason
      */
     public static String reason(IOException e) {
+        if (e instanceof FileSystemException) {
+            return WorkspaceFileException.reasonOf(e);
+        }
         val message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
         val line = message.indexOf('\n');
         return line < 0 ? message : message.substring(0, line);

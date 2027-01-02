@@ -52,12 +52,12 @@ public final class CalmTags {
     public static final String WORKSPACE = PREFIX + "workspace";
 
     /**
-     * What the import alone knows of the document, the same on every imported element, so that it outlives any of them: the
-     * names of what is kept for the whole document, under {@code document}, the identifiers of the relationships that
-     * tags keep, whole or for some members, under {@code tagged}, under {@code dangling} the names that named nothing in
-     * the document (as {@link CalmNames} writes them), and under {@code absent} the keys that the document did not have
-     * and that an export is not to write: {@code $schema} or {@code relationships}. For a timeline, it holds
-     * {@code moments}: one such object for each plateau.
+     * What the import alone knows of the document, the same on a few of the imported elements, the one that holds
+     * {@link #MOMENT_BASELINE} among them, so that it outlives any of them: the names of what is kept for the whole
+     * document, under {@code document}, the identifiers of the relationships that tags keep, whole or for some members,
+     * under {@code tagged}, under {@code dangling} the names that named nothing in the document (as {@link CalmNames}
+     * writes them), and under {@code absent} the keys that the document did not have and that an export is not to write:
+     * {@code $schema} or {@code relationships}. For a timeline, it holds {@code moments}: one such object for each plateau.
      */
     public static final String IMPORTED = PREFIX + "imported";
 

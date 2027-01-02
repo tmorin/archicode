@@ -82,6 +82,19 @@ public final class CalmNames {
         return found;
     }
 
+    /** The nodes that a relationship names, whatever its shape, in the order of the walk. */
+    public static List<String> nodesOf(@NonNull JsonNode relationship) {
+        val nodes = new ArrayList<String>();
+        val names = new CalmNames(name -> {
+            if (NODE.equals(name.getFirst())) {
+                nodes.add(name.getLast());
+            }
+            return false;
+        });
+        names.takeNodes(relationship, null, new ArrayList<>());
+        return nodes;
+    }
+
     /**
      * Takes out of an architecture each name of what it does not hold, unless it named nothing at the start. A relationship or
      * a flow from which a name was taken out, and that CALM refuses without it, is left out.

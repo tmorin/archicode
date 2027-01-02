@@ -65,8 +65,8 @@ class StructurizrImportServiceTest {
 
     @Test
     void aMissingFileIsOneError() {
-        val e = refused(dir.resolve("absent.json"), dir.resolve("out"));
-        assertTrue(e.getMessage().startsWith("cannot read "), e.getMessage());
+        val absent = dir.resolve("absent.json");
+        assertEquals("cannot read " + absent + ": no such file", refused(absent, dir.resolve("out")).getMessage());
     }
 
     @Test

@@ -924,11 +924,14 @@ class CalmImportTest {
             );
             for (val index : List.of(workspace.appIndex, workspace.techIndex)) {
                 for (val reference : index.listAllElementReferences(element -> true)) {
-                    imported.add(((Node) index.getElementByReference(reference)).getTags().get("calm.imported"));
+                    val kept = ((Node) index.getElementByReference(reference)).getTags().get("calm.imported");
+                    if (kept != null) {
+                        imported.add(kept);
+                    }
                 }
             }
         }
-        // what an export could not know, of every moment, is the same text on every element of every plateau
+        // what an export could not know, of every moment, is the same text wherever it is, in every plateau
         assertEquals(1, imported.size(), imported.toString());
         assertEquals(
             json(
@@ -1764,7 +1767,8 @@ class CalmImportTest {
     @Test
     void shouldRefuseAMistakeAndWriteNothingOutsideTheOutputFolder() {
         val folder = dir.resolve("out/workspace");
-        assertTrue(refusal(importCalm(dir.resolve("none.json"), folder)).contains("cannot read"));
+        val none = dir.resolve("none.json");
+        assertEquals("error: cannot read " + none + ": no such file\n", refusal(importCalm(none, folder)));
         assertTrue(refusal(importCalm(dir, folder)).contains("is a folder"));
         assertTrue(refusal(importCalm(write("text.json", "nodes:"), folder)).contains("cannot be read as JSON"));
         assertFalse(Files.exists(dir.resolve("out")), "nothing is written");
@@ -1963,7 +1967,13 @@ class CalmImportTest {
             "the moment `one` has no `detailed-architecture`"
         );
         cases.put(timeline(moment("one", null, "")), "the moment `one` has no `detailed-architecture`");
-        cases.put(timeline(moment("one", null, "absent.json")), "cannot read " + dir.resolve("timelines/absent.json"));
+        cases.put(
+            timeline(moment("one", null, "absent.json")),
+            "error: %s: the moment `one`: cannot read %s: no such file\n".formatted(
+                dir.resolve("timelines/timeline.json"),
+                dir.resolve("timelines/absent.json")
+            )
+        );
         cases.put(timeline(moment("one", null, "\\u0000")), "the moment `one` is at no valid path");
         cases.put(timeline(moment("one", null, "list.json")), "list.json is not a CALM architecture");
         cases.put(

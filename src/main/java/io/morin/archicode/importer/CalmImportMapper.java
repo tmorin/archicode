@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.val;
@@ -50,9 +51,10 @@ import lombok.val;
  * keeps the relationship with the members that the model does not hold. Any other relationship is kept whole on the first
  * element it names.
  *
- * <p><b>What every element keeps.</b> The id of the workspace and, in {@code calm.imported}, what an export could not know
- * once an element and its tags are removed: what is kept for the whole document and which relationships tags keep. There too
- * are the names that name nothing in the document, which an export could not tell from those of removed things.
+ * <p><b>What outlives an element.</b> Every element keeps the id of the workspace and, in {@code calm.imported}, a few keep
+ * what an export could not know once an element and its tags are removed: what is kept for the whole document and which
+ * relationships tags keep. There too are the names that name nothing in the document, which an export could not tell from
+ * those of removed things.
  *
  * <p><b>Warnings.</b> What is kept only in tags, or written another way, is told: one line for each sort, with the number of
  * objects that hold it (the document, nodes and relationships) or of members left out of a nesting or a hosting, then one
@@ -84,6 +86,12 @@ public final class CalmImportMapper {
         "protocol",
         "metadata"
     );
+
+    /**
+     * How many elements of an architecture at most hold what the import alone knows, which is as long as the import is: on every element, it
+     * would make the workspace grow as the square of the import.
+     */
+    private static final int WITNESSES = 10;
 
     private CalmImportMapper() {}
 
@@ -137,7 +145,7 @@ public final class CalmImportMapper {
         val drafts = drafted.drafts();
         val first = drafts.values().iterator().next();
         first.tags.put(CalmTags.MOMENT_BASELINE, CalmTags.value(drafted.baseline()));
-        mark(drafts.values(), workspaceId, imported(model, drafted));
+        mark(drafts, workspaceId, imported(model, drafted), witnesses(model.nodes().keySet()));
 
         val manifests = placement
             .holdersFirst()
@@ -181,14 +189,34 @@ public final class CalmImportMapper {
         return link(drafts, model, ends, placement, fallback);
     }
 
-    /** Puts on each element the id of the workspace and what the import alone knows, when there is some. */
-    static void mark(Collection<Draft> drafts, String workspaceId, ObjectNode imported) {
-        drafts.forEach(draft -> {
-            draft.tags.put(CalmTags.WORKSPACE, CalmTags.value(TextNode.valueOf(workspaceId)));
-            if (!imported.isEmpty()) {
-                draft.tags.put(CalmTags.IMPORTED, CalmTags.value(imported));
-            }
-        });
+    /**
+     * Puts on each element the id of the workspace, and on the witnesses what the import alone knows, when there is some.
+     *
+     * @param witnesses the {@code unique-id}s of the nodes that hold it, see {@link #witnesses}
+     */
+    static void mark(Map<String, Draft> drafts, String workspaceId, ObjectNode imported, Collection<String> witnesses) {
+        drafts
+            .values()
+            .forEach(draft -> draft.tags.put(CalmTags.WORKSPACE, CalmTags.value(TextNode.valueOf(workspaceId))));
+        if (imported.isEmpty()) {
+            return;
+        }
+        val value = CalmTags.value(imported);
+        witnesses
+            .stream()
+            .filter(drafts::containsKey)
+            .forEach(uniqueId -> drafts.get(uniqueId).tags.put(CalmTags.IMPORTED, value));
+    }
+
+    /**
+     * At most {@link #WITNESSES} of these nodes: the first, which keeps the values of the whole document, and others spread
+     * over them, since those that follow each other are often removed together.
+     */
+    static List<String> witnesses(Collection<String> nodes) {
+        val all = List.copyOf(nodes);
+        return IntStream.iterate(0, at -> at < all.size(), at -> at + Math.ceilDiv(all.size(), WITNESSES))
+            .mapToObj(all::get)
+            .toList();
     }
 
     /** Puts each relationship on the drafts, as a relationship of the model or as a tag. */
@@ -267,7 +295,7 @@ public final class CalmImportMapper {
         return new Drafted(drafts, count, baseline, split);
     }
 
-    /** What every element keeps of the import of an architecture, each part only when it is not empty. */
+    /** What the witnesses keep of the import of an architecture, each part only when it is not empty. */
     static ObjectNode imported(CalmModel model, Drafted drafted) {
         val drafts = drafted.drafts();
         val baseline = drafted.baseline();
@@ -398,20 +426,9 @@ public final class CalmImportMapper {
 
     /** The first node that a relationship names, whatever its shape, else the fallback; null when there is no node. */
     private static Draft firstNamed(Map<String, Draft> drafts, ObjectNode relationship, String fallback) {
-        val type = relationship.path(RELATIONSHIP_TYPE);
-        val named = Stream.of(
-            Stream.of(type.path(CONNECTS).path("source").path("node")),
-            Stream.of(type.path(CONNECTS).path("destination").path("node")),
-            Stream.of(type.path(INTERACTS).path(ACTOR)),
-            entries(type.path(INTERACTS).path(NODES)),
-            Stream.of(type.path(COMPOSED_OF).path("container")),
-            entries(type.path(COMPOSED_OF).path(NODES)),
-            Stream.of(type.path(DEPLOYED_IN).path("container")),
-            entries(type.path(DEPLOYED_IN).path(NODES)),
-            entries(type.path(OPTIONS)).flatMap(decision -> entries(decision.path(NODES)))
-        ).flatMap(ids -> ids);
-        return named
-            .map(id -> drafts.get(id.textValue()))
+        return CalmNames.nodesOf(relationship)
+            .stream()
+            .map(drafts::get)
             .filter(Objects::nonNull)
             .findFirst()
             .orElseGet(() -> drafts.get(fallback));

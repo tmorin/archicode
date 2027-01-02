@@ -188,6 +188,9 @@ final class CalmTimelineMapper {
         imported.set("moments", ofMoments);
 
         val keeper = placed.get(0).model().nodes().keySet().iterator().next();
+        // some in the first moment too, which may be small beside the others: it is the one that stays when a plan is dropped
+        val witnesses = new HashSet<>(CalmImportMapper.witnesses(placed.get(0).model().nodes().keySet()));
+        witnesses.addAll(CalmImportMapper.witnesses(lineage.nodes()));
         val manifests = new ArrayList<Planned>();
         val links = new HashSet<List<String>>();
         // by the position of the moment
@@ -198,7 +201,7 @@ final class CalmTimelineMapper {
             if (drafts.containsKey(keeper)) {
                 drafts.get(keeper).tags.putAll(records);
             }
-            CalmImportMapper.mark(drafts.values(), workspaceId, imported);
+            CalmImportMapper.mark(drafts, workspaceId, imported, witnesses);
             addLinks(links, placed.get(i).ends(), drafted.get(i).split());
 
             val own = new LinkedHashMap<String, Element>();

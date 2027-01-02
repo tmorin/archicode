@@ -36,6 +36,7 @@ import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.SneakyThrows;
@@ -1070,6 +1071,35 @@ class CalmImportRoundTripTest {
         for (val file : List.of("timeline.json", "baseline.architecture.json", "two.architecture.json")) {
             tool.accept(ofLater.resolve(file));
         }
+
+        // a few elements hold it, not each: a workspace is not to grow as the square of its import
+        val crowd = IntStream.range(0, 30)
+            .mapToObj(number -> "n" + number)
+            .collect(Collectors.joining(" "));
+        write("crowd/in/one.json", architecture("n0 n1", new String[0], holding("deployed-in", "n0", "n1")));
+        write("crowd/in/two.json", architecture(crowd, new String[0], holding("deployed-in", "n0", "n1")));
+        val many = imported(write("crowd/in/timeline.json", timeline("one", "two")), "crowd/workspace");
+        try (val paths = Files.walk(many.getParent())) {
+            assertEquals(
+                11,
+                paths
+                    .filter(Files::isRegularFile)
+                    .filter(file -> read(file).contains("calm.imported"))
+                    .count()
+            );
+        }
+        // the plan that held most of them is dropped
+        ImportFiles.disk().deleteTree(many.resolveSibling("manifests/plateaus/two"));
+        Files.delete(many.resolveSibling("manifests/plateaus/two.yaml"));
+        Files.delete(many.resolveSibling("manifests/application/n0.yaml"));
+        assertEquals(
+            """
+            warning: plateaus with no description, the name is written in its place: 1
+            warning: no description: plateau `baseline`
+            warning: the relationship `deployed-in-n0` is gone with the element that held it in its tags
+            """ + gone,
+            run("-w", many.toString(), "export", "calm", "-o", dir.resolve("crowd/out").toString()).err()
+        );
 
         // an architecture with a plateau that loses the same element has no moment to tell about
         val alone = imported(write("alone/in/architecture.json", owned.toString()), "alone/workspace");

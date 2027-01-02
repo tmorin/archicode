@@ -62,8 +62,14 @@ final class CalmTimelineReader {
             .map(position -> {
                 val moment = values.get(position);
                 val path = architecture(moment, input, mapping, urls);
-                val architecture = CalmReader.model(CalmReader.document(path, path.toString()), path.toString());
-                return new Moment(moment, position, parents.get(position), path, architecture);
+                try {
+                    val architecture = CalmReader.model(CalmReader.document(path, path.toString()), path.toString());
+                    return new Moment(moment, position, parents.get(position), path, architecture);
+                } catch (ArchiCodeException e) {
+                    val why = new ArchiCodeException("%s: the moment `%s`: %s", file, id(moment), e.getMessage());
+                    why.initCause(e);
+                    throw why;
+                }
             })
             .toList();
         val root = moments.get(0);
