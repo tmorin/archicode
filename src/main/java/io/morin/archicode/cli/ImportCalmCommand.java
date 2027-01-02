@@ -15,7 +15,7 @@ import picocli.CommandLine;
     name = "calm",
     description = {
         "Import a CALM 1.4 architecture or timeline into a new ArchiCode workspace.",
-        "What CALM holds and ArchiCode has no place for is kept in the tags of the elements and of the relationships, under names that start with `calm.`. Each moment of a timeline becomes a plateau: its architecture is read from its path, from the folder of the timeline, or for a URL from the local file that --url-to-local-file-mapping gives; nothing is fetched. What is kept only in tags or written another way is told in `warning:` lines. The folder must be absent or empty; a file that cannot be read, a folder that is not empty, an architecture or a first moment with no node, or, for now, a timeline in which a node moves or comes back, is one error line and nothing is written."
+        "What CALM holds and ArchiCode has no place for is kept in the tags of the elements and of the relationships, under names that start with `calm.`. Each moment of a timeline becomes a plateau: its architecture is read from its path, from the folder of the timeline, or for a URL from the local file that --url-to-local-file-mapping gives; nothing is fetched. What is kept only in tags or written another way is told in `warning:` lines. The folder must be absent or empty; a file that cannot be read, a folder that is not empty, an architecture or a first moment with no node, is one error line and nothing is written."
     }
 )
 public class ImportCalmCommand implements Runnable {

@@ -7,10 +7,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.morin.archicode.ArchiCodeException;
 import io.morin.archicode.export.CalmMapper;
 import io.morin.archicode.export.CalmTags;
-import io.morin.archicode.importer.CalmPlacement.Place;
 import io.morin.archicode.importer.CalmTimelineReader.Moment;
 import io.morin.archicode.manifest.Manifest;
 import io.morin.archicode.manifest.ManifestKind;
@@ -29,22 +27,29 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.val;
 
 /**
  * Maps a CALM timeline to the manifests of a workspace with one plateau for each moment. Like {@link CalmImportMapper}, which
  * writes what the elements of each architecture hold, it is pure.
  *
- * <p><b>One element through the plateaus.</b> A node has one id, reference and kind in every moment. What a moment does not
- * change, it does not write: each plateau but {@code baseline} is the difference between the manifests of its moment and those
- * of the moment it follows. Relationships are walked in the order of their {@code unique-id}, and the keys of the objects that
- * tags keep are sorted, so that another order in the documents is no change.
+ * <p><b>One element through the plateaus.</b> What a moment does not change, it does not write: each plateau but
+ * {@code baseline} is the difference between the manifests of its moment and those of the moment it follows. Relationships
+ * are walked in the order of their {@code unique-id}, and the keys of the objects that tags keep are sorted, so that another
+ * order in the documents is no change.
+ *
+ * <p><b>Layers.</b> {@code CalmLayers} gives each node one layer over all the moments, so that a hosting added or removed
+ * changes none; only a node that one moment hosts and another makes a host has two.
+ *
+ * <p><b>Moves and returns.</b> A node that a moment places under another holder or in another layer than the moment it follows,
+ * or has again after a moment removed it, is another element there, with the same {@code calm.unique-id}: the plateau removes
+ * the old one and adds the new, which says {@code replaces} within one layer. {@code CalmLineage} gives its id and these
+ * names.
  *
  * <p><b>What no node holds.</b> What each moment and its whole architecture say is kept in one tag {@code calm.moment.<plateau>}
- * for each, on the first node of the architecture of {@code baseline}, which no patch changes.
- *
- * <p><b>Not yet imported.</b> A node that two moments place under another holder or in another layer moves, and one that a
- * moment removes and a moment under it has again comes back: both are refused.
+ * for each, on the first node of the architecture of {@code baseline}. No patch changes them, and they go with that node when
+ * it is added again.
  */
 final class CalmTimelineMapper {
 
@@ -77,6 +82,8 @@ final class CalmTimelineMapper {
         DETAILS
     );
 
+    private static final String REPLACES = "replaces";
+
     /** The keys of the content of a manifest that a patch changes: all that an import writes, but the id. */
     private static final List<String> PATCHED = List.of(
         NAME,
@@ -84,7 +91,8 @@ final class CalmTimelineMapper {
         "type",
         "tags",
         "relationships",
-        "applications"
+        "applications",
+        REPLACES
     );
 
     private CalmTimelineMapper() {}
@@ -97,24 +105,11 @@ final class CalmTimelineMapper {
         CalmPlacement placement
     ) {}
 
-    /** What the moments that have a node give it together. */
-    private static final class Shared {
+    /** A node and the containers whose {@code composed-of} name it. */
+    private record Claim(String member, Set<String> containers) {}
 
-        /** Its place in the first moment that has it. */
-        private final Place first;
-
-        private String id;
-        private String kind;
-        /** Whether it holds or hosts in some moment. */
-        private boolean holds;
-
-        private Shared(Place first) {
-            this.first = first;
-        }
-    }
-
-    /** The siblings of a node: the members of one holder, or the roots of one layer. */
-    private record Siblings(String holder, boolean isTechnology) {}
+    /** By node, who held it in a moment and before it: the last one, and the last one for the same containers. */
+    private record Holders(Map<String, String> last, Map<Claim, String> claimed) {}
 
     /** An element as one plateau holds it. */
     private record Element(String holder, boolean isTechnology, String reference, Planned planned) {
@@ -128,19 +123,24 @@ final class CalmTimelineMapper {
      *
      * @param timeline    the document of the timeline
      * @param moments     its moments from the root down, the first of which has a node
-     * @param file        the name of the file of the timeline, for the sentences
      * @param workspaceId the id of the workspace, which every element keeps
      * @return the manifests
-     * @throws ArchiCodeException with one sentence, when a node moves or comes back
      */
-    static CalmImportMapper.Mapped map(ObjectNode timeline, List<Moment> moments, String file, String workspaceId) {
+    static CalmImportMapper.Mapped map(ObjectNode timeline, List<Moment> moments, String workspaceId) {
         val placed = place(moments);
-        val nodes = name(placed);
-        refuseMovesAndReturns(placed, file);
+        val lineage = new CalmLineage(placed.stream().map(Placed::placement).toList());
+        // by the position of a moment, what the `replaces` of each node names there
+        val replaces = new HashMap<Integer, Map<String, List<String>>>();
         val plateaus = plateaus(moments);
+        // from the root down: a moment is named after the one it follows
+        placed.forEach(moment -> {
+            val position = moment.moment().position();
+            val parent = moment.moment().parent();
+            replaces.put(position, lineage.follow(moment.placement(), position, parent, plateaus.get(position)));
+        });
 
         // in the order of first appearance: which node keeps a relationship that names none
-        val order = List.copyOf(nodes.keySet());
+        val order = List.copyOf(lineage.nodes());
         val drafted = placed
             .stream()
             .map(moment ->
@@ -198,28 +198,22 @@ final class CalmTimelineMapper {
                 drafts.get(keeper).tags.putAll(records);
             }
             CalmImportMapper.mark(drafts.values(), workspaceId, imported);
-            drafts
-                .values()
-                .forEach(draft ->
-                    draft.relationships.forEach(link ->
-                        links.add(
-                            List.of(
-                                link.path("tags").path(CalmTags.UNIQUE_ID).asText(),
-                                link.path("destination").asText()
-                            )
-                        )
-                    )
-                );
+            addLinks(links, placed.get(i).ends(), drafted.get(i).split());
 
             val own = new LinkedHashMap<String, Element>();
             for (val place : placed.get(i).placement().holdersFirst()) {
+                val planned = CalmImportMapper.manifest(drafts.get(place.uniqueId), lineage.holds(place.uniqueId));
+                val names = replaces.get(moment.position()).get(place.uniqueId);
+                if (!names.isEmpty()) {
+                    names.forEach(planned.manifest().getContent().putArray(REPLACES)::add);
+                }
                 own.put(
                     place.uniqueId,
                     new Element(
                         place.holder == null ? null : place.holder.uniqueId,
                         place.isTechnology(),
                         place.reference,
-                        CalmImportMapper.manifest(drafts.get(place.uniqueId), nodes.get(place.uniqueId).holds)
+                        planned
                     )
                 );
             }
@@ -232,7 +226,7 @@ final class CalmTimelineMapper {
                 manifests.add(plateau(moment, plateau, null, JSON.arrayNode()));
             } else {
                 own.forEach((uniqueId, element) -> {
-                    if (!before.containsKey(uniqueId)) {
+                    if (!stays(before, own, uniqueId)) {
                         manifests.add(added(element.planned(), plateau));
                     }
                 });
@@ -243,10 +237,23 @@ final class CalmTimelineMapper {
         return new CalmImportMapper.Mapped(
             manifests,
             CalmImportMapper.workspace(),
-            nodes.size(),
+            lineage.nodes().size(),
             links.size(),
-            report(timeline, placed, drafted, nodes, plateaus)
+            report(timeline, placed, drafted, lineage, plateaus)
         );
+    }
+
+    /**
+     * Adds the links of the model that the relationships of a moment give, each told apart by its {@code unique-id} and that
+     * of its destination: a node that moves gives its links no other.
+     */
+    private static void addLinks(Set<List<String>> links, Map<String, CalmPlacement.Ends> ends, List<String> split) {
+        split.forEach(uniqueId -> {
+            val e = ends.get(uniqueId);
+            if (CalmPlacement.CONNECTS.equals(e.sort()) || CalmPlacement.INTERACTS.equals(e.sort())) {
+                e.to().forEach(destination -> links.add(List.of(uniqueId, destination)));
+            }
+        });
     }
 
     /**
@@ -257,7 +264,7 @@ final class CalmTimelineMapper {
         ObjectNode timeline,
         List<Placed> placed,
         List<CalmImportMapper.Drafted> drafted,
-        Map<String, Shared> nodes,
+        CalmLineage lineage,
         Map<Integer, String> plateaus
     ) {
         val tally = new CalmImportMapper.Tally();
@@ -313,8 +320,11 @@ final class CalmTimelineMapper {
                     "they differ between the moments"
             );
         }
+        lines.addAll(lineage.lines());
 
-        nodes.forEach((uniqueId, shared) -> CalmImportMapper.tellTheId(lines, "node", uniqueId, shared.id));
+        lineage
+            .nodes()
+            .forEach(uniqueId -> CalmImportMapper.tellTheId(lines, "node", uniqueId, lineage.firstId(uniqueId)));
         placed.forEach(moment -> {
             val value = moment.moment().value();
             val name = value.path(DETAILS).path(ARCHITECTURE).textValue();
@@ -350,141 +360,88 @@ final class CalmTimelineMapper {
         );
     }
 
-    /** Places the nodes of each moment, each node held as it was in the moments before it when that can be. */
+    /** Places the nodes of each moment, in the layers that all moments give them. */
     private static List<Placed> place(List<Moment> moments) {
-        // by the position of a moment, who held each node in it and before it
-        val holders = new HashMap<Integer, Map<String, String>>();
-        return moments
+        val models = moments
             .stream()
-            .map(moment -> {
-                val architecture = moment.architecture();
-                val nodes = new LinkedHashMap<String, ObjectNode>();
-                architecture.nodes().forEach((uniqueId, node) -> nodes.put(uniqueId, CalmTags.sorted(node)));
-                val relationships = new TreeMap<String, ObjectNode>();
-                architecture
-                    .relationships()
-                    .forEach((uniqueId, relationship) -> relationships.put(uniqueId, CalmTags.sorted(relationship)));
-                val model = new CalmModel(CalmTags.sorted(architecture.document()), nodes, relationships);
+            .map(moment -> sorted(moment.architecture()))
+            .toList();
+        val shapes = IntStream.range(0, moments.size())
+            .mapToObj(i ->
+                new CalmLayers.Shape(
+                    moments.get(i).position(),
+                    moments.get(i).parent(),
+                    models.get(i).nodes(),
+                    CalmPlacement.ends(models.get(i).relationships())
+                )
+            )
+            .toList();
+        val placements = CalmLayers.place(shapes, marks -> hold(shapes, marks));
+        return IntStream.range(0, moments.size())
+            .mapToObj(i -> new Placed(moments.get(i), models.get(i), shapes.get(i).ends(), placements.get(i)))
+            .toList();
+    }
 
-                val ends = CalmPlacement.ends(relationships);
-                val before = holders.getOrDefault(moment.parent(), Map.of());
-                val placement = CalmPlacement.ofMoment(nodes, ends, before);
-                val held = new HashMap<>(before);
+    /** An architecture with its keys and its relationships sorted. */
+    private static CalmModel sorted(CalmModel architecture) {
+        val nodes = new LinkedHashMap<String, ObjectNode>();
+        architecture.nodes().forEach((uniqueId, node) -> nodes.put(uniqueId, CalmTags.sorted(node)));
+        val relationships = new TreeMap<String, ObjectNode>();
+        architecture
+            .relationships()
+            .forEach((uniqueId, relationship) -> relationships.put(uniqueId, CalmTags.sorted(relationship)));
+        return new CalmModel(CalmTags.sorted(architecture.document()), nodes, relationships);
+    }
+
+    /**
+     * Places the nodes of each moment under its marks, each node held, when that can be, as in the nearest moment under it in
+     * which the same containers named it, and else as it was last held.
+     */
+    private static List<CalmPlacement> hold(List<CalmLayers.Shape> moments, List<CalmLayers.Marks> marks) {
+        // by the position of a moment
+        val holders = new HashMap<Integer, Holders>();
+        return IntStream.range(0, moments.size())
+            .mapToObj(i -> {
+                val moment = moments.get(i);
+                val before = holders.getOrDefault(moment.parent(), new Holders(Map.of(), Map.of()));
+                val claims = claims(moment.nodes().keySet(), moment.ends());
+                val preferred = new HashMap<>(before.last());
+                claims.forEach((uniqueId, claim) -> {
+                    val holder = before.claimed().get(claim);
+                    if (holder != null) {
+                        preferred.put(uniqueId, holder);
+                    }
+                });
+                val placement = CalmPlacement.ofMoment(moment.nodes(), moment.ends(), preferred, marks.get(i));
+                val last = new HashMap<>(before.last());
+                val claimed = new HashMap<>(before.claimed());
                 placement
                     .places()
                     .values()
                     .stream()
                     .filter(place -> place.holder != null)
-                    .forEach(place -> held.put(place.uniqueId, place.holder.uniqueId));
-                holders.put(moment.position(), held);
-                return new Placed(moment, model, ends, placement);
+                    .forEach(place -> {
+                        last.put(place.uniqueId, place.holder.uniqueId);
+                        claimed.put(claims.get(place.uniqueId), place.holder.uniqueId);
+                    });
+                holders.put(moment.position(), new Holders(last, claimed));
+                return placement;
             })
             .toList();
     }
 
-    /**
-     * Gives the nodes of every moment their ids, references and kinds.
-     *
-     * @return the nodes of all moments by {@code unique-id}, in the order of first appearance
-     */
-    private static Map<String, Shared> name(List<Placed> placed) {
-        val nodes = new LinkedHashMap<String, Shared>();
-        placed.forEach(moment ->
-            moment
-                .placement()
-                .places()
-                .forEach((uniqueId, place) -> {
-                    val shared = nodes.computeIfAbsent(uniqueId, absent -> new Shared(place));
-                    // a root is a person only when it is one wherever it is
-                    val kind = CalmPlacement.kind(place);
-                    if (shared.kind == null || "system".equals(kind)) {
-                        shared.kind = kind;
-                    }
-                    shared.holds |= !place.members.isEmpty() || !place.applications.isEmpty();
-                })
-        );
-
-        val siblings = new LinkedHashMap<Siblings, List<Shared>>();
-        nodes.values().forEach(shared -> {
-            val holder = shared.first.holder;
-            siblings
-                .computeIfAbsent(
-                    new Siblings(holder == null ? null : holder.uniqueId, shared.first.isTechnology()),
-                    absent -> new ArrayList<>()
-                )
-                .add(shared);
-        });
-        siblings.values().forEach(group -> {
-            val bases = group
-                .stream()
-                .map(shared -> CalmPlacement.base(shared.first))
-                .toList();
-            val ids = ImportIds.assign(bases, Collections.nCopies(bases.size(), false)).ids();
-            for (var i = 0; i < group.size(); i++) {
-                group.get(i).id = ids.get(i);
-            }
-        });
-
-        placed.forEach(moment ->
-            moment.placement().name(
-                places ->
-                    places
-                        .stream()
-                        .map(place -> nodes.get(place.uniqueId).id)
-                        .toList(),
-                place -> nodes.get(place.uniqueId).kind
-            )
-        );
-        return nodes;
-    }
-
-    /**
-     * Refuses the first node, from the root moment down and holders before their members, that comes back or that is not
-     * where an earlier moment put it.
-     */
-    private static void refuseMovesAndReturns(List<Placed> placed, String file) {
-        val where = new HashMap<String, Siblings>();
-        // by the position of a moment, the nodes that it or a moment before it in its chain has, and those removed there
-        val had = new HashMap<Integer, Set<String>>();
-        val removed = new HashMap<Integer, Set<String>>();
-        placed.forEach(moment -> {
-            val id = moment.moment().value().path(UNIQUE_ID).textValue();
-            val hadBefore = had.getOrDefault(moment.moment().parent(), Set.of());
-            val removedBefore = removed.getOrDefault(moment.moment().parent(), Set.of());
-            for (val place : moment.placement().holdersFirst()) {
-                if (removedBefore.contains(place.uniqueId)) {
-                    throw new ArchiCodeException(
-                        "%s: the node `%s` comes back in the moment `%s`, after a moment removed it: " +
-                            "a timeline in which a node comes back is not imported yet",
-                        file,
-                        place.uniqueId,
-                        id
-                    );
-                }
-                val here = new Siblings(place.holder == null ? null : place.holder.uniqueId, place.isTechnology());
-                val before = where.putIfAbsent(place.uniqueId, here);
-                if (before != null && !before.equals(here)) {
-                    throw new ArchiCodeException(
-                        "%s: the node `%s` moves in the moment `%s`, to another holder or layer than in another moment: " +
-                            "a timeline in which a node moves is not imported yet",
-                        file,
-                        place.uniqueId,
-                        id
-                    );
-                }
-            }
-
-            val nodes = moment.model().nodes().keySet();
-            val gone = new HashSet<>(removedBefore);
-            hadBefore
-                .stream()
-                .filter(node -> !nodes.contains(node))
-                .forEach(gone::add);
-            val all = new HashSet<>(hadBefore);
-            all.addAll(nodes);
-            removed.put(moment.moment().position(), gone);
-            had.put(moment.moment().position(), all);
-        });
+    /** By node, what the {@code composed-of} relationships of an architecture claim of it. */
+    private static Map<String, Claim> claims(Set<String> nodes, Map<String, CalmPlacement.Ends> ends) {
+        val containers = new HashMap<String, Set<String>>();
+        ends.values()
+            .stream()
+            .filter(e -> CalmPlacement.COMPOSED_OF.equals(e.sort()) && nodes.contains(e.from()))
+            .forEach(e ->
+                e.to().forEach(member -> containers.computeIfAbsent(member, absent -> new HashSet<>()).add(e.from()))
+            );
+        return nodes
+            .stream()
+            .collect(Collectors.toMap(node -> node, node -> new Claim(node, containers.getOrDefault(node, Set.of()))));
     }
 
     /**
@@ -617,22 +574,39 @@ final class CalmTimelineMapper {
     }
 
     /**
-     * What changes the elements of a plateau into those of the next, but for those it adds: each element that is gone and
-     * whose holder is not, then each field that differs.
+     * Whether a node is the same element in a plateau as in the one it overrides: in the same layer, under the same
+     * reference. A node that moved is not.
+     */
+    private static boolean stays(Map<String, Element> before, Map<String, Element> after, String uniqueId) {
+        val was = before.get(uniqueId);
+        val is = after.get(uniqueId);
+        return (
+            was != null &&
+            is != null &&
+            was.isTechnology() == is.isTechnology() &&
+            was.reference().equals(is.reference())
+        );
+    }
+
+    /**
+     * What changes the elements of a plateau into those of the next, but for those it adds: each element that does not stay
+     * and whose holder does, then each field that differs in those that stay.
      */
     private static ArrayNode patches(Map<String, Element> before, Map<String, Element> after) {
         val patches = JSON.arrayNode();
         before.forEach((uniqueId, element) -> {
             // one whose holder goes, goes with it
-            if (!after.containsKey(uniqueId) && (element.holder() == null || after.containsKey(element.holder()))) {
+            if (
+                !stays(before, after, uniqueId) && (element.holder() == null || stays(before, after, element.holder()))
+            ) {
                 patch(patches, "REMOVE", element);
             }
         });
         after.forEach((uniqueId, element) -> {
-            val was = before.get(uniqueId);
-            if (was == null) {
+            if (!stays(before, after, uniqueId)) {
                 return;
             }
+            val was = before.get(uniqueId);
             for (val field : PATCHED) {
                 val value = element.content().get(field);
                 if (!Objects.equals(was.content().get(field), value)) {

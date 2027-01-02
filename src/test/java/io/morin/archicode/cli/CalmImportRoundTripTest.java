@@ -443,6 +443,40 @@ class CalmImportRoundTripTest {
             twice.err().contains("warning: not every declaration of application `bank` is written in CALM\n"),
             twice.err()
         );
+
+        // an entry of `replaces` that names the element itself is not written, and no declaration is lost for it: not one
+        // passed over either, which `pay` and `shop` have, whichever of their two declarations is read first
+        val tags = "tags: { calm.unique-id: '\"%s\"' }";
+        val replacing = "replaces: [%1$s], " + tags.replace("%s", "%1$s");
+        val unnamed = "name: '', " + tags.replace("%s", "%1$s");
+        write(
+            "itself/.archicode.yaml",
+            ("application:\n  elements:\n    - { kind: system, id: bank, " + replacing + " }\n").formatted("bank") +
+                ("    - { kind: system, id: pay, " + replacing + " }\n").formatted("pay") +
+                ("    - { kind: system, id: shop, " + unnamed + " }\n").formatted("shop") +
+                // no list: its one entry
+                "    - { kind: system, id: till, replaces: till, " +
+                tags.formatted("till") +
+                " }\n"
+        );
+        for (val manifest : Map.of("bank", replacing, "pay", unnamed, "shop", replacing).entrySet()) {
+            write(
+                "itself/manifests/" + manifest.getKey() + ".yaml",
+                ("header: { kind: \"archicode.morin.io/system\", version: \"1\" }\ncontent: { id: %1$s, " +
+                    manifest.getValue() +
+                    " }\n").formatted(manifest.getKey())
+            );
+        }
+        val own = run(
+            "-w",
+            dir.resolve("itself/.archicode.yaml").toString(),
+            "export",
+            "calm",
+            "-o",
+            dir.resolve("itself-out").toString()
+        );
+        assertFalse(read(dir.resolve("itself-out/architecture.json")).contains("replaces"));
+        assertFalse(own.err().contains("replaces") || own.err().contains("not every declaration"), own.err());
     }
 
     @Test
@@ -1667,6 +1701,220 @@ class CalmImportRoundTripTest {
         val first = files(out);
         assertExportsWithNoWarning(workspace, out);
         assertEquals(first, files(out));
+    }
+
+    @Test
+    void shouldGiveBackATimelineWhereANodeComesBackOrMoves() {
+        // `spare`, the first node of the first architecture, is what keeps the values of every moment
+        val nodes = "spare hall a web:service page:service caller box env";
+        // `web` holds `page`, is called and is hosted, wherever it is
+        val always = new String[] {
+            holding("composed-of", "env", "box"),
+            holding("deployed-in", "box", "web"),
+            holding("composed-of", "web", "page"),
+            calls("caller", "web"),
+        };
+        val underA = architecture(nodes + " b", always, holding("composed-of", "a", "web"));
+        val underB = architecture(nodes + " b", always, holding("composed-of", "b", "web"));
+        val moved = architecture(
+            nodes + " b",
+            always,
+            holding("composed-of", "b", "web"),
+            holding("composed-of", "hall", "spare")
+        );
+        val without = architecture(nodes, always, holding("composed-of", "a", "web"));
+
+        // `web` moves and comes back, then `b` leaves and comes back twice, with `web` in it the second time
+        val out = assertGivesBack(
+            "moves",
+            timeline("one", "two", "three", "four", "five", "six", "seven", "eight", "nine"),
+            Map.of(
+                "one.json",
+                underA,
+                "two.json",
+                moved,
+                "three.json",
+                underA,
+                "four.json",
+                without,
+                "five.json",
+                underA,
+                "six.json",
+                without,
+                "seven.json",
+                underB,
+                // inherits what came back
+                "eight.json",
+                underB,
+                "nine.json",
+                underA
+            )
+        );
+        assertWritesNoReplaces(out);
+    }
+
+    @Test
+    void shouldGiveBackATimelineWhereHostingsAndAlternativeMomentsMoveNodes() {
+        val nodes = "env box cell x:service part:service api:service site rack job:service a b w:service svc:service";
+        val always = new String[] {
+            holding("composed-of", "env", "box", "cell", "x"),
+            holding("composed-of", "x", "part"),
+            holding("deployed-in", "rack", "job"),
+        };
+        val team = holding("composed-of", "team", "tool");
+        val inA = holding("composed-of", "a", "svc");
+        val inB = holding("composed-of", "b", "svc");
+        val onBox = holding("deployed-in", "box", "svc");
+        val site = holding("composed-of", "site", "rack");
+        val teamed = nodes + " team tool:service";
+        // `rack` is at the top, where it hosts
+        val zero = architecture(teamed, always, team, inA, onBox);
+        // `site` then holds it
+        val held = architecture(teamed, always, team, inA, onBox, site);
+        val left = nodes + " tool:service";
+
+        val out = assertGivesBack(
+            "hostings",
+            timeline(
+                "zero",
+                "one<zero",
+                "two<one",
+                "three<two",
+                "four<three",
+                "five<four",
+                "six<five",
+                "seven<six",
+                "left<seven",
+                "right<seven"
+            ),
+            Map.ofEntries(
+                Map.entry("zero.json", zero),
+                // a hosting added on nodes already there, then removed
+                Map.entry(
+                    "one.json",
+                    architecture(teamed, always, team, inA, onBox, holding("deployed-in", "cell", "api"))
+                ),
+                Map.entry("two.json", zero),
+                Map.entry("three.json", held),
+                // `x` is hosted, then a host
+                Map.entry(
+                    "four.json",
+                    architecture(teamed, always, team, inA, holding("deployed-in", "box", "svc", "x"), site)
+                ),
+                Map.entry(
+                    "five.json",
+                    architecture(teamed, always, team, inA, onBox, site, holding("deployed-in", "x", "api"))
+                ),
+                // the hosted `svc` moves
+                Map.entry("six.json", architecture(teamed, always, team, inB, onBox, site)),
+                // `tool` leaves `team` as `team` leaves
+                Map.entry("seven.json", architecture(left, always, inB, onBox, site)),
+                // two alternatives place `w` under two holders
+                Map.entry(
+                    "left.json",
+                    architecture(left, always, inB, onBox, site, holding("composed-of", "a", "w"))
+                ),
+                Map.entry(
+                    "right.json",
+                    architecture(left, always, onBox, site, holding("composed-of", "b", "svc", "w"))
+                )
+            )
+        );
+        assertWritesNoReplaces(out);
+    }
+
+    @Test
+    @SneakyThrows
+    void shouldStillWriteAReplacesThatTheArchitectWrote() {
+        val input = write("own/in/timeline.json", timeline("one", "two"));
+        write(
+            "own/in/one.json",
+            architecture("a b web:service old:service", new String[0], holding("composed-of", "a", "web"))
+        );
+        write(
+            "own/in/two.json",
+            architecture("a b web:service new:service", new String[0], holding("composed-of", "b", "web"))
+        );
+        val workspace = imported(input, "own/workspace");
+        // `b.web` names `a.web`, which is `web` itself, and now `old`, which is not
+        val manifest = workspace.resolveSibling("manifests/plateaus/two/application/b.web.yaml");
+        val yaml = new YAMLMapper();
+        val tree = yaml.readTree(read(manifest));
+        val replaces = (ArrayNode) tree.at("/content/replaces");
+        assertEquals("[\"a.web\"]", replaces.toString());
+        replaces.add("old");
+        Files.writeString(manifest, yaml.writeValueAsString(tree));
+
+        val out = dir.resolve("own/out");
+        val result = run("-w", workspace.toString(), "export", "calm", "-o", out.toString());
+
+        assertEquals("warning: `replaces` kept only as metadata in CALM: 1\n", result.err());
+        val architecture = (ObjectNode) json(read(out.resolve("two.architecture.json")));
+        assertEquals(json("[\"old\"]"), entry(architecture, "web").at("/metadata/replaces"));
+        assertEquals(1, read(out.resolve("two.architecture.json")).split("\"replaces\"", -1).length - 1);
+    }
+
+    /** No architecture of an export holds a {@code replaces}. */
+    private static void assertWritesNoReplaces(Path out) {
+        files(out).forEach((name, text) -> assertFalse(text.contains("\"replaces\""), name));
+    }
+
+    /**
+     * A timeline of these moments, each of which names {@code <id>.json}, and after a {@code <} its predecessor when it
+     * gives one.
+     */
+    private static String timeline(String... moments) {
+        return Stream.of(moments)
+            .map(moment -> {
+                val parts = moment.split("<");
+                val predecessor = parts.length > 1 ? ", \"predecessor\": \"" + parts[1] + "\"" : "";
+                return (
+                    "{\"unique-id\": \"%1$s\", \"node-type\": \"moment\", \"name\": \"%1$s\", \"description\": \"%1$s\", " +
+                    "\"details\": {\"detailed-architecture\": \"%1$s.json\"}%2$s}"
+                ).formatted(parts[0], predecessor);
+            })
+            .collect(
+                Collectors.joining(
+                    ", ",
+                    "{\"$schema\": \"" + CalmMapper.TIMELINE_SCHEMA + "\", \"moments\": [",
+                    "]}"
+                )
+            );
+    }
+
+    /**
+     * @param nodes their ids, each a system unless its type follows a colon
+     * @param always the relationships beside these
+     */
+    private static String architecture(String nodes, String[] always, String... relationships) {
+        val written = Stream.of(nodes.split(" "))
+            .map(node -> {
+                val parts = node.split(":");
+                val type = parts.length > 1 ? parts[1] : "system";
+                return "{\"unique-id\": \"%1$s\", \"node-type\": \"%2$s\", \"name\": \"%1$s\", \"description\": \"%1$s\"}"
+                    .formatted(parts[0], type);
+            })
+            .collect(Collectors.joining(", "));
+        return "{\"$schema\": \"%s\", \"nodes\": [%s], \"relationships\": [%s]}".formatted(
+            CalmMapper.SCHEMA,
+            written,
+            Stream.concat(Stream.of(always), Stream.of(relationships)).collect(Collectors.joining(", "))
+        );
+    }
+
+    /** A {@code composed-of} or a {@code deployed-in}, named after its sort and its container. */
+    private static String holding(String sort, String container, String... nodes) {
+        return (
+            "{\"unique-id\": \"%1$s-%2$s\", \"relationship-type\": {\"%1$s\": {\"container\": \"%2$s\", " +
+            "\"nodes\": [\"%3$s\"]}}}"
+        ).formatted(sort, container, String.join("\", \"", nodes));
+    }
+
+    private static String calls(String source, String destination) {
+        return (
+            "{\"unique-id\": \"%1$s-%2$s\", \"relationship-type\": {\"connects\": {\"source\": {\"node\": \"%1$s\"}, " +
+            "\"destination\": {\"node\": \"%2$s\"}}}}"
+        ).formatted(source, destination);
     }
 
     private void assertExportsWithNoWarning(Path workspace, Path out) {

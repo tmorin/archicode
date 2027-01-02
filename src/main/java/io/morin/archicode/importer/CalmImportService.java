@@ -54,7 +54,7 @@ public class CalmImportService {
         // each import its own id, which tells one workspace from another that was imported from the same document
         val workspaceId = UUID.randomUUID().toString();
         val mapped = CalmReader.isTimeline(document)
-            ? CalmTimelineMapper.map(document, CalmTimelineReader.read(document, input, mapping), file, workspaceId)
+            ? CalmTimelineMapper.map(document, CalmTimelineReader.read(document, input, mapping), workspaceId)
             : CalmImportMapper.map(CalmReader.architecture(document, file), workspaceId);
         val written = new LinkedHashMap<String, byte[]>();
         val yaml = mapperFactory.forWriting(MapperFormat.YAML);

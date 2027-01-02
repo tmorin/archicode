@@ -20,6 +20,7 @@ import io.morin.archicode.resource.element.application.Relationship;
 import io.morin.archicode.resource.plateau.PlateauTree;
 import io.morin.archicode.workspace.ElementIndex;
 import io.morin.archicode.workspace.NodeTypes;
+import io.morin.archicode.workspace.PlateauStep;
 import io.morin.archicode.workspace.Removal;
 import io.morin.archicode.workspace.Workspace;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -62,6 +63,8 @@ import lombok.val;
  * <p>
  * The {@code calm.} tags that {@code import calm} writes are apart: they are no tags of the metadata, and what they keep is
  * put in its place by {@link CalmOverlay}. An element that has some is an imported one, which gets no kind in its metadata.
+ * An entry of its {@code replaces} that names an element with the same {@code calm.unique-id} is the node itself, and is not
+ * written.
  * <p>
  * Nothing is invented: a missing name is the id and a missing description is that name. An actor that holds or hosts takes
  * its kind as node type, since CALM refuses such an actor. A missing description and such an actor are kept in the
@@ -127,6 +130,8 @@ public class CalmMapper {
      *                            architecture holds, each with the reference of that holder
      * @param notPutBack          the sentences about what an import kept and no architecture can put back, as
      *                            {@link CalmOverlay} finds them
+     * @param ownReplaces         the entries of {@code replaces} that name the node itself, which are not written, by the
+     *                            identifier of the node
      */
     record Findings(
         Map<String, String> undescribed,
@@ -140,7 +145,8 @@ public class CalmMapper {
         Set<Entries> passedOver,
         Set<String> lost,
         Map<String, String> unheld,
-        Set<String> notPutBack
+        Set<String> notPutBack,
+        Map<String, Set<JsonNode>> ownReplaces
     ) {
         Findings() {
             this(
@@ -155,7 +161,8 @@ public class CalmMapper {
                 new HashSet<>(),
                 new TreeSet<>(),
                 new TreeMap<>(),
-                new TreeSet<>()
+                new TreeSet<>(),
+                new HashMap<>()
             );
         }
 
@@ -248,12 +255,13 @@ public class CalmMapper {
     ObjectNode toTree(@NonNull Workspace workspace, @NonNull Findings findings, @NonNull CalmOverlay.Kept kept) {
         val nodes = new TreeMap<String, JsonNode>();
         val links = new TreeMap<String, JsonNode>();
+        val calmIds = calmIds(workspace);
         // by reference: `kept` takes its links in this order, which says who claims an identifier first
         new TreeMap<>(workspace.appIndex.elementByReferenceIndex).forEach((reference, element) ->
-            add(APPLICATION, reference, element, nodes, links, findings, kept)
+            add(APPLICATION, reference, element, nodes, links, findings, kept, calmIds)
         );
         new TreeMap<>(workspace.techIndex.elementByReferenceIndex).forEach((reference, element) ->
-            add(TECHNOLOGY, reference, element, nodes, links, findings, kept)
+            add(TECHNOLOGY, reference, element, nodes, links, findings, kept, calmIds)
         );
         findings.documents().add(new Entries(nodes, links.keySet(), kept.nodes()));
         findUnheld(APPLICATION, workspace.appIndex, links.keySet(), findings);
@@ -264,7 +272,8 @@ public class CalmMapper {
             workspace.getApplication().getElements(),
             referencesByObject(workspace.appIndex),
             findings,
-            kept.moments()
+            kept.moments(),
+            calmIds
         );
         passOver(
             TECHNOLOGY,
@@ -272,7 +281,8 @@ public class CalmMapper {
             workspace.getTechnology().getElements(),
             referencesByObject(workspace.techIndex),
             findings,
-            kept.moments()
+            kept.moments(),
+            calmIds
         );
 
         val architecture = json.createObjectNode();
@@ -299,6 +309,27 @@ public class CalmMapper {
         });
     }
 
+    /**
+     * @return by identifier, what the {@code calm.unique-id} tags hold of the elements that have it, in the plateau of the
+     *     workspace and in those under it: an element that a plateau removed is still in one under it
+     */
+    private static Map<String, Set<JsonNode>> calmIds(Workspace workspace) {
+        val ids = new HashMap<String, Set<JsonNode>>();
+        Stream.concat(
+            Stream.of(new PlateauStep(null, workspace.appIndex, workspace.techIndex)),
+            workspace.getSteps().stream()
+        ).forEach(step ->
+            Map.of(APPLICATION, step.application(), TECHNOLOGY, step.technology()).forEach((layer, index) ->
+                index.elementByReferenceIndex.forEach((reference, element) ->
+                    CalmTags.read(element.getTags().get(CalmTags.UNIQUE_ID)).ifPresent(id ->
+                        ids.computeIfAbsent(layer + reference, absent -> new HashSet<>()).add(id)
+                    )
+                )
+            )
+        );
+        return ids;
+    }
+
     /** Each element of an index, as the object it is, with its reference: two equal ones stay two. */
     private static Map<Element, String> referencesByObject(ElementIndex index) {
         val references = new IdentityHashMap<Element, String>();
@@ -313,6 +344,7 @@ public class CalmMapper {
      *
      * @param prefix the reference of the holder followed by a dot, or nothing at the top of the layer
      * @param moments the tags of moments that are read, as in {@link CalmOverlay.Kept}
+     * @param calmIds as {@link #calmIds} finds them
      */
     private void passOver(
         String layer,
@@ -320,7 +352,8 @@ public class CalmMapper {
         Set<Node> elements,
         Map<Element, String> indexed,
         Findings findings,
-        Set<String> moments
+        Set<String> moments,
+        Map<String, Set<JsonNode>> calmIds
     ) {
         for (val element : elements) {
             var reference = indexed.get(element);
@@ -330,11 +363,17 @@ public class CalmMapper {
                 val links = new TreeMap<String, JsonNode>();
                 val aside = new Findings();
                 val kept = new CalmOverlay.Kept(moments);
-                add(layer, reference, element, nodes, links, aside, kept);
+                add(layer, reference, element, nodes, links, aside, kept, calmIds);
                 findings.emptyValues().addAll(aside.emptyValues());
+                aside.ownReplaces().forEach((identifier, entries) ->
+                    findings
+                        .ownReplaces()
+                        .computeIfAbsent(identifier, absent -> new HashSet<>())
+                        .addAll(entries)
+                );
                 findings.passedOver().add(new Entries(nodes, links.keySet(), kept.nodes()));
             }
-            passOver(layer, reference + ".", element.getElements(), indexed, findings, moments);
+            passOver(layer, reference + ".", element.getElements(), indexed, findings, moments, calmIds);
         }
     }
 
@@ -450,7 +489,9 @@ public class CalmMapper {
         val replaced = nodes
             .stream()
             .flatMap(node -> entriesOf(node.path("metadata").get("replaces")))
-            .collect(Collectors.toSet());
+            .collect(Collectors.toCollection(HashSet::new));
+        // left out on purpose, so no declaration is lost for them
+        replaced.addAll(findings.ownReplaces().getOrDefault(identifier, Set.of()));
         for (val declaration : declarations) {
             // an empty type is no type: it is counted with the empty values, once for the node
             findings.noteIfEmpty(declaration.type(), identifier, "type");
@@ -596,7 +637,8 @@ public class CalmMapper {
         Map<String, JsonNode> nodes,
         Map<String, JsonNode> links,
         Findings findings,
-        CalmOverlay.Kept kept
+        CalmOverlay.Kept kept,
+        Map<String, Set<JsonNode>> calmIds
     ) {
         val id = layer + reference;
         // the element as the warnings name it: its layer and its reference
@@ -650,11 +692,12 @@ public class CalmMapper {
         qualify(id, element.getQualifiers(), except(element.getTags(), calm.tags()), metadata, findings);
         // as written, which the set of the references is not
         val replaces = element.getReplaces();
-        pruned(
-            replaces instanceof Replaces asWritten ? asWritten.getWritten() : json.valueToTree(replaces),
-            List.of(id, "replaces"),
-            findings
-        ).ifPresent(value -> metadata.set("replaces", value));
+        JsonNode written = replaces instanceof Replaces asWritten ? asWritten.getWritten() : json.valueToTree(replaces);
+        val calmId = CalmTags.read(element.getTags().get(CalmTags.UNIQUE_ID));
+        if (calmId.isPresent()) {
+            written = withoutItself(written, layer, id, calmId.get(), calmIds, findings);
+        }
+        pruned(written, List.of(id, "replaces"), findings).ifPresent(value -> metadata.set("replaces", value));
         attach(node, metadata, findings);
         nodes.put(id, node);
 
@@ -692,6 +735,35 @@ public class CalmMapper {
                 attach(link, json.createObjectNode().put("uses", true), findings);
             }
         }
+    }
+
+    /**
+     * A {@code replaces} without the entries that name an element with the {@code calm.unique-id} of the node: the node
+     * under another reference, as an import of a timeline writes it for one that moved or came back, which says nothing in
+     * CALM. Each is kept in the findings, and gives its place to a null, which is not written, so that the other entries
+     * keep theirs. A value that is no list is its one entry.
+     */
+    private JsonNode withoutItself(
+        JsonNode replaces,
+        String layer,
+        String identifier,
+        JsonNode calmId,
+        Map<String, Set<JsonNode>> calmIds,
+        Findings findings
+    ) {
+        val entries = entriesOf(replaces)
+            .map(entry -> {
+                if (!entry.isTextual() || !calmIds.getOrDefault(layer + entry.textValue(), Set.of()).contains(calmId)) {
+                    return entry;
+                }
+                findings
+                    .ownReplaces()
+                    .computeIfAbsent(identifier, absent -> new HashSet<>())
+                    .add(entry);
+                return json.nullNode();
+            })
+            .toList();
+        return replaces.isArray() ? json.createArrayNode().addAll(entries) : entries.get(0);
     }
 
     /** The tags whose name passes the test. */

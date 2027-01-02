@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -439,6 +440,119 @@ class CalmImportTest {
 
         sayEverySortOfThingOfATimeline();
         countEachArchitectureFileOfATimelineOnce();
+        sayWhereNodesChangeReferenceOrLayer();
+    }
+
+    /**
+     * One line for each node and plateau that holds it elsewhere than the last plateau under it that did, then what this
+     * does to `diff`.
+     */
+    private void sayWhereNodesChangeReferenceOrLayer() {
+        val changes =
+            "warning: nodes change reference or layer: `diff` against a moment that is not stood on can show changes " +
+            "the architectures do not have\n";
+        val systems = List.of(node("a", "system"), node("b", "system"));
+        val all = List.of(node("a", "system"), node("b", "system"), node("web", "service"));
+        val alone = architecture(systems, List.of());
+        val underA = architecture(all, List.of(composedOf("of", "a", "web")));
+        val underB = architecture(all, List.of(composedOf("of", "b", "web")));
+
+        // `three` only inherits what `two` moved
+        assertEquals(
+            """
+            warning: the node `web` changes place: in the plateau two it is `b.web` of the application layer
+            warning: the node `web` changes place: in the plateau four it is `a.web-2` of the application layer
+            """ + changes,
+            told(
+                "there-and-back",
+                false,
+                Map.entry("baseline", underA),
+                Map.entry("two", underB),
+                Map.entry("three", underB),
+                Map.entry("four", underA)
+            )
+        );
+        val onlyA = architecture(List.of(node("a", "system")), List.of());
+        assertEquals(
+            "warning: the node `b` changes place: in the plateau four it is `b-2` of the application layer\n" + changes,
+            told(
+                "gone-and-back",
+                false,
+                Map.entry("baseline", alone),
+                Map.entry("two", onlyA),
+                Map.entry("three", onlyA),
+                Map.entry("four", alone),
+                Map.entry("five", alone)
+            )
+        );
+
+        // neither future stands on the other, and no plateau under them has `web`
+        assertEquals(
+            changes,
+            told(
+                "two-places",
+                true,
+                Map.entry("baseline", alone),
+                Map.entry("left", underA),
+                Map.entry("right", underB)
+            )
+        );
+        assertEquals(
+            "",
+            told("one-place", true, Map.entry("baseline", alone), Map.entry("left", underA), Map.entry("right", underA))
+        );
+
+        val hosted = List.of(node("env", "system"), node("box", "system"), node("api", "service"));
+        val parts = composedOf("parts", "env", "box");
+        assertEquals(
+            "",
+            told(
+                "hosting-added",
+                false,
+                Map.entry("baseline", architecture(hosted, List.of(parts))),
+                Map.entry("two", architecture(hosted, List.of(parts, deployedIn("run", "box", "api"))))
+            )
+        );
+
+        // `x` is hosted, and so of the application layer, where `env` cannot compose it; then it is a host
+        val nodes = List.of(node("env", "system"), node("box", "system"), node("x", "service"), node("api", "service"));
+        val envParts = composedOf("env-parts", "env", "box", "x");
+        assertEquals(
+            """
+            warning: members of `composed-of` relationships written only in tags, their other members being nested: 1
+            warning: the node `x` changes place: in the plateau two it is `env.x` of the technology layer
+            """ +
+                changes +
+                "warning: nodes change layer: `diff` shows them as removed and new\n",
+            told(
+                "two-layers",
+                false,
+                Map.entry("baseline", architecture(nodes, List.of(envParts, deployedIn("run", "box", "x")))),
+                Map.entry("two", architecture(nodes, List.of(envParts, deployedIn("own", "x", "api"))))
+            )
+        );
+    }
+
+    /**
+     * What the import of a timeline says on its error output. Its first moment is {@code baseline} and each architecture
+     * has the name an export writes, so that no line is about an id or a file.
+     *
+     * @param areAlternatives whether each later moment follows the first, and not the one before it
+     * @param moments         each with the text of its architecture
+     */
+    @SafeVarargs
+    private String told(String name, boolean areAlternatives, Map.Entry<String, String>... moments) {
+        val listed = new ArrayList<String>();
+        for (val moment : moments) {
+            val file = moment.getKey() + ".architecture.json";
+            write(name + "/" + file, moment.getValue());
+            val predecessor = areAlternatives && !listed.isEmpty() ? moments[0].getKey() : null;
+            listed.add(moment(moment.getKey(), predecessor, file));
+        }
+        val timeline = write(name + "/timeline.json", timeline(listed.toArray(String[]::new)));
+        val result = importCalm(timeline, dir.resolve(name + "-workspace"));
+        assertEquals(0, result.exit(), result.err());
+        return result.err();
     }
 
     /**
@@ -1012,6 +1126,332 @@ class CalmImportTest {
             ),
             changes
         );
+
+        nameOnlyWhatDiffersAfterMovesAndReturns();
+        nameOnlyWhatDiffersWhenHostingsChange();
+    }
+
+    /**
+     * A hosting is added on nodes already there then removed, and a host at the top gains a holder: no node is new or
+     * removed, and the hosting that every moment says alike is no change of the deployment.
+     */
+    private void nameOnlyWhatDiffersWhenHostingsChange() {
+        val nodes = List.of(
+            node("env", "system"),
+            node("box", "system"),
+            node("api", "service"),
+            node("site", "system"),
+            node("rack", "system"),
+            node("job", "service")
+        );
+        val parts = composedOf("env-parts", "env", "box");
+        val added = deployedIn("run", "box", "api");
+        // said alike in every moment, while `rack` is at the top only in the first
+        val alike = deployedIn("own", "rack", "job");
+        val held = composedOf("site-parts", "site", "rack");
+        write("hostings/m0.json", architecture(nodes, List.of(parts, alike)));
+        write("hostings/m1.json", architecture(nodes, List.of(parts, added, alike, held)));
+        write("hostings/m2.json", architecture(nodes, List.of(parts, alike, held)));
+        val timeline = write(
+            "hostings/timeline.json",
+            timeline(moment("m0", null, "m0.json"), moment("m1", null, "m1.json"), moment("m2", null, "m2.json"))
+        );
+        val folder = dir.resolve("hostings-workspace");
+        val result = importCalm(timeline, folder);
+        assertEquals(0, result.exit(), result.err());
+        // counted once, although `rack` has a holder in the later moments
+        assertTrue(
+            result.err().contains("relationships written only in tags, their host being held by nothing: 1\n"),
+            result.err()
+        );
+
+        val plateaus = List.of("baseline", "m1", "m2");
+        val references = plateaus
+            .stream()
+            .map(plateau -> references(folder, plateau))
+            .toList();
+        BiFunction<Integer, Integer, Set<String>> changed = (base, target) ->
+            changes(folder, plateaus.get(base), references.get(base), plateaus.get(target), references.get(target));
+        // the tags of a container say which relationship names its members
+        val hosting = "element box changed [\"tags\",\"deployment\"]";
+        val holder = "element site changed [\"tags\"]";
+        val gained = "element rack moved []";
+        assertEquals(Set.of(hosting, holder, gained), changed.apply(0, 1), "the hosting is added");
+        assertEquals(Set.of(holder, gained), changed.apply(0, 2), "the host has gained a holder");
+        assertEquals(Set.of(hosting), changed.apply(1, 2), "the hosting is removed");
+    }
+
+    /**
+     * A moment of the timeline of moves.
+     *
+     * @param holders  by node, the one that holds it, or empty, in the order of the document
+     * @param claimers the containers that each name `s` in a {@code composed-of} of their own
+     */
+    private record Shown(Map<String, String> holders, List<String> claimers) {
+        /** Each node as its id, followed by {@code :} and its holder when it has one. */
+        static Shown of(String nodes, String... claimers) {
+            val holders = new LinkedHashMap<String, String>();
+            for (val node : nodes.split(" ")) {
+                val parts = node.split(":");
+                holders.put(parts[0], parts.length > 1 ? parts[1] : "");
+            }
+            return new Shown(holders, List.of(claimers));
+        }
+
+        boolean has(String node) {
+            return holders.containsKey(node);
+        }
+
+        List<String> links() {
+            return Stream.of("caller>web", "user>c")
+                .filter(link -> has(link.split(">")[1]))
+                .toList();
+        }
+
+        Set<String> hosted() {
+            return Stream.of("job", "web").filter(this::has).collect(Collectors.toSet());
+        }
+
+        /** What the tags of a node say of its {@code composed-of} relationships. */
+        String composing(String node) {
+            val parts = holders
+                .entrySet()
+                .stream()
+                .anyMatch(held -> !"s".equals(held.getKey()) && held.getValue().equals(node));
+            if (!claimers.contains(node)) {
+                return parts ? "parts" : "";
+            }
+            return node.equals(holders.get("s")) ? "holds s" : "names s";
+        }
+
+        String architecture() {
+            val nodes = holders
+                .keySet()
+                .stream()
+                .map(id -> node(id, Set.of("web", "page", "s", "job").contains(id) ? "service" : "system"))
+                .toList();
+            val members = new LinkedHashMap<String, List<String>>();
+            holders.forEach((node, holder) -> {
+                if (!holder.isEmpty() && !"s".equals(node)) {
+                    members.computeIfAbsent(holder, absent -> new ArrayList<>()).add(node);
+                }
+            });
+            val relationships = new ArrayList<String>();
+            members.forEach((holder, held) ->
+                relationships.add(composedOf(holder + "-parts", holder, held.toArray(String[]::new)))
+            );
+            claimers.forEach(claimer -> relationships.add(composedOf("claim-" + claimer, claimer, "s")));
+            links().forEach(link -> relationships.add(connects(link, link.split(">")[0], link.split(">")[1])));
+            relationships.add(
+                deployedIn(
+                    "run",
+                    "box",
+                    hosted()
+                        .stream()
+                        .sorted()
+                        .toArray(String[]::new)
+                )
+            );
+            return CalmImportTest.architecture(nodes, relationships);
+        }
+    }
+
+    /**
+     * Nodes move, leave and come back, several times over. Each moment is compared with each one it stands on: only what
+     * the two architectures differ in shows, and a node under another reference is `moved`.
+     */
+    private void nameOnlyWhatDiffersAfterMovesAndReturns() {
+        val rest = " caller user p q s:p env box:env job";
+        val start = Shown.of("first a b web:a page:web c" + rest, "p", "q");
+        // `web` is under `b`, the first node under `a`, `c` is gone, and `p` no longer names `s`
+        val moved = Shown.of("first:a a b web:b page:web caller user p q s:q env box:env job", "q");
+        val again = Shown.of("first a b web:a page:web c:a" + rest, "p", "q");
+        val without = Shown.of("first a c:a" + rest, "p", "q");
+        val returned = Shown.of("first a b web:b page:web c:a" + rest, "p", "q");
+        // `c` comes back, is inherited by a moment that changes nothing of it, then moves under `a`
+        val moments = List.of(start, moved, start, start, again, again, without, returned, without, again);
+        val named = new ArrayList<String>();
+        for (var i = 0; i < moments.size(); i++) {
+            write("walk/m" + i + ".json", moments.get(i).architecture());
+            named.add(moment("m" + i, null, "m" + i + ".json"));
+        }
+        val folder = dir.resolve("walk-workspace");
+        val result = importCalm(write("walk/timeline.json", timeline(named.toArray(String[]::new))), folder);
+        assertEquals(0, result.exit(), result.err());
+
+        val plateaus = new ArrayList<String>();
+        val references = new ArrayList<Map<String, String>>();
+        for (var i = 0; i < moments.size(); i++) {
+            plateaus.add(i == 0 ? "baseline" : "m" + i);
+            references.add(references(folder, plateaus.get(i)));
+            assertEquals(moments.get(i).holders(), holders(references.get(i)), "the holders in the moment " + i);
+        }
+        for (var i = 1; i < moments.size(); i++) {
+            for (var j = 0; j < i; j++) {
+                assertEquals(
+                    expectedChanges(moments.get(j), references.get(j), moments.get(i), references.get(i)),
+                    changes(folder, plateaus.get(j), references.get(j), plateaus.get(i), references.get(i)),
+                    "the moment " + i + " against the moment " + j
+                );
+            }
+        }
+    }
+
+    /** By layer and reference, the {@code unique-id} of each element of a plateau. */
+    private Map<String, String> references(Path folder, String plateau) {
+        val workspace = load(folder, plateau);
+        val references = new LinkedHashMap<String, String>();
+        Map.of("application", workspace.appIndex, "technology", workspace.techIndex).forEach((layer, index) ->
+            index
+                .listAllElementReferences(element -> true)
+                .forEach(reference -> {
+                    val node = (Node) index.getElementByReference(reference);
+                    references.put(layer + " " + reference, kept(node.getTags().get("calm.unique-id")).asText());
+                })
+        );
+        return references;
+    }
+
+    /** By node, the one that holds it in a plateau, or empty. */
+    private static Map<String, String> holders(Map<String, String> references) {
+        val holders = new LinkedHashMap<String, String>();
+        references.forEach((reference, node) -> {
+            val dot = reference.lastIndexOf('.');
+            holders.put(node, dot < 0 ? "" : references.get(reference.substring(0, dot)));
+        });
+        return holders;
+    }
+
+    private static Set<String> expectedChanges(
+        Shown base,
+        Map<String, String> baseReferences,
+        Shown target,
+        Map<String, String> targetReferences
+    ) {
+        val changes = new TreeSet<String>();
+        base.holders()
+            .keySet()
+            .stream()
+            .filter(node -> !target.has(node))
+            .forEach(node -> changes.add("element " + node + " removed []"));
+        target
+            .holders()
+            .keySet()
+            .stream()
+            .filter(node -> !base.has(node))
+            .forEach(node -> changes.add("element " + node + " new []"));
+        val before = base.links();
+        val after = target.links();
+        before
+            .stream()
+            .filter(link -> !after.contains(link))
+            .forEach(link -> changes.add("relationship " + link + " removed []"));
+        after
+            .stream()
+            .filter(link -> !before.contains(link))
+            .forEach(link -> changes.add("relationship " + link + " new []"));
+        target
+            .holders()
+            .keySet()
+            .stream()
+            .filter(base::has)
+            .forEach(node -> {
+                val natures = new ArrayList<String>();
+                if (!base.composing(node).equals(target.composing(node))) {
+                    natures.add("\"tags\"");
+                }
+                if ("box".equals(node) && !base.hosted().equals(target.hosted())) {
+                    natures.add("\"deployment\"");
+                }
+                if (after.stream().anyMatch(link -> link.startsWith(node + ">") && !before.contains(link))) {
+                    natures.add("\"relationships-added\"");
+                }
+                if (before.stream().anyMatch(link -> link.startsWith(node + ">") && !after.contains(link))) {
+                    natures.add("\"relationships-removed\"");
+                }
+                val isMoved = !referenceOf(baseReferences, node).equals(referenceOf(targetReferences, node));
+                if (isMoved || !natures.isEmpty()) {
+                    changes.add(
+                        "element " + node + (isMoved ? " moved [" : " changed [") + String.join(",", natures) + "]"
+                    );
+                }
+            });
+        return changes;
+    }
+
+    private static String referenceOf(Map<String, String> references, String node) {
+        return references
+            .entrySet()
+            .stream()
+            .filter(entry -> entry.getValue().equals(node))
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElseThrow();
+    }
+
+    /**
+     * The rows of {@code diff}, each element said as its {@code unique-id}. The `kind` of a node that moves to or from
+     * the top is left out: it follows from its holder.
+     */
+    private Set<String> changes(
+        Path folder,
+        String base,
+        Map<String, String> baseReferences,
+        String target,
+        Map<String, String> targetReferences
+    ) {
+        val diff = run(
+            "diff",
+            "-w",
+            folder.resolve(".archicode.yaml").toString(),
+            "--plateau",
+            target,
+            "--against",
+            base,
+            "-f",
+            "json"
+        );
+        assertEquals(0, diff.exit(), diff.err());
+        // a node under another reference may leave an entry of `replaces` that says nothing of this base
+        assertTrue(
+            diff
+                .err()
+                .lines()
+                .allMatch(line -> line.contains("replaces of ") && line.endsWith("ignored")),
+            diff.err()
+        );
+
+        // no reference is given twice in a chain of plateaus
+        val nodes = new LinkedHashMap<String, String>(baseReferences);
+        nodes.putAll(targetReferences);
+        val changes = new TreeSet<String>();
+        for (val row : json(diff.out()).path("changes")) {
+            val layer = row.path("layer").asText() + " ";
+            val node = nodes.get(layer + row.path("reference").asText());
+            val natures = new ArrayList<String>();
+            row.path("natures").forEach(nature -> natures.add(nature.toString()));
+            val isElement = "element".equals(row.path("thing").asText());
+            val change = row.path("change").asText();
+            if (
+                isElement &&
+                "moved".equals(change) &&
+                referenceOf(baseReferences, node).contains(".") != referenceOf(targetReferences, node).contains(".")
+            ) {
+                natures.remove("\"kind\"");
+            }
+            changes.add(
+                row.path("thing").asText() +
+                    " " +
+                    node +
+                    (isElement ? "" : ">" + nodes.get(layer + row.path("destination").asText())) +
+                    " " +
+                    change +
+                    " [" +
+                    String.join(",", natures) +
+                    "]"
+            );
+        }
+        return changes;
     }
 
     @Test
@@ -1029,41 +1469,65 @@ class CalmImportTest {
         write("moves/plain.json", architecture(hosted, List.of(parts)));
         write("moves/hosting.json", architecture(hosted, List.of(parts, deployedIn("run", "box", "api"))));
 
-        val cases = new LinkedHashMap<String, String>();
-        cases.put(
+        val alone = graph(List.of("a system system", "b system system"));
+        val underA = graph(List.of("a system system", "b system system", "a.web container service"));
+        val underB = graph(List.of("a system system", "b system system", "b.web container service"));
+        importsTheMoves(
+            "moved",
             timeline(moment("one", null, "under-a.json"), moment("two", null, "under-b.json")),
-            "the node `web` moves in the moment `two`"
+            Map.of("baseline", underA, "two", underB)
         );
         // two futures, neither of which stands on the other
-        cases.put(
+        importsTheMoves(
+            "futures",
             timeline(
                 moment("now", null, "both.json"),
                 moment("left", "now", "under-a.json"),
                 moment("right", "now", "under-b.json")
             ),
-            "the node `web` moves in the moment `right`"
+            Map.of("baseline", alone, "left", underA, "right", underB)
         );
-        cases.put(
+        // `env` and `box` are of the technology layer before the hosting too
+        val technology = List.of("env environment system", "env.box node system", "api system service");
+        importsTheMoves(
+            "layers",
             timeline(moment("one", null, "plain.json"), moment("two", null, "hosting.json")),
-            "the node `env` moves in the moment `two`"
+            Map.of("baseline", graph(technology), "two", graph(technology, List.of("env.box hosts api")))
         );
-        cases.put(
+        // `box` is at the top before it hosts anything: nothing holds it there, but it is no host there either
+        write("moves/nothing.json", architecture(hosted, List.of()));
+        importsTheMoves(
+            "late",
+            timeline(moment("one", null, "nothing.json"), moment("two", null, "hosting.json")),
+            Map.of(
+                "baseline",
+                graph(List.of("env environment system", "box environment system", "api system service")),
+                "two",
+                graph(technology, List.of("env.box hosts api"))
+            )
+        );
+        importsTheMoves(
+            "back",
             timeline(
                 moment("one", null, "both.json"),
                 moment("two", null, "only-a.json"),
                 moment("three", null, "only-a.json"),
                 moment("four", null, "both.json")
             ),
-            "the node `b` comes back in the moment `four`"
+            Map.of(
+                "baseline",
+                alone,
+                "two",
+                graph(List.of("a system system")),
+                "three",
+                graph(List.of("a system system")),
+                "four",
+                graph(List.of("a system system", "b-2 system system"))
+            )
         );
-        val folder = dir.resolve("moved");
-        cases.forEach((content, why) -> {
-            val message = refusal(importCalm(write("moves/timeline.json", content), folder));
-            assertTrue(message.contains(why), content + " -> " + message);
-            assertFalse(Files.exists(folder), content);
-        });
 
         // two futures add a node at the same place, and what a third removes, the others keep
+        val folder = dir.resolve("added");
         val futures = write(
             "moves/timeline.json",
             timeline(
@@ -1075,10 +1539,180 @@ class CalmImportTest {
         );
         val result = importCalm(futures, folder);
         assertEquals(0, result.exit(), result.err());
-        val added = graph(List.of("a system system", "b system system", "a.web container service"));
-        assertEquals(added, graph(folder, "left"));
-        assertEquals(added, graph(folder, "right"));
+        assertEquals(underA, graph(folder, "left"));
+        assertEquals(underA, graph(folder, "right"));
         assertEquals(graph(List.of("a system system")), graph(folder, "less"));
+    }
+
+    /**
+     * A timeline of the folder {@code moves} is imported, writes nothing but below its output folder, and each plateau
+     * named holds what is said of it.
+     */
+    private void importsTheMoves(String name, String content, Map<String, Set<String>> plateaus) {
+        val input = write("moves/" + name + ".json", content);
+        val before = files(dir);
+        val folder = dir.resolve(name);
+        val result = importCalm(input, folder);
+        assertEquals(0, result.exit(), result.err());
+        val written = files(dir)
+            .stream()
+            .filter(path -> !before.contains(path))
+            .toList();
+        assertTrue(written.stream().allMatch(path -> path.startsWith(name + "/")), written.toString());
+        plateaus.forEach((plateau, held) -> assertEquals(held, graph(folder, plateau), name + " " + plateau));
+    }
+
+    @Test
+    void shouldHoldEachMomentOfATimelineWhereNodesMoveOrComeBack() {
+        val a = node("a", "system");
+        val b = node("b", "system");
+        // a node that has the id a suffix would give to `b`
+        val other = node("b-2", "system");
+        val web = node("web", "service");
+        val caller = node("caller", "system");
+        val team = node("team", "system");
+        val tool = node("tool", "service");
+        val env = node("env", "system");
+        val box = node("box", "system");
+        val job = node("job", "service");
+        val calls = connects("calls", "caller", "web");
+        val parts = composedOf("env-parts", "env", "box");
+        val run = deployedIn("run", "box", "web", "job");
+        val teamParts = composedOf("team-parts", "team", "tool");
+        write(
+            "held/one.json",
+            architecture(
+                List.of(a, b, other, web, caller, team, tool, env, box, job),
+                List.of(composedOf("a-parts", "a", "web"), calls, parts, run, teamParts)
+            )
+        );
+        write(
+            "held/two.json",
+            architecture(
+                List.of(a, b, other, web, caller, team, tool, env, box, job),
+                List.of(composedOf("b-parts", "b", "web"), calls, parts, run, teamParts)
+            )
+        );
+        // `b` goes with `web`, and `team` goes while `tool` stays
+        write(
+            "held/three.json",
+            architecture(
+                List.of(a, other, caller, tool, env, box, job),
+                List.of(parts, deployedIn("run", "box", "job"))
+            )
+        );
+        write(
+            "held/four.json",
+            architecture(
+                List.of(a, b, other, web, caller, tool, env, box, job),
+                List.of(composedOf("b-parts", "b", "web"), calls, parts, run)
+            )
+        );
+        val timeline = write(
+            "held/timeline.json",
+            timeline(
+                moment("one", null, "one.json"),
+                moment("two", null, "two.json"),
+                moment("three", null, "three.json"),
+                moment("four", null, "four.json")
+            )
+        );
+        val folder = dir.resolve("held-workspace");
+        val result = importCalm(timeline, folder);
+        assertEquals(0, result.exit(), result.err());
+        // a link is one link wherever its destination is
+        assertEquals("imported 10 elements and 1 relationships into " + folder + "\n", result.out());
+
+        val always = List.of(
+            "a system system",
+            "b-2 system system",
+            "caller system system",
+            "env environment system",
+            "env.box node system",
+            "job system service",
+            "env.box hosts job"
+        );
+        val teamed = List.of("team system system", "team.tool container service");
+        assertEquals(
+            graph(
+                always,
+                teamed,
+                List.of("b system system", "a.web container service", "caller -> a.web", "env.box hosts a.web")
+            ),
+            graph(folder, "baseline")
+        );
+        assertEquals(
+            graph(
+                always,
+                teamed,
+                List.of("b system system", "b.web container service", "caller -> b.web", "env.box hosts b.web")
+            ),
+            graph(folder, "two")
+        );
+        assertEquals(graph(always, List.of("tool system service")), graph(folder, "three"));
+        assertEquals(
+            graph(
+                always,
+                List.of(
+                    "tool system service",
+                    "b-3 system system",
+                    "b-3.web container service",
+                    "caller -> b-3.web",
+                    "env.box hosts b-3.web"
+                )
+            ),
+            graph(folder, "four")
+        );
+        assertEquals("\"b\"", application(load(folder, "four"), "b-3").getTags().get("calm.unique-id"));
+
+        holdANodeOfTwoLayers();
+    }
+
+    /**
+     * `x` is hosted in one moment and a host in another, and so has two layers: a moment where it is neither takes that
+     * of the nearest moment under it that says one, else of the first that does. `part`, which it holds, keeps one.
+     */
+    private void holdANodeOfTwoLayers() {
+        val nodes = List.of(
+            node("env", "system"),
+            node("box", "system"),
+            node("x", "service"),
+            node("part", "service"),
+            node("api", "service")
+        );
+        val envParts = composedOf("env-parts", "env", "box", "x");
+        val xParts = composedOf("x-parts", "x", "part");
+        write("layered/neither.json", architecture(nodes, List.of(envParts, xParts)));
+        write("layered/hosted.json", architecture(nodes, List.of(envParts, xParts, deployedIn("run", "box", "x"))));
+        write("layered/host.json", architecture(nodes, List.of(envParts, xParts, deployedIn("own", "x", "api"))));
+        val timeline = write(
+            "layered/timeline.json",
+            timeline(
+                moment("zero", null, "neither.json"),
+                moment("one", null, "hosted.json"),
+                moment("two", null, "neither.json"),
+                moment("three", null, "host.json"),
+                moment("four", null, "neither.json"),
+                moment("five", null, "hosted.json")
+            )
+        );
+        val folder = dir.resolve("layered-workspace");
+        val result = importCalm(timeline, folder);
+        assertEquals(0, result.exit(), result.err());
+
+        val always = List.of("env environment system", "env.box node system", "api system service");
+        val application = List.of("x system service", "part environment service");
+        val technology = List.of("env.x node service", "env.x.part node service");
+        assertEquals(graph(always, application), graph(folder, "baseline"));
+        assertEquals(graph(always, application, List.of("env.box hosts x")), graph(folder, "one"));
+        assertEquals(graph(always, application), graph(folder, "two"));
+        assertEquals(graph(always, technology, List.of("env.x hosts api")), graph(folder, "three"));
+        assertEquals(graph(always, technology), graph(folder, "four"));
+        // back in the layer it left
+        assertEquals(
+            graph(always, List.of("x-2 system service", "part-2 environment service", "env.box hosts x-2")),
+            graph(folder, "five")
+        );
     }
 
     @Test

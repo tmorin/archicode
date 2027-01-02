@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.val;
@@ -29,6 +30,9 @@ import lombok.val;
  * <p><b>Nesting and hosting.</b> A hosting wins over a nesting: a member of a {@code composed-of} is nested only when it
  * would not put a host and a hosted application in one tree, and the members that are no host are taken before the hosts, so
  * that the host is the one left out. A member is held once, and no cycle is made.
+ *
+ * <p><b>Timelines.</b> In a moment of one, {@code CalmLayers} says over all the moments which containers are no host and what
+ * layer a node is of, whatever this moment holds: no tree joins the two layers, and the hosts of any moment are taken last.
  */
 final class CalmPlacement {
 
@@ -52,6 +56,14 @@ final class CalmPlacement {
      * @param to   the destination or the members, each once
      */
     record Ends(String sort, String from, List<String> to) {}
+
+    /**
+     * What the {@code deployed-in} relationships of an architecture make of its nodes.
+     *
+     * @param hosts  the containers that are hosts
+     * @param hosted the members of a host that are no host
+     */
+    record Roles(Set<String> hosts, Set<String> hosted) {}
 
     /** The place of one node. */
     static final class Place {
@@ -81,6 +93,10 @@ final class CalmPlacement {
             return root().treeHasHost;
         }
 
+        boolean isHost() {
+            return host;
+        }
+
         private Place root() {
             var place = this;
             while (place.holder != null) {
@@ -101,7 +117,7 @@ final class CalmPlacement {
 
     private final List<Place> holdersFirst = new ArrayList<>();
 
-    /** In a moment of a timeline, the hosts that nothing holds, which are not made hosts. */
+    /** In a moment of a timeline, the containers that are hosts in no moment, nothing holding them in one. */
     private Set<String> looseHosts = Set.of();
 
     private CalmPlacement(Map<String, ObjectNode> nodes, Map<String, Ends> ends) {
@@ -131,8 +147,8 @@ final class CalmPlacement {
      */
     static CalmPlacement of(Map<String, ObjectNode> nodes, Map<String, Ends> ends) {
         val placement = new CalmPlacement(nodes, ends);
-        placement.findHosts(Set.of());
-        placement.nest();
+        placement.findHosts(roles(nodes, ends, Set.of()));
+        placement.nestAll(member -> member.host);
         placement.host();
         placement.gather();
         placement.name(siblings -> {
@@ -143,37 +159,35 @@ final class CalmPlacement {
     }
 
     /**
-     * Places the nodes of a moment of a timeline, which are then to be named with {@link #name}: one id and one kind are
-     * given for the whole timeline. A host that nothing holds is not made a host, since a layer that has plateaus holds no
-     * node at its top; its {@code deployed-in} is then held by no element of the model.
+     * Places the nodes of a moment of a timeline, which are then to be named with {@link #name}: ids and kinds are given
+     * over all the moments, by {@code CalmLineage}. The {@code deployed-in} of a container that is no host by the marks is
+     * held by no element of the model.
      *
      * @param nodes   as for {@link #of}
      * @param ends    as for {@link #of}
-     * @param holders by node, the one that held it in the earlier moments, which is taken before any other
+     * @param holders by node, the one that the earlier moments ask to hold it, which is taken before any other
+     * @param marks   what all the moments say of these nodes
      * @return the places of the nodes, with their holders and members, and no name
      */
-    static CalmPlacement ofMoment(Map<String, ObjectNode> nodes, Map<String, Ends> ends, Map<String, String> holders) {
-        val notHosts = new HashSet<String>();
-        while (true) {
-            val placement = new CalmPlacement(nodes, ends);
-            placement.findHosts(notHosts);
-            placement.nest((container, member) -> container.uniqueId.equals(holders.get(member.uniqueId)));
-            placement.nest();
-            val loose = placement.places
-                .values()
-                .stream()
-                .filter(place -> place.host && place.holder == null)
-                .map(place -> place.uniqueId)
-                .toList();
-            // placed again without them, which may leave another host with no holder
-            if (loose.isEmpty()) {
-                placement.host();
-                placement.gather();
-                placement.looseHosts = notHosts;
-                return placement;
-            }
-            notHosts.addAll(loose);
-        }
+    static CalmPlacement ofMoment(
+        Map<String, ObjectNode> nodes,
+        Map<String, Ends> ends,
+        Map<String, String> holders,
+        CalmLayers.Marks marks
+    ) {
+        val placement = new CalmPlacement(nodes, ends);
+        placement.findHosts(roles(nodes, ends, marks.notHosts()));
+        placement.places.forEach((uniqueId, place) -> {
+            place.treeHasHost |= marks.technology().contains(uniqueId);
+            place.treeHasHosted |= marks.application().contains(uniqueId);
+        });
+        placement.nest((container, member) -> container.uniqueId.equals(holders.get(member.uniqueId)));
+        // the hosts of any moment, so that equal nestings give equal holders
+        placement.nestAll(member -> marks.hosts().contains(member.uniqueId));
+        placement.host();
+        placement.gather();
+        placement.looseHosts = marks.notHosts();
+        return placement;
     }
 
     /** The places by {@code unique-id}, in the order of the document. */
@@ -181,7 +195,7 @@ final class CalmPlacement {
         return places;
     }
 
-    /** The containers of a {@code deployed-in} that are not made hosts because nothing holds them. */
+    /** The containers of a {@code deployed-in} that are hosts in no moment because nothing holds them in one. */
     Set<String> looseHosts() {
         return looseHosts;
     }
@@ -225,38 +239,48 @@ final class CalmPlacement {
     }
 
     /**
-     * Marks the hosts, then the applications they are to host: a host is never one of these.
+     * The hosts, then the applications they are to host: a host is never one of these.
      *
      * @param notHosts the containers of a {@code deployed-in} that are not to be hosts
      */
-    private void findHosts(Set<String> notHosts) {
-        for (val e : ends.values()) {
-            val container = DEPLOYED_IN.equals(e.sort()) ? places.get(e.from()) : null;
-            if (
-                container != null &&
-                !notHosts.contains(container.uniqueId) &&
-                !ACTOR.equals(container.node.path(NODE_TYPE).textValue())
-            ) {
-                container.host = true;
-                container.treeHasHost = true;
-            }
-        }
-        for (val e : ends.values()) {
-            val container = DEPLOYED_IN.equals(e.sort()) ? places.get(e.from()) : null;
-            if (container != null && container.host) {
-                e.to()
-                    .stream()
-                    .map(places::get)
-                    .filter(member -> member != null && !member.host)
-                    .forEach(member -> member.treeHasHosted = true);
-            }
-        }
+    static Roles roles(Map<String, ObjectNode> nodes, Map<String, Ends> ends, Set<String> notHosts) {
+        val hostings = ends
+            .values()
+            .stream()
+            .filter(e -> DEPLOYED_IN.equals(e.sort()))
+            .toList();
+        val hosts = hostings
+            .stream()
+            .map(Ends::from)
+            .filter(
+                from ->
+                    nodes.containsKey(from) &&
+                    !notHosts.contains(from) &&
+                    !ACTOR.equals(nodes.get(from).path(NODE_TYPE).textValue())
+            )
+            .collect(Collectors.toSet());
+        val hosted = hostings
+            .stream()
+            .filter(e -> hosts.contains(e.from()))
+            .flatMap(e -> e.to().stream())
+            .filter(member -> nodes.containsKey(member) && !hosts.contains(member))
+            .collect(Collectors.toSet());
+        return new Roles(hosts, hosted);
     }
 
-    /** Nests the members of the {@code composed-of} relationships, those that are no host first. */
-    private void nest() {
-        nest((container, member) -> !member.host);
-        nest((container, member) -> member.host);
+    /** Marks the hosts and the applications they are to host. */
+    private void findHosts(Roles roles) {
+        roles.hosts().forEach(uniqueId -> {
+            places.get(uniqueId).host = true;
+            places.get(uniqueId).treeHasHost = true;
+        });
+        roles.hosted().forEach(uniqueId -> places.get(uniqueId).treeHasHosted = true);
+    }
+
+    /** Nests the members of the {@code composed-of} relationships, those that are last after the others. */
+    private void nestAll(Predicate<Place> isLast) {
+        nest((container, member) -> !isLast.test(member));
+        nest((container, member) -> isLast.test(member));
     }
 
     /**
