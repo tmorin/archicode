@@ -381,26 +381,30 @@ class CalmExportTest {
         }
 
         /**
-         * The errors the tool reports on an architecture, each as its code, its place and its message; its warnings are left
-         * out. Empty when it writes no report, as when it cannot load the schema that the document names.
+         * The errors the tool reports on a document, each as its code, its place and its message; its warnings are left
+         * out. Empty when it writes no report, as when it cannot load the schema that the document names. A file whose name
+         * ends with {@code timeline.json} is judged as a timeline, any other as an architecture.
          *
          * @param report the file the tool writes its report in, replaced if it is there
+         * @param folder the folder the tool runs in, from which it reads the files that the document names
          */
         @SneakyThrows
-        Optional<List<String>> errors(Path document, Path report) {
+        Optional<List<String>> errors(Path document, Path report, Path folder) {
             assertTrue(Files.isRegularFile(index), "the official CALM tool is missing (" + index + "): run `npm ci`");
             Files.deleteIfExists(report);
+            val kind = document.getFileName().toString().endsWith("timeline.json") ? "--timeline" : "-a";
             val process = new ProcessBuilder(
                 "node",
-                index.toString(),
+                index.toAbsolutePath().toString(),
                 "validate",
-                "-a",
-                document.toString(),
+                kind,
+                document.toAbsolutePath().toString(),
                 "-f",
                 "json",
                 "-o",
-                report.toString()
+                report.toAbsolutePath().toString()
             )
+                .directory(folder.toFile())
                 .redirectErrorStream(true)
                 .start();
             // the output is read so that the tool is not held by a full pipe

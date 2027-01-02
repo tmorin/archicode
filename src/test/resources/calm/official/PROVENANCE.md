@@ -1,4 +1,4 @@
-# The official CALM architecture examples
+# The official CALM architecture and timeline examples
 
 These files are copied, unchanged, from the official repository of CALM. They are the work of others: do not edit them.
 
@@ -10,9 +10,14 @@ Each document is at the path it has in the repository.
 
 ## What is copied
 
-Each `.json` file of the repository that has a top-level `nodes` list, lies under no folder named `test`, `tests`,
-`test_fixtures`, `test-fixtures`, `fixtures` or `__fixtures__`, and is a CALM 1.4 document: with the `$schema` of CALM 1.4,
-the official tool reports no `json-schema` error on it.
+The architectures and the timelines of the repository that are published as examples.
+
+An architecture: each `.json` file of the repository that has a top-level `nodes` list, lies under no folder named `test`,
+`tests`, `test_fixtures`, `test-fixtures`, `fixtures` or `__fixtures__`, and is a CALM 1.4 document: with the `$schema` of
+CALM 1.4, the official tool reports no `json-schema` error on it.
+
+A timeline: each `.json` file of the repository that has a top-level `moments` list, lies under none of these folders, and
+is a CALM 1.4 document: with the timeline `$schema` of CALM 1.4, the official tool reports no `json-schema` error on it.
 
 ## What is left out, and why
 
@@ -20,9 +25,12 @@ the official tool reports no `json-schema` error on it.
   `unique-id`, which CALM 1.4 requires.
 - `conferences/osff-ln-2025/workshop/architecture/conference-secure-signup-amended.arch.json`: the CALM 1.4 schema refuses its
   flows: one holds `$schema` and `$id`, which a CALM 1.4 flow does not allow. It is not a CALM 1.4 document.
-- `calm/architecture/calm.timeline.json`: a timeline, not an architecture. The architectures it names are copied.
-- The files under the folders of tests and fixtures named above: they are made to test the tools, not published as examples.
-- The patterns, control requirements and flow files, those that an example names included: only architectures are imported.
+- The files under the folders of tests and fixtures named above, their timelines included: they are made to test the tools,
+  not published as examples.
+- The draft timeline schema and the timeline extracts written in documentation pages: they are not documents published as
+  examples.
+- The patterns, control requirements and flow files, those that an example names included: only architectures and timelines
+  are imported.
 
 ## The files
 
@@ -39,6 +47,7 @@ d158ae7ae07a84b404b5ba53db6447be197eb647 calm/architecture/calm-4.json
 dd2d64da7929d24b371ac0372ffb07dc616253d8 calm/architecture/calm-5.architecture.json
 957b4f84cbb0c1b8bd7ed0c3a9d310ae02073d87 calm/architecture/calm-hub-5-detail.architecture.json
 7180e4af4852964ed544ce3c4d02cb4283325093 calm/architecture/calm-hub-detail.architecture.json
+00ec9947ac27ebdb65a870bf3ea6884975941955 calm/architecture/calm.timeline.json
 e6f85a11ef842448f8df68a3aa48b5d1c257296f conferences/osff-ln-2025/workshop/architecture/conference-signup.arch.json
 193fadef0222a4130e62cd75e1fecce6cc087208 conferences/qcon/scenario1/calm/trades-api-and-mcp.architecture.json
 a1292f4f61ff903c277e81c1939f73abdffc9af6 conferences/qcon/scenario1/calm/trades-api.architecture.json

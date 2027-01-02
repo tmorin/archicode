@@ -2114,7 +2114,7 @@ class CalmImportTest {
             .stream()
             .filter(name -> name.endsWith(".json"))
             .toList();
-        assertEquals(36, documents.size());
+        assertEquals(37, documents.size());
 
         // by document, then by file of its workspace, the text of the file
         val written = new TreeMap<String, Map<String, String>>();

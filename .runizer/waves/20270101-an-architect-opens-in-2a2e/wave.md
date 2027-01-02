@@ -3,7 +3,7 @@
 
 **Left out of the need:** X1, A button in the editor to import CALM; X2, Checking or enforcing CALM controls and flows in ArchiCode: they are kept and given back only; X3, Importing into an existing workspace, or bringing a later version of a CALM document into a workspace already imported; X4, CALM patterns, standards, control or flow files on their own, and documents that are not CALM 1.4 architectures or timelines; what a document only names by URL is not fetched and is kept as the URL; X5, Drawing or editing interfaces, controls and flows in ArchiCode as anything other than tags.
 
-Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 6 runs.
+Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It looked at `main` at 05e93ddea7742da5cc3de688b9e2e6bcc6ba60c1. On the branch `runizer/20270101-an-architect-opens-in-2a2e`: the commits of 7 runs.
 
 ## What was asked
 
@@ -31,12 +31,12 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineThatSaysTheSame`
   - before: no such test and no import; the timeline of the export is built from the plateaus alone (E20); not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K27 yes, K28 yes, K35 yes
-- C5, **under way**. Each official example of CALM, copied unchanged into the project with its licence, is imported and then exported with a result that says the same thing as at the start and that the official tool accepts
+- C5, **seen true**. Each official example of CALM, copied unchanged into the project with its licence, is imported and then exported with a result that says the same thing as at the start and that the official tool accepts
   - asked by: N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E13, E22, D4, D5
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackEveryOfficialExample`
   - before: no such test, no import and no copy of an official example in the project (E22); not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K56 yes, K57 yes, K58 yes
-  - promised by r07, not started
+  - promised by [r07](runs/r07/result.md), done: K61 yes, K62 yes, K63 yes
 - C6, **seen true**. After the architect changes a description and adds a relationship in a workspace imported from an architecture or a timeline and already exported, a new `export calm` into the same folder succeeds and shows both changes, with the rest as before
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N2 “What CALM holds and ArchiCode has no place for (points of access, controls, flows, links to decisions, protocols, metadata) is kept in the tags of ArchiCode, and the existing export puts it back in its place in CALM.”; and comes from E4, E21, E30
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldShowAnEditOfTheWorkspaceInTheNextExport`
@@ -97,12 +97,12 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
   - before: no such test and no import; not yet, the script saw no test of this name pass
   - promised by [r04](runs/r04/result.md), done: K26 yes, K29 yes
   - promised by [r05](runs/r05/result.md), done: K41 yes
-- C16, **under way**. The editor opens with no mistake the workspace that the import writes from each official example
+- C16, **seen true**. The editor opens with no mistake the workspace that the import writes from each official example
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; and comes from E33, D4
   - to be seen by the test `src/test/javascript/viewpoint-kernel/calm-import-workspace.test.js › the editor opens the workspace of every official CALM example`
   - before: no such test, no import and no official example in the project (E22); not yet, the script saw no test of this name pass
   - promised by [r02](runs/r02/result.md), done: K59 yes, K60 yes
-  - promised by r07, not started
+  - promised by [r07](runs/r07/result.md), done: K64 yes, K65 yes
 - C17, **seen true**. A timeline in which a node leaves and comes back in a later moment, or moves to another holder and back, is imported into a workspace that loads and is exported saying the same thing as at the start
   - asked by: N1 “An architect opens in ArchiCode an architecture written in CALM, without describing anything twice: a command imports CALM 1.4, an architecture alone or a timeline with its architectures, into a new workspace.”; N3 “So what is imported and then exported is accepted by the official tool of CALM and says the same thing as at the start, for the official examples of CALM too.”; and comes from E26, D2, D14
   - to be seen by the test `src/test/java/io/morin/archicode/cli/CalmImportRoundTripTest.java › shouldGiveBackATimelineWhereANodeComesBackOrMoves`
@@ -122,12 +122,13 @@ Wave `20270101-an-architect-opens-in-2a2e`, profile LOW, with claude-code. It lo
 - [r05](runs/r05/result.md): K44 is read by an agent, not by a test: Do the sections on `import calm` and the command reference of the manual say what FR23 asks of them, with no sentence left that announces the refusal?
 - [r06](runs/r06/result.md): K55 is read by an agent, not by a test: Does the manual say what a changed imported timeline keeps and loses, give each new `warning:` line as the program writes it, state the limit of a host at the top, and no longer say that an added plateau or a removed holder is silent?
 - [r02](runs/r02/result.md): K58 is read by an agent, not by a test: Does `PROVENANCE.md` name the repository, the commit and the licence, and give for each thing left out a reason that is true of it, none being that it was hard?
+- [r07](runs/r07/result.md): K63 is read by an agent, not by a test: Does the provenance give the rule by which a timeline is taken, and no longer name `calm.timeline.json` among what is left out?
 
 ## Time of the tests
 
-All the tests: about 9 min 18 s before, 20 min 44 s now; 53 names more.
+All the tests: about 9 min 18 s before, 24 min 16 s now; 53 names more.
 
-Slowest tests: `shouldGiveBackEveryOfficialExample`, 74 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 59 s; `#81: the elements found by one call are those found by one compute each, on every plateau of the layered Brightcart, alone and compared, through every facet and in every tab`, 59 s.
+Slowest tests: `shouldGiveBackEveryOfficialExample`, 88 s; `theFoldIsWrittenAndTheWorkspaceStillOpens(QuarkusMainLauncher)`, 73 s; `shouldWriteOnlyWhatTheOfficialToolAccepts`, 56 s.
 
 ## Why it was so when the work began
 
@@ -185,7 +186,8 @@ A run is one piece of work, whose result can be checked on its own. A light one 
   - full: more than five files: third-party documents enter the repository under their licence
   - after r06: it may fix the same importer, export and round trip test; it comes after the other runs so that a fetch that fails blocks none of them
 - r07. Each official CALM 1.4 timeline example, copied unchanged with its architectures at the commit of r02, under the same licence and provenance, imports, opens in the editor with no mistake, and exports saying the same thing, accepted by the official tool (in the sense of D5 for one it refuses at the start). What the mapping had not foreseen is fixed. If the repository publishes no such timeline at that commit, the provenance says so. If the repository cannot be reached, the run says so and hands back: no document written by hand takes the place of an official one.
-  - Not started.
+  - Done. See [r07](runs/r07/result.md).
+  - its commit: test: import and export the official CALM timeline example
   - for C5, C16
   - full: third-party documents enter the repository under their licence, possibly more than five files
   - after r02: the timelines are copied at its commit, under its licence and provenance, and checked by the same tests
@@ -234,6 +236,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r01](runs/r01/result.md): 1 not acted on, told on its page
 - [r05](runs/r05/result.md): 6 not acted on, told on its page
 - [r02](runs/r02/result.md): 3 not acted on, told on its page
+- [r07](runs/r07/result.md): 3 not acted on, told on its page
 
 ## Links that are missing between all this, seen by the script
 
@@ -311,6 +314,7 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r05](runs/r05/result.md): 6 in [needs](runs/r05/needs.md), 14 in [design](runs/r05/design.md)
 - [r06](runs/r06/result.md): 6 in [needs](runs/r06/needs.md), 9 in [design](runs/r06/design.md)
 - [r02](runs/r02/result.md): 3 in [needs](runs/r02/needs.md), 6 in [design](runs/r02/design.md)
+- [r07](runs/r07/result.md): 2 in [needs](runs/r07/needs.md), 5 in [design](runs/r07/design.md)
 
 ## Left out of the need, and why
 
@@ -359,6 +363,11 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - [r02](runs/r02/result.md), The human's two earlier answers are already carried out: The commit 33326e8d holds the code of `refs/keep/r06` plus a later fix (`CalmMoments`, `CalmExportService`, one test case), and `src/main/java/io/morin/archicode/CLAUDE.md` no longer announces the refusal of a node that moves or comes back. So no task of this run takes `refs/keep/r06` back: doing so would undo that fix. (`runizer start needs/20270101-the-human-s-two-earlier-answers-are-alre-ca52.md`)
 - [r02](runs/r02/result.md), Decide whether an export keeps the pattern that an imported architecture names in `$schema`: For the human: 10 of the 36 official examples name a pattern, not a CALM release, in `$schema` (9 qcon documents and conference-signup). The export writes the CALM 1.4 schema in its place, so the exported document no longer says which pattern it follows, and the official tool no longer checks it against that pattern. The import says so only with the line it prints for an older release. The round-trip test passes because D2, which you have not confirmed, leaves `$schema` out of "says the same thing". Either confirm this, or ask for the pattern to be kept and given back. (`runizer start needs/20270101-decide-whether-an-export-keeps-the-patte-db41.md`)
 - [r02](runs/r02/result.md), Make the test of the official examples independent of calm.finos.org: `shouldGiveBackEveryOfficialExample` lets the official tool load what the examples name on calm.finos.org. It was run with that host refused only, so where the host answers, or answers for one judgement and not for the other, the Java suite may fail with no change of the project. Run it once with the host reachable, or have it load nothing from the network. (`runizer start needs/20270101-make-the-test-of-the-official-examples-i-31f8.md`)
+- [r07](runs/r07/result.md), The export folder lacks the files that nodes name by a relative path: The export writes a relative `detailed-architecture` as it was (the official `calm-3`, `calm-4` and `calm-5` name `calm-hub-detail.architecture.json` or `calm-hub-5-detail.architecture.json`) and does not put that file beside the export, and no warning says so. The official tool accepts the export when run from a folder that holds the file, and reports `Could not load detailed-architecture` when run from one that does not. An architect who runs it from the export folder would meet that error until they copy the files there (supposed from the runs from other folders, not run from the export folder itself). (`runizer start needs/20270101-the-export-folder-lacks-the-files-that-n-2cb1.md`)
+- [r07](runs/r07/result.md), The official tool reports errors when run in the export folder of a document that names a detail file: The export writes no detail file and says nothing of it. Measured on the official timeline: run from the export folder, the tool reports on the exported `calm-3`, `calm-4` and `calm-5` `Could not load detailed-architecture`, until the detail files are put beside them. The names are given back as they were, and D121 set aside copying the files. An architect could still take these errors for a fault of the export: a sentence in the manual, or a `warning:` line, could say so. (`runizer start needs/20270101-the-official-tool-reports-errors-when-ru-d872.md`)
+- [r07](runs/r07/result.md), `src/test/CLAUDE.md` will speak of architecture examples only: The design asks that its two lines on the official copy say architectures and timeline. It is a file that sets up an agent, so no task may edit it. After the run, its line `holds the official CALM architecture examples` will not mention the timeline: a person can add it by hand. (`runizer start needs/20270101-src-test-claude-md-will-speak-of-archite-2419.md`)
+- [r07](runs/r07/result.md), The official tool reports an error on the export of a document that names a detail file: The export writes no detail file and gives no warning about it. Seen with the official `calm-3.json`: imported and exported, the export folder holds only `architecture.json` and `.archicode-calm.json`, and the official tool, run where no detail file is, reports `Could not load detailed-architecture 'calm-hub-detail.architecture.json'`. An architect can take this for a faulty export. A sentence in the manual, or a `warning:` line, could say that the named files must be put beside the export. (`runizer start needs/20270101-the-official-tool-reports-an-error-on-th-0e25.md`)
+- [r07](runs/r07/result.md), `src/test/CLAUDE.md` says that the official copy holds architectures only: Its line on `src/test/resources/calm/official/` says that the folder holds the official CALM architecture examples. It now also holds the official timeline, `calm/architecture/calm.timeline.json`, and `PROVENANCE.md` there gives the rule by which a timeline is taken. Someone renewing the copy from that line alone could look for architectures only. (`runizer start needs/20270101-src-test-claude-md-says-that-the-officia-742b.md`)
 
 ## Not seen when the work began, and why
 
@@ -397,6 +406,9 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - r02, `operational/errors-of-the-calm-round-trip-test-finds-no-error-when-the`: added
 - r02, Advice for what comes next: r07: four tests take every `.json` file of `src/test/resources/calm/official/` for an architecture and count 36: `shouldGiveBackEveryOfficialExample`, `shouldHoldTheOfficialExamplesAsTheProvenanceListsThem` (which also pins a SHA-256), `shouldWriteTheWorkspacesOfTheOfficialExamplesThatTheEditorOpens` and the editor test of `calm-import-workspace.test.js`. A timeline copied there touches all four, and `PROVENANCE.md` must then stop listing `calm.timeline.json` as left out.
 - r02, Advice for what comes next: r07: the fetch that the permission settings allow is `git clone --depth 1 --no-tags https://github.com/finos/architecture-as-code.git .runizer/local/try/aac`, which gets the head of that day. The copy names one commit, 29d6e17: if the head has moved, renew the whole copy rather than add files of another commit. Copy with a `node` script, never by retyping.
+- r07, `operational/errors-of-the-calm-round-trip-test-finds-no-error-when-the`: corrected, This run changed `CalmTool.errors`: it now takes the folder to run in and judges `timeline.json` as a timeline. The item said two parameters, always `-a`.
+- r07, `operational/the-official-calm-tool-reads-a-relative-detail-file-from-the`: added
+- r07, `operational/the-calm-tool-fetches-from-calm-finos-org-the-patterns-that`: seen again
 
 ## Facts
 
@@ -515,7 +527,9 @@ A run is one piece of work, whose result can be checked on its own. A light one 
 - L131: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L131`
 - L132: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L132`
 - L133: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L133`
-- L133: 14644 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
+- L140: 2 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `target/kernel/cargo/wasm32-unknown-unknown/release/libviewpoint_kernel.d`, `target/kernel/cargo/wasm32-unknown-unknown/release/viewpoint_kernel.d`
+- L145: changed, named by nobody, and put back: `jacoco-quarkus.exec`; a copy is in `.runizer/local/waves/20270101-an-architect-opens-in-2a2e/saved/L145`
+- L145: 14645 files that git ignores were written meanwhile. They are not in the commit, and have no copy: `node_modules/.bin/acorn`, `node_modules/.bin/calm`, `node_modules/.bin/csv2json`…
 
 ## Time and tokens
 
@@ -552,5 +566,6 @@ L: an agent. P: tests, run by the script.
 - [r05](runs/r05/result.md): 133 min 43 s; 56,436,423 tokens read, 742,587 written
 - [r06](runs/r06/result.md): 266 min 53 s; 64,012,069 tokens read, 691,171 written
 - [r02](runs/r02/result.md): 101 min 8 s; 30,348,488 tokens read, 327,530 written
+- [r07](runs/r07/result.md): 71 min 59 s; 19,983,990 tokens read, 217,003 written
 
-In all: 992 min 43 s; 347,894,970 tokens read, 4,370,432 written. Stopped 9 times before the end, then gone on. What L77 and L103 and L116 had used is not known. Cost: 138.694694 $, unknown for 3 launches more. Limit: 70.00 $; raised to 120.00 $ by q-1, passed on by an assistant, then to 150.00 $ by q-4, passed on by an assistant.
+In all: 1064 min 42 s; 367,878,960 tokens read, 4,587,435 written. Stopped 9 times before the end, then gone on. What L77 and L103 and L116 had used is not known. Cost: 147.427702 $, unknown for 3 launches more. Limit: 70.00 $; raised to 120.00 $ by q-1, passed on by an assistant, then to 150.00 $ by q-4, passed on by an assistant.

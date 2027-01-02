@@ -31,14 +31,17 @@ import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import lombok.SneakyThrows;
 import lombok.val;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
@@ -116,14 +119,14 @@ class CalmImportRoundTripTest {
         // the files of the commit that the provenance names: a change of the copy changes these figures
         assertEquals("f24de98ce747e0ad8264491113b12444772b0f6b", copied.remove("LICENSE"));
         assertEquals("87d9b875cd71e821a51c9cfd6b3bbc97e78d92de", copied.remove("NOTICE"));
-        assertEquals(36, copied.size());
+        assertEquals(37, copied.size());
         val lines = copied
             .entrySet()
             .stream()
             .map(file -> file.getValue() + " " + file.getKey() + "\n")
             .collect(Collectors.joining());
         assertEquals(
-            "121e503da8052418ecb9e074a497d3ecbfb8bf7f7884f148bcc9c70fcc858e06",
+            "62987422c1a0da23e672c585f752437ff280f0673a5b6ad564e94ffedc1b9ab9",
             HexFormat.of().formatHex(
                 MessageDigest.getInstance("SHA-256").digest(lines.getBytes(StandardCharsets.UTF_8))
             )
@@ -133,21 +136,47 @@ class CalmImportRoundTripTest {
     @Test
     @SneakyThrows
     void shouldGiveBackEveryOfficialExample() {
-        final List<Path> examples;
+        final List<Path> documents;
         try (val files = Files.walk(OFFICIAL)) {
-            examples = files
+            documents = files
                 .filter(file -> file.toString().endsWith(".json"))
                 .sorted()
                 .toList();
         }
-        assertEquals(36, examples.size());
+        // a timeline has a top-level `moments`, an architecture has none
+        val timelines = documents
+            .stream()
+            .filter(file -> json(read(file)).has("moments"))
+            .toList();
+        val examples = documents
+            .stream()
+            .filter(file -> !timelines.contains(file))
+            .toList();
         // every document is judged before the test fails, so that it names all those that do
         assertAll(
-            examples.stream().map(example -> () -> {
-                val name = OFFICIAL.relativize(example).toString().replace('\\', '/');
-                assertDoesNotThrow(() -> assertGivesBackTheExample(name, example), name);
-            })
+            Stream.of(
+                Stream.<Executable>of(
+                    () -> assertEquals(36, examples.size()),
+                    () ->
+                        assertEquals(
+                            List.of("calm/architecture/calm.timeline.json"),
+                            timelines.stream().map(CalmImportRoundTripTest::officialName).toList()
+                        )
+                ),
+                examples.stream().<Executable>map(example -> () -> {
+                    val name = officialName(example);
+                    assertDoesNotThrow(() -> assertGivesBackTheExample(name, example), name);
+                }),
+                timelines.stream().<Executable>map(timeline -> () -> {
+                    val name = officialName(timeline);
+                    assertDoesNotThrow(() -> assertGivesBackTheTimeline(name, timeline), name);
+                })
+            ).flatMap(Function.identity())
         );
+    }
+
+    private static String officialName(Path document) {
+        return OFFICIAL.relativize(document).toString().replace('\\', '/');
     }
 
     @Test
@@ -2758,18 +2787,19 @@ class CalmImportRoundTripTest {
     /**
      * An official example says the same thing once imported and exported, and the official tool accepts the export. Where it
      * does not accept the example as it stands, the export has no error that the example lacks once it names the schema the
-     * export writes.
+     * export writes. The tool runs in the folder of the example, which holds the files that the example names.
      */
     private void assertGivesBackTheExample(String name, Path example) {
         val tool = new CalmExportTest.CalmTool();
         val report = dir.resolve("report.json");
+        val folder = example.getParent();
         val start = read(example);
         val back = roundTrip(name, start);
         assertSaysTheSame(start, back.text());
 
-        val asItStands = tool.errors(example, report);
+        val asItStands = tool.errors(example, report, folder);
         val exported = tool
-            .errors(back.file(), report)
+            .errors(back.file(), report, folder)
             .orElseThrow(() -> new AssertionError("no report on the export"));
         if (asItStands.filter(List::isEmpty).isPresent()) {
             assertEquals(List.of(), exported);
@@ -2777,10 +2807,57 @@ class CalmImportRoundTripTest {
         }
         val judged = write(name + "/judged/architecture.json", withSchema(start, CalmMapper.SCHEMA));
         val beyond = new ArrayList<>(exported);
-        tool.errors(judged, report)
+        tool.errors(judged, report, folder)
             .orElseThrow(() -> new AssertionError("no report on the start"))
             .forEach(beyond::remove);
         assertEquals(List.of(), beyond);
+    }
+
+    /**
+     * An official timeline and the architecture of each of its moments say the same thing once imported and exported, and
+     * the official tool reports no error on any of them, before or after. The tool does not load the architectures that a
+     * timeline names, so each is judged on its own, all of them from the folder of the timeline.
+     */
+    @SneakyThrows
+    private void assertGivesBackTheTimeline(String name, Path timeline) {
+        val folder = timeline.getParent();
+        // the import reads a copy, deleted before the export
+        val copy = Files.createDirectories(dir.resolve(name).resolve("in"));
+        try (val files = Files.list(folder)) {
+            for (val file : files.toList()) {
+                Files.copy(file, copy.resolve(file.getFileName()));
+            }
+        }
+        val workspace = dir.resolve(name).resolve("workspace");
+        run("import", "calm", copy.resolve(timeline.getFileName()).toString(), "--output", workspace.toString());
+        ImportFiles.disk().deleteTree(copy);
+        val out = dir.resolve(name).resolve("out");
+        assertExportsWithNoWarning(workspace, out);
+
+        val exported = out.resolve("timeline.json");
+        assertEquals(saidOfTimeline(timeline, Map.of()), saidOfTimeline(exported, Map.of()));
+        assertEquals(CalmMapper.TIMELINE_SCHEMA, json(read(exported)).path("$schema").asText());
+        architecturesOf(exported).forEach(architecture ->
+            assertEquals(CalmMapper.SCHEMA, json(read(architecture)).path("$schema").asText(), architecture.toString())
+        );
+
+        val tool = new CalmExportTest.CalmTool();
+        val report = dir.resolve("report.json");
+        assertAll(
+            Stream.of(timeline, exported)
+                .flatMap(judged -> Stream.concat(Stream.of(judged), architecturesOf(judged).stream()))
+                .map(
+                    document -> () ->
+                        assertEquals(Optional.of(List.of()), tool.errors(document, report, folder), document.toString())
+                )
+        );
+    }
+
+    /** The file of the architecture of each moment of a timeline that names them by a relative path. */
+    private static List<Path> architecturesOf(Path timeline) {
+        return StreamSupport.stream(json(read(timeline)).get("moments").spliterator(), false)
+            .map(moment -> timeline.resolveSibling(moment.at("/details/detailed-architecture").asText()))
+            .toList();
     }
 
     /** The workspace file that the import of a document writes in a folder. */

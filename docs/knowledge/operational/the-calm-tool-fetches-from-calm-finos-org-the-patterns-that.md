@@ -6,8 +6,8 @@ generated:
   by: runizer/0.6.0
   at: 2027-01-02T10:57:22.400Z
 verified:
-  - by: process:20270101-an-architect-opens-in-2a2e-L138
-    at: 2027-01-02T10:57:22.400Z
+  - by: process:20270101-an-architect-opens-in-2a2e-L149
+    at: 2027-01-02T12:10:38.362Z
 sources:
   - resource: command:node node_modules/@finos/calm-cli/dist/index.js validate -a src/test/resources/calm/official/conferences/qcon/scenario2/calm/trades-api.architecture.json -f pretty
     x-runizer-exit: 1
