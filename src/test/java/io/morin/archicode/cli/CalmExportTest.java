@@ -448,12 +448,11 @@ class CalmExportTest {
                         .redirectError(ProcessBuilder.Redirect.INHERIT)
                         .start();
                 }
-                val question = judge.outputWriter(StandardCharsets.UTF_8);
-                question.write(
-                    mapper.writeValueAsString(Map.of("cwd", folder.toAbsolutePath().toString(), "args", arguments))
+                val question = mapper.writeValueAsString(
+                    Map.of("cwd", folder.toAbsolutePath().toString(), "args", arguments)
                 );
-                question.newLine();
-                question.flush();
+                judge.getOutputStream().write((question + "\n").getBytes(StandardCharsets.UTF_8));
+                judge.getOutputStream().flush();
                 val answer = judge.inputReader(StandardCharsets.UTF_8).readLine();
                 assertNotNull(answer, "the official CALM tool stopped while it judged: " + arguments);
                 return mapper.readTree(answer);
